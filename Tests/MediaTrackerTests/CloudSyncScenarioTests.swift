@@ -269,12 +269,14 @@ final class CloudSyncScenarioTests: MTTestCase {
     @discardableResult
     @MainActor
     private func sync(approving pulls: Set<String> = [], uploading: Set<String> = []) async -> CloudSyncService.SyncSummary {
-        await CloudSyncService(modelContainer: container).performSelectiveSync(
+        let summary = await CloudSyncService(modelContainer: container).performSelectiveSync(
             approvedImportIDs: pulls,
             approvedUpdateIDs: pulls,
             approvedUploadIDs: uploading,
             syncEpisodes: true
         )
+        XCTAssertNil(summary.errorDescription, "Sync must succeed before asserting pulled state: \(summary.errorDescription ?? "")")
+        return summary
     }
 
     @MainActor
