@@ -112,9 +112,10 @@ class MediaViewModel {
                 self.recommendationsTask = nil
                 self.display.recommendations = recs
                 self.display.recommendationsFetched = true
-                ImageCache.shared.prewarmImages(recs, limit: 6, targetSize: .thumbSmall, priority: .low)
+                let session = ImageCache.shared.beginPrewarmSession(scope: .recommendations)
+                ImageCache.shared.prewarmImages(recs, limit: 6, targetSize: .thumbSmall, priority: .low, session: session)
                 let backdrops = recs.prefix(6).compactMap(\.cardBackdropURL).compactMap(URL.init(string:))
-                ImageCache.shared.prewarmImages(urls: backdrops, targetSize: .backdropCompact, priority: .low)
+                ImageCache.shared.prewarmImages(urls: backdrops, targetSize: .backdropCompact, priority: .low, session: session)
             }
         }
     }

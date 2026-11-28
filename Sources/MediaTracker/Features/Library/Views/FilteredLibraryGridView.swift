@@ -339,11 +339,13 @@ struct FilteredLibraryGridView: View {
                 }
 
                 // Keep the next viewport warm without creating network work for an entire page.
+                let session = ImageCache.shared.beginPrewarmSession()
                 ImageCache.shared.prewarmImages(
                     result.displayed,
                     limit: 12,
                     targetSize: .thumbSmall,
-                    priority: .low
+                    priority: .low,
+                    session: session
                 )
             } catch {
                 if !(error is CancellationError) {

@@ -82,7 +82,6 @@ struct ContinueWatchingCarousel: View {
             scrollSpace: "CW_Scroll",
             items: displayItems,
             showsScrollProgress: displayItems.count > 1,
-            spacing: AppTheme.Spacing.smallMedium,
             trailingAccessory: items.isEmpty ? nil : { AnyView(filterPills) },
             onSelect: onSelect,
             emptyContent: {
@@ -93,7 +92,10 @@ struct ContinueWatchingCarousel: View {
                 }
             }
         ) { metadata in
-            ContinueWatchingBackdropCard(metadata: metadata)
+            MediaThumbnailView(
+                metadata: metadata, mode: .grid,
+                isContinueWatchingSection: true,
+                namespace: namespace)
         }
         .animation(AppTheme.Animation.springSnappy, value: filter)
     }

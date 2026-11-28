@@ -27,6 +27,12 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
         MARKETING_VERSION: "10.3.2"
         CURRENT_PROJECT_VERSION: "1"
+      configs:
+        Release:
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: all
+          DEAD_CODE_STRIPPING: YES
+          COPY_PHASE_STRIP: YES
   MediaTrackerDev:
     type: application
     platform: macOS
@@ -43,3 +49,9 @@ targets:
         LD_RUNPATH_SEARCH_PATHS: "@executable_path/../Frameworks"
         MARKETING_VERSION: "10.3.2"
         CURRENT_PROJECT_VERSION: "1"
+      configs:
+        Release:
+          STRIP_INSTALLED_PRODUCT: YES
+          STRIP_STYLE: all
+          DEAD_CODE_STRIPPING: YES
+          COPY_PHASE_STRIP: YES

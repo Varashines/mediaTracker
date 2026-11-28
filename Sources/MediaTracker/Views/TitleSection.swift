@@ -19,7 +19,7 @@ struct TitleSection: View {
     @Environment(\.colorScheme) var colorScheme
 
 
-    @AppStorage("use_title_logos") private var useTitleLogos = true
+    @AppStorage(AppPreference.useTitleLogos.rawValue) private var useTitleLogos = true
     @State private var isLogoLight = false
     @State private var isLogosHovering = false
     @State private var showLogoPicker = false
@@ -187,26 +187,22 @@ struct TitleSection: View {
                             Capsule().stroke(accent.opacity(0.1), lineWidth: 0.5)
                         }
 
-                    // Upcoming pill (TV shows and movies)
-                    let upcomingDate: Date? = {
-                        if item.type == .tvShow { return item.cachedNextAiringDate }
-                        if item.type == .movie { return item.releaseDate }
-                        return nil
-                    }()
-                    if let nextDate = upcomingDate, nextDate > Date() {
+                    // TV uses the real local next unwatched episode. Its air date
+                    // and time remain in the same pill when that episode is upcoming.
+                    if item.type == .tvShow, let episode = item.tvShowDetails?.nextUnwatchedEpisode() {
                         HStack(spacing: 4) {
                             Image(systemName: "play.fill")
                                 .font(AppTheme.Font.tiny)
-                            if let epLabel = item.storedNextEpisodeLabel {
-                                Text(epLabel.uppercased())
-                                    .font(AppTheme.Font.caption2)
-                                    .kerning(AppTheme.Kerning.wide)
-                                Text("·")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(formatUpcomingDate(nextDate, isMovie: item.type == .movie).uppercased())
+                            Text("UP NEXT: S\(episode.seasonNumber) E\(episode.episodeNumber)")
                                 .font(AppTheme.Font.caption2)
                                 .kerning(AppTheme.Kerning.wide)
+                            if let nextDate = episode.airDateAsDate, nextDate > Date() {
+                                Text("·")
+                                    .foregroundStyle(.secondary)
+                                Text(formatUpcomingDate(nextDate, isMovie: false).uppercased())
+                                    .font(AppTheme.Font.caption2)
+                                    .kerning(AppTheme.Kerning.wide)
+                            }
                         }
                         .padding(.horizontal, AppTheme.Spacing.compact)
                         .padding(.vertical, AppTheme.Spacing.micro)
@@ -218,6 +214,40 @@ struct TitleSection: View {
                         .clipShape(Capsule())
                         .overlay {
                             Capsule().stroke(accent.opacity(0.1), lineWidth: 0.5)
+                        }
+                    } else {
+                        // Fallback for movies or TV shows whose episodes have not loaded yet.
+                        let upcomingDate: Date? = {
+                            if item.type == .tvShow { return item.cachedNextAiringDate }
+                            if item.type == .movie { return item.releaseDate }
+                            return nil
+                        }()
+                        if let nextDate = upcomingDate, nextDate > Date() {
+                            HStack(spacing: 4) {
+                                Image(systemName: "play.fill")
+                                    .font(AppTheme.Font.tiny)
+                                if let epLabel = item.storedNextEpisodeLabel {
+                                    Text(epLabel.uppercased())
+                                        .font(AppTheme.Font.caption2)
+                                        .kerning(AppTheme.Kerning.wide)
+                                    Text("·")
+                                        .foregroundStyle(.secondary)
+                                }
+                                Text(formatUpcomingDate(nextDate, isMovie: item.type == .movie).uppercased())
+                                    .font(AppTheme.Font.caption2)
+                                    .kerning(AppTheme.Kerning.wide)
+                            }
+                            .padding(.horizontal, AppTheme.Spacing.compact)
+                            .padding(.vertical, AppTheme.Spacing.micro)
+                            .foregroundStyle(accent)
+                            .background {
+                                Capsule()
+                                    .fill(accent.opacity(colorScheme == .dark ? 0.15 : 0.10))
+                            }
+                            .clipShape(Capsule())
+                            .overlay {
+                                Capsule().stroke(accent.opacity(0.1), lineWidth: 0.5)
+                            }
                         }
                     }
 

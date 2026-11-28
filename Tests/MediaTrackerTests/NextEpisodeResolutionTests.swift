@@ -128,6 +128,31 @@ final class NextEpisodeResolutionTests: MTTestCase {
     }
 
     @MainActor
+    func testNextUnwatchedEpisodeFinishesEarlierSeasonBeforeLaterSeason() throws {
+        let details = try makeShow(
+            tmdbID: 22,
+            seasonNumber: 1,
+            episodeCount: 2,
+            firstAir: Date().addingTimeInterval(-.days14),
+            watchedNumbers: [1]
+        )
+        let secondSeason = TVSeason(seasonNumber: 2, name: "Season 2", episodeCount: 1, showID: 22)
+        let secondEpisode = TVEpisode(
+            episodeNumber: 1, seasonNumber: 2, name: "S2 E1", overview: "", showID: 22
+        )
+        secondSeason.episodes.append(secondEpisode)
+        details.seasons.append(secondSeason)
+
+        let first = try XCTUnwrap(details.nextUnwatchedEpisode())
+        XCTAssertEqual(first.seasonNumber, 1)
+        XCTAssertEqual(first.episodeNumber, 2)
+
+        first.markWatched(true)
+        let second = try XCTUnwrap(details.nextUnwatchedEpisode())
+        XCTAssertEqual(second.persistentModelID, secondEpisode.persistentModelID)
+    }
+
+    @MainActor
     func testNextUnwatchedEpisodeSkipsSpecials() throws {
         let now = Date()
         let details = try makeShow(tmdbID: 6, episodeCount: 2, firstAir: now.addingTimeInterval(-3 * .days1))
@@ -149,6 +174,51 @@ final class NextEpisodeResolutionTests: MTTestCase {
             watchedNumbers: [1, 2, 3]
         )
         XCTAssertNil(details.nextUnwatchedEpisode())
+    }
+
+    @MainActor
+    func testDetailCommandUsesCanonicalNextEpisodeAcrossSeasons() throws {
+        let details = try makeShow(
+            tmdbID: 20,
+            seasonNumber: 1,
+            episodeCount: 1,
+            firstAir: Date().addingTimeInterval(-.days7),
+            watchedNumbers: [1]
+        )
+        let secondSeason = TVSeason(seasonNumber: 2, name: "S2", episodeCount: 1, showID: 20)
+        let secondEpisode = TVEpisode(
+            episodeNumber: 1, seasonNumber: 2, name: "S2 E1", overview: "", showID: 20
+        )
+        secondSeason.episodes.append(secondEpisode)
+        details.seasons.append(secondSeason)
+        let item = try XCTUnwrap(details.item)
+        let viewModel = DetailViewModel(item: item)
+
+        let result = viewModel.markNextEpisodeWatched()
+
+        guard case .marked(let episode) = result else {
+            return XCTFail("Expected the first unwatched episode in season 2")
+        }
+        XCTAssertEqual(episode.persistentModelID, secondEpisode.persistentModelID)
+        XCTAssertTrue(secondEpisode.isWatched)
+    }
+
+    @MainActor
+    func testDetailCommandReportsAllWatchedWhenCanonicalResolverFindsNothing() throws {
+        let details = try makeShow(
+            tmdbID: 21,
+            episodeCount: 2,
+            firstAir: Date().addingTimeInterval(-.days7),
+            watchedNumbers: [1, 2]
+        )
+        let item = try XCTUnwrap(details.item)
+        let viewModel = DetailViewModel(item: item)
+
+        let result = viewModel.markNextEpisodeWatched()
+
+        guard case .allWatched = result else {
+            return XCTFail("Expected allWatched when every regular episode is watched")
+        }
     }
 
     // MARK: - upcomingSeasonFinale

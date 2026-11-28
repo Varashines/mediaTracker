@@ -167,8 +167,7 @@ struct LibraryDetailView: View {
     @State private var hasInitiallyLoaded = false
     @State private var refreshID = 0
     private let themeCoordinator = AppThemeCoordinator.shared
-    @State private var updateTask: Task<Void, Never>?
-    @State private var loadMoreTask: Task<Void, Never>?
+    @State private var refreshCoordinator: LibraryRefreshCoordinator?
     @State private var homeRefreshTask: Task<Void, Never>?
 
     @AppStorage("has_seen_welcome") private var hasSeenWelcome = false
@@ -210,7 +209,7 @@ struct LibraryDetailView: View {
                     posterNamespace: posterNamespace,
                      viewModel: viewModel,
                      modelContainer: modelContext.container,
-                     onLoadMore: loadMoreItems,
+                     onLoadMore: { refreshCoordinator?.loadMoreItems() },
                      onCloseSearch: onEscapeCloseSearch,
                      refreshID: refreshID
 
@@ -407,17 +406,24 @@ struct LibraryDetailView: View {
                 Task { await APIClient.shared.clearMemoryCaches() }
                 BadgeEngine.clearScanCache()
                 LibraryStatsActor.clearCache()
+                DataService.shared.clearSessionRefreshedItems()
                 URLCache.shared.removeAllCachedResponses()
             }
-            viewModel.onFilterUpdate = {
-                self.performUpdate()
-                self.hasInitiallyLoaded = true
+            let coordinator = LibraryRefreshCoordinator(
+                viewModel: viewModel,
+                modelContainer: modelContext.container
+            )
+            refreshCoordinator = coordinator
+            viewModel.onFilterUpdate = { [weak coordinator] in
+                coordinator?.performUpdate()
             }
-            performUpdate()
+            hasInitiallyLoaded = true
+            coordinator.performUpdate()
         }
         .onChange(of: SleepManager.shared.isAsleep) { _, isAsleep in
             if isAsleep {
                 viewModel.purgeSleepCache()
+                Task { await getFilterActor().purgeMemoryCaches() }
             } else {
                 viewModel.filterSubject.send()
             }
@@ -435,146 +441,11 @@ struct LibraryDetailView: View {
             }
         }
         .onDisappear {
-            updateTask?.cancel()
-            updateTask = nil
-            loadMoreTask?.cancel()
-            loadMoreTask = nil
+            viewModel.onFilterUpdate = nil
+            refreshCoordinator?.cancelTasks()
+            refreshCoordinator = nil
             homeRefreshTask?.cancel()
             homeRefreshTask = nil
-        }
-    }
-
-    private func performUpdate() {
-        guard !SleepManager.shared.isAsleep else { return }
-
-        let snapshot = FilterSnapshot(from: viewModel)
-
-        updateTask?.cancel()
-        updateTask = Task {
-            if snapshot.category == .discover || snapshot.category == .insights || snapshot.category == .upcoming || (snapshot.category == .smartHub && snapshot.collectionID == nil) { return }
-
-            let isSoftUpdate = !viewModel.display.displayedItems.isEmpty
-                || (snapshot.category == .home && (!viewModel.display.homeContinueWatchingItems.isEmpty || !viewModel.display.groupedItems.isEmpty))
-
-            if !isSoftUpdate {
-                await MainActor.run {
-                    viewModel.display.displayedItems = []
-                    viewModel.pagination.isLoadingMore = false
-                    viewModel.pagination.isInitialLoad = true
-                }
-            }
-
-            do {
-                let filterActor = getFilterActor()
-                let libraryVersion = MediaStateService.shared.libraryChangeToken
-                let payloadVersion = MediaStateService.shared.fullRefreshToken
-                let result = try await filterActor.filterAndSort(
-                    category: snapshot.category,
-                    searchText: snapshot.searchText,
-                    sortOrder: snapshot.sortOrder,
-                    network: snapshot.networks,
-                    language: snapshot.languages,
-                    genre: snapshot.genres,
-                    year: snapshot.years,
-                    state: snapshot.states,
-                    badge: nil,
-                    provider: snapshot.providers,
-                    groupBy: snapshot.groupBy,
-                    collectionID: snapshot.collectionID,
-                    limit: viewModel.pagination.pageSize,
-                    offset: 0,
-                    libraryVersion: libraryVersion,
-                    payloadVersion: payloadVersion
-                )
-
-                if Task.isCancelled { return }
-
-                await MainActor.run {
-                    viewModel.pagination.totalItemCount = result.totalCount
-                    viewModel.pagination.isInitialLoad = false
-                    AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
-                        viewModel.display.applyFilterResult(result)
-                    }
-                }
-
-
-            } catch is CancellationError {
-                // The replacement update task owns isInitialLoad now — resetting
-                // here could clear the skeleton the new task just raised.
-            } catch {
-                AppLogger.debug("Error filtering items: \(error)")
-                await MainActor.run {
-                    viewModel.pagination.isInitialLoad = false
-                    AppErrorState.shared.surfaceError("Couldn't load your library — try refreshing")
-                }
-            }
-        }
-    }
-
-    private func loadMoreItems() {
-        guard !viewModel.pagination.isLoadingMore && viewModel.display.displayedItems.count < viewModel.pagination.totalItemCount
-        else { return }
-
-        viewModel.pagination.isLoadingMore = true
-        let upcomingHoisted = (viewModel.filter.selectedCategory == .upcoming && viewModel.collection.selectedCollectionID == nil)
-            ? viewModel.display.featuredUpcomingItems.count
-            : 0
-        let nextOffset = viewModel.display.displayedItems.count + upcomingHoisted
-        let snapshot = FilterSnapshot(from: viewModel)
-
-        loadMoreTask?.cancel()
-        loadMoreTask = Task {
-            do {
-                let filterActor = getFilterActor()
-                let libraryVersion = MediaStateService.shared.libraryChangeToken
-                let payloadVersion = MediaStateService.shared.fullRefreshToken
-                let result = try await filterActor.filterAndSort(
-                    category: snapshot.category,
-                    searchText: snapshot.searchText,
-                    sortOrder: snapshot.sortOrder,
-                    network: snapshot.networks,
-                    language: snapshot.languages,
-                    genre: snapshot.genres,
-                    year: snapshot.years,
-                    state: snapshot.states,
-                    badge: nil,
-                    provider: snapshot.providers,
-                    groupBy: snapshot.groupBy,
-                    collectionID: snapshot.collectionID,
-                    limit: viewModel.pagination.pageSize,
-                    offset: nextOffset,
-                    pageOnly: true,
-                    libraryVersion: libraryVersion,
-                    payloadVersion: payloadVersion
-                )
-
-                guard !Task.isCancelled else { return }
-
-                await MainActor.run {
-                    AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
-                        viewModel.display.displayedItems.append(contentsOf: result.displayed)
-                    }
-                    viewModel.pagination.isLoadingMore = false
-                }
-
-                // Keep the next viewport warm without creating network work for an entire page.
-                ImageCache.shared.prewarmImages(
-                    result.displayed,
-                    limit: 12,
-                    targetSize: .thumbSmall,
-                    priority: .low
-                )
-            } catch {
-                guard !Task.isCancelled else {
-                    await MainActor.run { viewModel.pagination.isLoadingMore = false }
-                    return
-                }
-                AppLogger.debug("Error loading more: \(error)")
-                await MainActor.run {
-                    viewModel.pagination.isLoadingMore = false
-                    AppErrorState.shared.surfaceError("Couldn't load more titles")
-                }
-            }
         }
     }
 

@@ -1,6 +1,34 @@
 import Foundation
 import SwiftData
 
+private struct HomeCandidate {
+    let id: String
+    let type: MediaType
+    let stateValue: String
+    let releaseDate: Date?
+    let lastStateChangeDate: Date?
+    let lastInteractionDate: Date?
+    let cachedNextAiringDate: Date?
+    let storedIsUpcoming: Bool
+    let remainingEpisodesCount: Int?
+    let storedProgress: Double?
+    let storedSmartBadgeLabel: String?
+
+    init(item: MediaItem) {
+        id = item.id
+        type = item.type ?? .movie
+        stateValue = item.stateValue
+        releaseDate = item.releaseDate
+        lastStateChangeDate = item.lastStateChangeDate
+        lastInteractionDate = item.lastInteractionDate
+        cachedNextAiringDate = item.cachedNextAiringDate
+        storedIsUpcoming = item.storedIsUpcoming
+        remainingEpisodesCount = item.remainingEpisodesCount
+        storedProgress = item.storedProgress
+        storedSmartBadgeLabel = item.storedSmartBadgeLabel
+    }
+}
+
 extension MediaFilterActor {
     func processHomeCategory(now: Date, totalCount: Int) async throws -> PaginatedResult {
         let newLabel = SmartBadge.new.rawValue
@@ -13,72 +41,70 @@ extension MediaFilterActor {
         let activeState = MediaState.activeRaw
         let rewatchingState = MediaState.rewatchingRaw
 
-        // NOTE: keep these predicates small — the state exclusions live in
-        // Swift below, not SQL. A 4-way badge OR plus extra AND clauses
-        // exceeds the type-checker's budget on CI hardware.
-        // Badge-matching rows are rare, so post-filtering costs nothing.
-        let pStreaming = #Predicate<MediaItem> { item in
-            (item.storedSmartBadgeLabel == newLabel ||
-             item.storedSmartBadgeLabel == bingeLabel ||
-             item.storedSmartBadgeLabel == finaleLabel ||
-             item.storedSmartBadgeLabel == premiereLabel) &&
-             item.tasteValue != dislikeLabel
-        }
+        // Keep each predicate small: a four-way badge OR plus soft-delete/state
+        // clauses exceeds the Swift type-checker budget. Badge-specific queries
+        // also apply the candidate limit per badge instead of letting deleted or
+        // unrelated rows consume another badge's scan budget.
+        let streamingLabels = [newLabel, bingeLabel, finaleLabel, premiereLabel]
 
-        let pActiveOrRewatching = #Predicate<MediaItem> { item in
-            (item.stateValue == activeState || item.stateValue == rewatchingState) &&
-            item.tasteValue != dislikeLabel
+        let wishlistState = MediaState.wishlistRaw
+        let pStateCandidates = #Predicate<MediaItem> { item in
+            item.isSoftDeleted == false &&
+            item.tasteValue != dislikeLabel &&
+            (item.stateValue == activeState ||
+             item.stateValue == rewatchingState ||
+             (item.stateValue == wishlistState && (item.storedProgress ?? 0) > 0))
         }
 
         let distantFuture = Date.distantFuture
         let pTransition = #Predicate<MediaItem> { item in
+            item.isSoftDeleted == false &&
             item.storedIsUpcoming == true && (
                 (item.cachedNextAiringDate ?? distantFuture < now) ||
                 (item.releaseDate ?? distantFuture < now)
             )
         }
 
-        var descStreaming = FetchDescriptor<MediaItem>(predicate: pStreaming)
-        descStreaming.propertiesToFetch = MediaItem.thumbnailProperties
-        descStreaming.fetchLimit = LibraryScanLimits.refinementCandidateCap
-
-        var descActive = FetchDescriptor<MediaItem>(predicate: pActiveOrRewatching)
-        descActive.propertiesToFetch = MediaItem.thumbnailProperties
-        descActive.fetchLimit = LibraryScanLimits.refinementCandidateCap
+        var descStateCandidates = FetchDescriptor<MediaItem>(predicate: pStateCandidates)
+        descStateCandidates.propertiesToFetch = MediaItem.homeCandidateProperties
 
         var descTransition = FetchDescriptor<MediaItem>(predicate: pTransition)
-        descTransition.propertiesToFetch = MediaItem.thumbnailProperties
-        descTransition.fetchLimit = LibraryScanLimits.refinementCandidateCap
+        descTransition.propertiesToFetch = MediaItem.homeCandidateProperties
 
-        let streamingItems = try modelContext.fetch(descStreaming).filter {
-            !$0.isSoftDeleted && $0.stateValue != completedState && $0.stateValue != droppedState
-        }
-        let activeItemsRaw = try modelContext.fetch(descActive)
-        let transitionItems = try modelContext.fetch(descTransition).filter {
-            !$0.isSoftDeleted && $0.stateValue != completedState && $0.stateValue != droppedState
-        }
-
-        let wishlistState = MediaState.wishlistRaw
-        let recentPredicate = #Predicate<MediaItem> { item in
-            item.stateValue == wishlistState && item.tasteValue != dislikeLabel
-        }
-        var recentDesc = FetchDescriptor<MediaItem>(predicate: recentPredicate)
-        recentDesc.propertiesToFetch = MediaItem.thumbnailProperties
-        recentDesc.fetchLimit = LibraryScanLimits.refinementCandidateCap
-
-        let recentItems = try modelContext.fetch(recentDesc)
-
-        var seenIDs = Set<PersistentIdentifier>()
-        var homeResults: [MediaItem] = []
-        for item in (streamingItems + activeItemsRaw + transitionItems + recentItems) {
-            if seenIDs.insert(item.persistentModelID).inserted {
-                homeResults.append(item)
+        var candidatesByID: [String: HomeCandidate] = [:]
+        func absorb(_ items: [MediaItem]) {
+            for item in items where item.stateValue != completedState && item.stateValue != droppedState {
+                candidatesByID[item.id] = HomeCandidate(item: item)
             }
         }
 
-        let latestWatchDates = WatchActivityResolver.latestWatchDates(for: homeResults, context: modelContext)
+        for label in streamingLabels {
+            let predicate = #Predicate<MediaItem> { item in
+                item.isSoftDeleted == false &&
+                item.storedSmartBadgeLabel == label &&
+                item.tasteValue != dislikeLabel
+            }
+            var descriptor = FetchDescriptor<MediaItem>(predicate: predicate)
+            descriptor.propertiesToFetch = MediaItem.homeCandidateProperties
+            absorb(try fetchAllBatches(descriptor))
+        }
+        absorb(try fetchAllBatches(descStateCandidates))
+        absorb(try fetchAllBatches(descTransition))
+
+        let homeResults = Array(candidatesByID.values)
+        let latestWatchDates = WatchActivityResolver.latestWatchDates(
+            mediaIDs: Set(homeResults.map(\.id)),
+            showIDs: Set(homeResults.compactMap { $0.type == .tvShow ? Int($0.id.split(separator: "_").last ?? "") : nil }),
+            completedMovieDates: Dictionary(uniqueKeysWithValues: homeResults.compactMap { candidate -> (String, Date)? in
+                guard candidate.type == .movie,
+                      candidate.stateValue == MediaState.completedRaw,
+                      let date = candidate.lastStateChangeDate else { return nil }
+                return (candidate.id, date)
+            }),
+            context: modelContext
+        )
         let activeItems = homeResults
-            .compactMap { item -> (MediaItem, Int, Date)? in
+            .compactMap { item -> (HomeCandidate, Int, Date)? in
                 // A movie has no episode progress, so the resolver only knows about one from a
                 // WatchEvent — and nothing records an event when a title is merely marked In
                 // Progress. Android's port reads the movie's own `lastInteractionDate` here
@@ -92,20 +118,35 @@ extension MediaFilterActor {
             }
             .sorted { a, b in
                 if a.1 != b.1 { return a.1 > b.1 }
-                return a.2 > b.2
+                if a.2 != b.2 { return a.2 > b.2 }
+                return a.0.id < b.0.id
             }
             .map(\.0)
 
-        let homeContinueWatching = activeItems.prefix(20).map { toMetadata($0) }
+        let continueWatchingCandidates = Array(activeItems.prefix(20))
+        let homeContinueWatching = try fetchItemsPreservingOrder(
+            continueWatchingCandidates.map(\.id)
+        ).map { toMetadata($0) }
 
         let comingSoonItems = homeResults.filter { item in
             let airDate = item.cachedNextAiringDate ?? .distantPast
             return airDate > now && item.stateValue != MediaState.completedRaw
-        }.sorted { ($0.cachedNextAiringDate ?? .distantPast) < ($1.cachedNextAiringDate ?? .distantPast) }
+        }.sorted {
+            if ($0.cachedNextAiringDate ?? .distantPast) != ($1.cachedNextAiringDate ?? .distantPast) {
+                return ($0.cachedNextAiringDate ?? .distantPast) < ($1.cachedNextAiringDate ?? .distantPast)
+            }
+            return $0.id < $1.id
+        }
+        let comingSoonCandidates = Array(comingSoonItems.prefix(40))
+        let comingSoonMetadata = try fetchItemsPreservingOrder(
+            comingSoonCandidates.map(\.id)
+        ).map { toMetadata($0) }
 
         let pickOfDay = fetchPickOfTheDay(now: now)
 
-        var addedDesc = FetchDescriptor<MediaItem>()
+        var addedDesc = FetchDescriptor<MediaItem>(
+            predicate: #Predicate<MediaItem> { $0.isSoftDeleted == false }
+        )
         addedDesc.propertiesToFetch = MediaItem.thumbnailProperties
         addedDesc.sortBy = [
             SortDescriptor<MediaItem>(\.dateAdded, order: .reverse),
@@ -119,7 +160,7 @@ extension MediaFilterActor {
             featuredUpcoming: [],
             recentlyAdded: recentlyAdded,
             homeContinueWatching: homeContinueWatching,
-            grouped: [("Coming Soon", comingSoonItems.prefix(40).map { toMetadata($0) })],
+            grouped: [("Coming Soon", comingSoonMetadata)],
             pickOfTheDay: pickOfDay,
             recommendations: [],
             totalCount: totalCount
@@ -204,8 +245,7 @@ extension MediaFilterActor {
         return results
     }
 
-    private func isHomeEligible(_ item: MediaItem, now: Date, latestWatchDate: Date?) -> Bool {
-        if item.isSoftDeleted { return false }
+    private func isHomeEligible(_ item: HomeCandidate, now: Date, latestWatchDate: Date?) -> Bool {
         if item.stateValue == MediaState.completedRaw ||
            item.stateValue == MediaState.droppedRaw ||
            item.stateValue == MediaState.onHoldRaw { return false }
@@ -248,7 +288,7 @@ extension MediaFilterActor {
         return false
     }
 
-    private func homeSortPriority(_ item: MediaItem) -> Int {
+    private func homeSortPriority(_ item: HomeCandidate) -> Int {
         let badge = item.storedSmartBadgeLabel
         let isRecent = SmartBadge.recentBadges.contains(where: { $0.rawValue == badge })
 

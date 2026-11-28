@@ -15,6 +15,7 @@ struct MediaThumbnailView: View, Equatable {
     let mode: DisplayMode
     var showTypeBadge: Bool = true
     var isUpcomingSection: Bool = false
+    var isContinueWatchingSection: Bool = false
     var isLocalInSearch: Bool = false
     var namespace: Namespace.ID? = nil
     var staggerIndex: Int? = nil
@@ -32,6 +33,7 @@ struct MediaThumbnailView: View, Equatable {
         lhs.capturedReleaseDate == rhs.capturedReleaseDate &&
         lhs.capturedThemeColorHex == rhs.capturedThemeColorHex &&
         lhs.capturedNextEpisodeLabel == rhs.capturedNextEpisodeLabel &&
+        lhs.capturedRuntimeMinutes == rhs.capturedRuntimeMinutes &&
         lhs.capturedWatchProgress == rhs.capturedWatchProgress &&
         lhs.capturedIsUpcoming == rhs.capturedIsUpcoming &&
         lhs.capturedGridBadgeText == rhs.capturedGridBadgeText &&
@@ -40,6 +42,7 @@ struct MediaThumbnailView: View, Equatable {
         lhs.mode == rhs.mode &&
         lhs.showTypeBadge == rhs.showTypeBadge &&
         lhs.isUpcomingSection == rhs.isUpcomingSection &&
+        lhs.isContinueWatchingSection == rhs.isContinueWatchingSection &&
         lhs.isLocalInSearch == rhs.isLocalInSearch &&
         lhs.isCompletedInCollection == rhs.isCompletedInCollection &&
         lhs.selectedCollectionID == rhs.selectedCollectionID &&
@@ -57,6 +60,7 @@ struct MediaThumbnailView: View, Equatable {
     private let capturedReleaseDate: Date?
     private let capturedThemeColorHex: String?
     private let capturedNextEpisodeLabel: String?
+    private let capturedRuntimeMinutes: Int?
     private let capturedWatchProgress: String?
     private let capturedIsUpcoming: Bool
     private let capturedGridBadgeText: String?
@@ -85,6 +89,7 @@ struct MediaThumbnailView: View, Equatable {
     init(
         item: MediaItem, mode: DisplayMode = .grid, showTypeBadge: Bool = true,
         isUpcomingSection: Bool = false,
+        isContinueWatchingSection: Bool = false,
         namespace: Namespace.ID? = nil, staggerIndex: Int? = nil,
         disableHover: Bool = false,
         isCompletedInCollection: Bool = false, selectedCollectionID: UUID? = nil,
@@ -96,6 +101,7 @@ struct MediaThumbnailView: View, Equatable {
         self.mode = mode
         self.showTypeBadge = showTypeBadge
         self.isUpcomingSection = isUpcomingSection
+        self.isContinueWatchingSection = isContinueWatchingSection
         self.namespace = namespace
         self.staggerIndex = staggerIndex
         self.disableHover = disableHover
@@ -114,6 +120,7 @@ struct MediaThumbnailView: View, Equatable {
         self.capturedReleaseDate = item.releaseDate
         self.capturedThemeColorHex = item.themeColorHex
         self.capturedNextEpisodeLabel = item.storedNextEpisodeLabel
+        self.capturedRuntimeMinutes = item.type == .movie ? item.cachedRuntime : (item.storedNextEpisodeRuntime ?? item.cachedEpisodeRuntime)
         self.capturedWatchProgress = item.storedWatchProgressLabel
         self.capturedIsUpcoming = item.isUpcoming
         self.capturedGridBadgeText = item.badgeText
@@ -124,6 +131,7 @@ struct MediaThumbnailView: View, Equatable {
     init(
         metadata: MediaThumbnailMetadata, mode: DisplayMode = .grid, showTypeBadge: Bool = true,
         isUpcomingSection: Bool = false,
+        isContinueWatchingSection: Bool = false,
         namespace: Namespace.ID? = nil, staggerIndex: Int? = nil,
         disableHover: Bool = false,
         isCompletedInCollection: Bool = false, selectedCollectionID: UUID? = nil,
@@ -135,6 +143,7 @@ struct MediaThumbnailView: View, Equatable {
         self.mode = mode
         self.showTypeBadge = showTypeBadge
         self.isUpcomingSection = isUpcomingSection
+        self.isContinueWatchingSection = isContinueWatchingSection
         self.namespace = namespace
         self.staggerIndex = staggerIndex
         self.disableHover = disableHover
@@ -152,6 +161,7 @@ struct MediaThumbnailView: View, Equatable {
         self.capturedReleaseDate = metadata.releaseDate
         self.capturedThemeColorHex = metadata.themeColorHex
         self.capturedNextEpisodeLabel = metadata.nextEpisodeToWatchLabel
+        self.capturedRuntimeMinutes = metadata.runtimeMinutes
         self.capturedWatchProgress = metadata.watchProgress
         self.capturedIsUpcoming = metadata.isUpcoming
         self.capturedGridBadgeText = metadata.badgeText
@@ -180,6 +190,7 @@ struct MediaThumbnailView: View, Equatable {
         self.capturedReleaseDate = parsedReleaseDate
         self.capturedThemeColorHex = nil
         self.capturedNextEpisodeLabel = nil
+        self.capturedRuntimeMinutes = nil
         self.capturedWatchProgress = nil
         self.capturedIsUpcoming = false
         self.capturedGridBadgeText = nil
@@ -217,6 +228,20 @@ struct MediaThumbnailView: View, Equatable {
     private var isUpcoming: Bool { capturedIsUpcoming }
     private var gridBadgeText: String? { capturedGridBadgeText }
     private var nextAiringDate: Date? { capturedNextAiringDate }
+
+    private var continueWatchingDetail: String? {
+        guard isContinueWatchingSection else { return nil }
+        if type == .movie {
+            guard let runtime = capturedRuntimeMinutes, runtime > 0 else { return nil }
+            let hours = runtime / 60
+            let minutes = runtime % 60
+            if hours > 0 {
+                return minutes > 0 ? "\(hours)h \(minutes)m" : "\(hours)h"
+            }
+            return "\(runtime)m"
+        }
+        return nextEpisodeLabel
+    }
 
     var body: some View {
         Group {
@@ -280,9 +305,9 @@ struct MediaThumbnailView: View, Equatable {
                 height: height
             )
 
-            // 2. Hover Metadata Pills (Floating capsules) — skipped for
-            // upcoming rows, which render their own pinned date + episode row.
-            if !isUpcomingSection {
+            // 2. Hover Metadata Pills (Floating capsules) — skipped for rows
+            // that render their own pinned detail strip.
+            if !isUpcomingSection && !isContinueWatchingSection {
                 HoverMetadataPills(
                     title: title,
                     year: yearLabel,
@@ -394,6 +419,22 @@ struct MediaThumbnailView: View, Equatable {
                 .padding(.horizontal, 8)
                 .animation(AppTheme.Animation.springSnappy, value: effectiveHover)
             }
+
+            // Continue Watching keeps one useful detail pinned below the poster:
+            // the next episode for TV, or runtime for movies. Hover only adds title.
+            if let detail = continueWatchingDetail {
+                VStack(spacing: 8) {
+                    Spacer()
+                    if effectiveHover {
+                        HoverPill(text: title, style: .title)
+                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                    }
+                    HoverPill(text: detail, style: .meta)
+                }
+                .padding(.bottom, 12)
+                .padding(.horizontal, 8)
+                .animation(AppTheme.Animation.springSnappy, value: effectiveHover)
+            }
         }
 
         posterContent
@@ -431,23 +472,9 @@ struct MediaThumbnailView: View, Equatable {
     }
 
     private func markNextEpisodeAsWatched(for item: MediaItem) {
-        guard item.modelContext != nil, let tv = item.tvShowDetails else { return }
-
-        // Find first unwatched season. Specials (season 0) sort first and would
-        // otherwise absorb every press — skip them, matching DetailViewModel.
-        let sortedSeasons = tv.seasons.filter { $0.seasonNumber > 0 }.sorted { $0.seasonNumber < $1.seasonNumber }
-        guard let currentSeason = sortedSeasons.first(where: {
-            $0.watchedEpisodesCount < $0.totalEpisodesCount
-        }) else { return }
-
-        // Episodes not synced yet — nothing to mark locally (DetailViewModel's
-        // variant triggers a fetch instead; this context-menu path stays passive).
-        let sortedEpisodes = currentSeason.episodes.sorted { $0.episodeNumber < $1.episodeNumber }
-        if let next = sortedEpisodes.first(where: { !$0.isWatched }) {
-            next.markWatched(true)
-            FeedbackManager.shared.trigger(.markWatched)
-            item.commitChange(dirty: [.progress, .badge])
-        }
+        // This passive context-menu path deliberately does not trigger a metadata fetch.
+        guard case .marked = TrackingCommands.markNextEpisode(item: item) else { return }
+        FeedbackManager.shared.trigger(.markWatched)
     }
 
     private func upcomingChip(icon: String?, text: String) -> some View {

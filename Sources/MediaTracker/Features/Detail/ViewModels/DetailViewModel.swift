@@ -530,143 +530,11 @@ class DetailViewModel {
     }
     
     private func fetchEpisodesIfNeeded(for seasonID: PersistentIdentifier, markAsWatched: Bool, force: Bool = false) async {
-        guard let tv = self.item.tvShowDetails,
-              let season = tv.seasons.first(where: { $0.persistentModelID == seasonID }) else { return }
-
-        // Whether we need to (re)populate episode rows. We always re-resolve the
-        // authoritative (TVMaze) episode count so stale TMDB counts get
-        // corrected, but only run the upsert/mark-watched pass when loading
-        // (otherwise we'd unwatch already-watched episodes).
-        let needsFullLoad = force || !(season.episodeCount > 0 && season.episodes.count >= season.episodeCount)
-
-        let tmdbID = tv.tmdbID
-        let seasonNumber = season.seasonNumber
-        let tvMazeID = tv.tvMazeID
-        
-        do {
-                // Fetch both sources in parallel. TMDB remains authoritative for
-                // per-episode runtimes when present; TVMaze improves generic
-                // published-episode metadata. Their union preserves announced
-                // episodes that TVMaze has not listed yet.
-                let isThai = (tv.originalLanguage ?? self.item.cachedLanguage) == "th"
-                var episodes: [TVEpisodeResult] = []
-                var canPruneStaleEpisodes = false
-                var authoritativeCount: Int = 0
-                do {
-                    async let tmdbTask = APIClient.shared.fetchSeasonDetails(tmdbID: tmdbID, seasonNumber: seasonNumber, force: force)
-                    async let tvmazeSeasonTask: [TVMazeEpisode] = {
-                        guard let mazeID = tvMazeID, mazeID > 0 else { return [] }
-                        return ((try? await APIClient.shared.fetchTVMazeEpisodes(tvMazeID: mazeID, force: force)) ?? [])
-                            .filter { $0.season == seasonNumber }
-                            .sorted { ($0.number ?? 0) < ($1.number ?? 0) }
-                    }()
-                    let tmdbEpisodes = try? await tmdbTask
-                    let tvmazeSeason = await tvmazeSeasonTask
-                    let mazeSeasonEps: [TVEpisodeResult] = tvmazeSeason.compactMap { ep in
-                        guard let n = ep.number else { return nil }
-                        return TVEpisodeResult(
-                            episodeNumber: n,
-                            name: ep.name,
-                            overview: ep.strippedSummary,
-                            airDate: ep.airdate,
-                            runtime: ep.runtime
-                        )
-                    }
-
-                    if let tmdbEpisodes {
-                        episodes = (isThai && !mazeSeasonEps.isEmpty)
-                            ? mazeSeasonEps
-                            : RuntimeFallback.reconcile(
-                                tmdbEpisodes: tmdbEpisodes,
-                                tvmazeSeason: tvmazeSeason
-                            )
-                        canPruneStaleEpisodes = !tvmazeSeason.isEmpty
-                    } else {
-                        guard !tvmazeSeason.isEmpty else {
-                            throw URLError(.badServerResponse)
-                        }
-                        episodes = (isThai && !mazeSeasonEps.isEmpty)
-                            ? mazeSeasonEps
-                            : RuntimeFallback.reconcile(
-                                tmdbEpisodes: [],
-                                tvmazeSeason: tvmazeSeason
-                            )
-                    }
-
-                    authoritativeCount = (isThai && !mazeSeasonEps.isEmpty)
-                        ? mazeSeasonEps.count
-                        : episodes.count
-                } catch {
-                    episodes = try await APIClient.shared.fetchSeasonDetails(tmdbID: tmdbID, seasonNumber: seasonNumber, force: force)
-                    authoritativeCount = episodes.count
-                }
-                
-                await MainActor.run {
-                    guard self.item.modelContext != nil, !self.item.isDeleted else { return }
-                    // Re-fetch season in MainActor context
-                    guard let currentSeason = self.item.tvShowDetails?.seasons
-                        .first(where: { !$0.isDeleted && $0.modelContext != nil && $0.persistentModelID == seasonID }) else { return }
-                    
-                    let showIDInt = tmdbID
-                    let seasonNum = seasonNumber
-                    let batchDescriptor = FetchDescriptor<TVEpisode>(predicate: #Predicate { $0.showID == showIDInt })
-                    let existingEpisodes = (try? self.item.modelContext?.fetch(batchDescriptor)) ?? []
-                    var existingMap: [String: TVEpisode] = [:]
-                    for ep in existingEpisodes {
-                        if let uid = ep.uniqueID {
-                            existingMap[uid] = ep
-                        }
-                    }
-                    
-                    for ep in episodes {
-                        let epUniqueID = "\(tmdbID)_\(seasonNum)_\(ep.episodeNumber)"
-                        let episode = existingMap[epUniqueID] ?? TVEpisode(
-                            episodeNumber: ep.episodeNumber,
-                            seasonNumber: seasonNumber,
-                            name: ep.name ?? "Episode \(ep.episodeNumber)",
-                            overview: ep.overview ?? "",
-                            airDate: ep.airDate,
-                            airstamp: nil,
-                            runtime: ep.runtime,
-                            showID: tmdbID
-                        )
-                        
-                        if episode.modelContext == nil {
-                            episode.season = currentSeason
-                            self.item.modelContext?.insert(episode)
-                        } else if episode.season?.persistentModelID != currentSeason.persistentModelID {
-                            episode.season = currentSeason
-                        }
-                        episode.name = ep.name ?? "Episode \(ep.episodeNumber)"
-                        episode.overview = ep.overview ?? ""
-                        episode.airDate = ep.airDate
-                        episode.runtime = ep.runtime
-                        episode.updateAirDateValue()
-
-                        if needsFullLoad {
-                            episode.markWatched(markAsWatched)
-                        }
-                    }
-
-                    currentSeason.episodeCount = authoritativeCount
-                    self.item.tvShowDetails?.recalculateCachedProperties(triggerSync: true, force: true)
-                    self.item.syncCachedProperties(dirty: [.progress, .badge])
-                    if (needsFullLoad || isThai) && canPruneStaleEpisodes {
-                        // Prune only rows absent from the authoritative source list,
-                        // never prune watched rows.
-                        let validIDs = Set(episodes.map { "\(tmdbID)_\(seasonNum)_\($0.episodeNumber)" })
-                        let prefix = "\(tmdbID)_\(seasonNum)_"
-                        for (uid, ep) in existingMap where uid.hasPrefix(prefix) && !validIDs.contains(uid) {
-                            if ep.isWatched { continue }
-                            if ep.modelContext != nil { self.item.modelContext?.delete(ep) }
-                        }
-                    }
-                }
-        } catch {
-            await MainActor.run {
-                AppErrorState.shared.surfaceError("Failed to fetch episodes: \(error.localizedDescription)")
-            }
-        }
+        await EpisodeCatalogService(item: item).fetchEpisodesIfNeeded(
+            for: seasonID,
+            markAsWatched: markAsWatched,
+            force: force
+        )
     }
     
     private var recsTask: Task<Void, Never>?
@@ -681,62 +549,21 @@ class DetailViewModel {
         watchProvidersTask?.cancel()
     }
 
-    enum DetailWatchResult {
-        case marked(TVEpisode)
-        case loading
-        case allWatched
-        case unavailable
-    }
+    typealias DetailWatchResult = TrackingCommands.NextEpisodeResult
 
     func markNextEpisodeWatched() -> DetailWatchResult {
-        guard item.modelContext != nil, let tv = item.tvShowDetails else { return .unavailable }
-
-        // Specials (season 0) sort first, so they used to absorb every press: the
-        // spacebar marked a special before it ever reached season 1. Match the
-        // tracking view and skip them, which also makes the first mark S1E1.
-        let sortedSeasons = tv.seasons.filter { $0.seasonNumber > 0 }.sorted { $0.seasonNumber < $1.seasonNumber }
-        guard !sortedSeasons.isEmpty else { return .unavailable }
-        guard let currentSeason = sortedSeasons.first(where: { $0.watchedEpisodesCount < $0.totalEpisodesCount }) else { return .allWatched }
-
-        if currentSeason.episodes.isEmpty {
-            fetchEpisodes(for: currentSeason)
-            return .loading
+        TrackingCommands.markNextEpisode(item: item) { [weak self] season in
+            self?.fetchEpisodes(for: season)
         }
-
-        let sortedEpisodes = currentSeason.episodes.sorted { $0.episodeNumber < $1.episodeNumber }
-        if let next = sortedEpisodes.first(where: { !$0.isWatched }) {
-            next.markWatched(true)
-            item.commitChange(dirty: [.progress, .badge])
-            return .marked(next)
-        }
-        return .allWatched
     }
 
     func toggleWatched() {
-        guard item.modelContext != nil else { return }
-        if item.state == .completed {
-            item.state = .wishlist
-        } else {
-            item.state = .completed
-        }
-        // State setter defers badge/searchable sync + save; this covers progress only.
-        item.commitChange(dirty: [.progress])
+        TrackingCommands.toggleWatched(item: item)
     }
 
     func cycleStatus() {
-        guard item.modelContext != nil else { return }
-        let allStates = MediaItem.availableStates(for: item.type ?? .movie, progress: item.storedProgress)
-        guard !allStates.isEmpty else { return }
-
-        let currentIndex = allStates.firstIndex(of: item.state ?? .wishlist) ?? 0
-        let nextIndex = (currentIndex + 1) % allStates.count
-        let nextState = allStates[nextIndex]
-
         withAnimation(AppTheme.Animation.springSnappy) {
-            // State setter defers badge/searchable sync + save + broadcast itself.
-            item.state = nextState
-            item.lastUpdated = Date()
-            item.lastInteractionDate = Date()
+            _ = TrackingCommands.cycleStatus(item: item)
         }
     }
 }

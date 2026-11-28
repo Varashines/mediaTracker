@@ -216,12 +216,8 @@ struct JSONFileDocument: FileDocument {
     }
 }
 
-@MainActor
-class LibraryImportExportService {
-    static let shared = LibraryImportExportService()
-    private init() {}
-
-    func prepareExportData(items: [MediaItem], context: ModelContext) -> Data? {
+enum LibraryBackupBuilder {
+    static func build(items: [MediaItem], context: ModelContext) -> LibraryBackup {
         let exportItems = items.map { item -> MediaItemData in
             var watchedIDs: [String]? = nil
             var watchedDates: [String: Date]? = nil
@@ -255,11 +251,24 @@ class LibraryImportExportService {
                 )
             }
         }
+        return LibraryBackup(items: exportItems, collections: collectionBackup)
+    }
 
-        let backup = LibraryBackup(items: exportItems, collections: collectionBackup)
+    static func encode(_ backup: LibraryBackup, prettyPrinted: Bool = false) throws -> Data {
         let encoder = JSONEncoder()
-        encoder.outputFormatting = .prettyPrinted
-        return try? encoder.encode(backup)
+        if prettyPrinted { encoder.outputFormatting = .prettyPrinted }
+        return try encoder.encode(backup)
+    }
+}
+
+@MainActor
+class LibraryImportExportService {
+    static let shared = LibraryImportExportService()
+    private init() {}
+
+    func prepareExportData(items: [MediaItem], context: ModelContext) -> Data? {
+        let backup = LibraryBackupBuilder.build(items: items, context: context)
+        return try? LibraryBackupBuilder.encode(backup, prettyPrinted: true)
     }
 
     func automatedBackup(backup: LibraryBackup) async {
@@ -289,9 +298,9 @@ class LibraryImportExportService {
                     return (url, creationDate)
                 }
 
-                if fileInfos.count > 20 {
+                if fileInfos.count > 5 {
                     fileInfos.sort { $0.1 < $1.1 }
-                    let itemsToRemove = fileInfos.prefix(fileInfos.count - 20)
+                    let itemsToRemove = fileInfos.prefix(fileInfos.count - 5)
                     for item in itemsToRemove {
                         try? fm.removeItem(at: item.0)
                         AppLogger.info("🗑️ Removed old automated backup: \(item.0.lastPathComponent)", logger: AppLogger.data)

@@ -9,20 +9,20 @@ struct ServicesSection: View {
     @State private var tmdbApiKey = Secrets.value(for: .tmdb)
     @State private var omdbApiKey = Secrets.value(for: .omdb)
     @State private var mmApiKey = Secrets.value(for: .mooreMetrics)
-    @AppStorage("notifications_enabled") private var notificationsEnabled = true
-    @AppStorage("notifications_movies") private var movieNotificationsEnabled = true
-    @AppStorage("notifications_tv") private var tvNotificationsEnabled = true
-    @AppStorage("notifications_time") private var notificationTime: Double = 9 * 3600
-    @AppStorage(UserDefaultsKeys.weeklyDigestEnabled.rawValue) private var weeklyDigestEnabled = false
-    @AppStorage(UserDefaultsKeys.weeklyDigestWeekday.rawValue) private var weeklyDigestWeekday = 1
-    @AppStorage(UserDefaultsKeys.weeklyDigestTime.rawValue) private var weeklyDigestTime: Double = 19 * 3600
+    @AppStorage(AppPreference.notificationsEnabled.rawValue) private var notificationsEnabled = true
+    @AppStorage(AppPreference.movieNotificationsEnabled.rawValue) private var movieNotificationsEnabled = true
+    @AppStorage(AppPreference.tvNotificationsEnabled.rawValue) private var tvNotificationsEnabled = true
+    @AppStorage(AppPreference.notificationTime.rawValue) private var notificationTime: Double = 9 * 3600
+    @AppStorage(AppPreference.weeklyDigestEnabled.rawValue) private var weeklyDigestEnabled = false
+    @AppStorage(AppPreference.weeklyDigestWeekday.rawValue) private var weeklyDigestWeekday = 1
+    @AppStorage(AppPreference.weeklyDigestTime.rawValue) private var weeklyDigestTime: Double = 19 * 3600
 
-    @AppStorage(UserDefaultsKeys.recommendationSource.rawValue) private var recommendationSource = "tmdb"
-    @AppStorage(UserDefaultsKeys.syncTMDBFavorites.rawValue) private var syncTMDBFavorites = false
+    @AppStorage(AppPreference.recommendationSource.rawValue) private var recommendationSource = "tmdb"
+    @AppStorage(AppPreference.syncTMDBFavorites.rawValue) private var syncTMDBFavorites = false
     @State private var isSyncingFavorites = false
 
-    @AppStorage(UserDefaultsKeys.cloudSyncEnabled.rawValue) private var cloudSyncEnabled = false
-    @AppStorage(UserDefaultsKeys.cloudSyncURL.rawValue) private var cloudSyncURL = ""
+    @AppStorage(AppPreference.cloudSyncEnabled.rawValue) private var cloudSyncEnabled = false
+    @AppStorage(AppPreference.cloudSyncURL.rawValue) private var cloudSyncURL = ""
     @State private var cloudSyncAnonKey = Secrets.value(for: .cloudSyncAnonKey)
     @State private var cloudSyncKey = Secrets.value(for: .cloudSyncKey)
     @AppStorage(UserDefaultsKeys.cloudSyncLastTimestamp.rawValue) private var cloudSyncLastTimestamp: Double = 0

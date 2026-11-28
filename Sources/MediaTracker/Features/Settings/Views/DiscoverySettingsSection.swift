@@ -3,7 +3,7 @@ import SwiftUI
 
 struct DiscoverySettingsSection: View {
     @Environment(\.modelContext) private var modelContext
-    @AppStorage(UserDefaultsKeys.discoveryAutoSync.rawValue) private var discoveryAutoSync = false
+    @AppStorage(AppPreference.discoveryAutoSync.rawValue) private var discoveryAutoSync = false
     @State private var showClearCacheConfirmation = false
 
     var body: some View {

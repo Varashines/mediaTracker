@@ -198,7 +198,7 @@ final class MediaItem: Identifiable {
                 }
 
                 if typeValue == "TV Show" && stateValue == "Completed" {
-                    if UserDefaults.standard.bool(forKey: UserDefaultsKeys.autoMarkEpisodesWatched.rawValue) {
+                    if PreferenceStore.shared.bool(AppPreference.autoMarkEpisodesWatched) {
                         markLoadedEpisodesAsWatched()
                         if let container = modelContext?.container {
                             let rawID = id
@@ -463,6 +463,28 @@ extension MediaItem {
     ]
 
     nonisolated(unsafe) static let thumbnailPropertiesWithCast: [PartialKeyPath<MediaItem>] = thumbnailProperties + [\.storedCast]
+
+    /// Fields used to evaluate Swift-level filters without materializing every
+    /// display-only column for the whole candidate set.
+    nonisolated(unsafe) static let refinementProperties: [PartialKeyPath<MediaItem>] = [
+        \.id, \.title, \.typeValue, \.stateValue, \.tasteValue, \.isSoftDeleted,
+        \.releaseDate, \.cachedGenres, \.cachedLanguage, \.cachedNetwork,
+        \.cachedWatchProviders, \.cachedRuntime, \.cachedEpisodeRuntime,
+        \.cachedNextAiringDate, \.storedSmartBadgeLabel, \.storedIsUpcoming,
+        \.storedProgress
+    ]
+
+    /// Search scoring adds creators/cast. Overview is intentionally omitted:
+    /// overview-only matches are ineligible, and a direct match returns before
+    /// overview scoring in `SearchScorer`.
+    nonisolated(unsafe) static let searchRefinementProperties: [PartialKeyPath<MediaItem>] =
+        refinementProperties + [\.cachedCreators, \.storedCast]
+
+    nonisolated(unsafe) static let homeCandidateProperties: [PartialKeyPath<MediaItem>] = [
+        \.id, \.typeValue, \.stateValue, \.isSoftDeleted, \.releaseDate,
+        \.lastStateChangeDate, \.lastInteractionDate, \.cachedNextAiringDate, \.storedIsUpcoming,
+        \.remainingEpisodesCount, \.storedProgress, \.storedSmartBadgeLabel
+    ]
 
     nonisolated(unsafe) static let smartRuleProperties: [PartialKeyPath<MediaItem>] = [
         \.id, \.title, \.releaseDate, \.typeValue, \.stateValue, \.tasteValue,

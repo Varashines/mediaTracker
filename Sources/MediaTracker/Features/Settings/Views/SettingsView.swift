@@ -156,6 +156,8 @@ struct SettingsView: View {
                     }
                     .contentShape(Capsule())
                     .help(isSelected ? "" : tab.label)
+                    .accessibilityLabel(tab.label)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
                 .buttonStyle(.plain)
             }

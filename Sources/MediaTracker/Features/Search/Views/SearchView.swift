@@ -233,6 +233,7 @@ struct SearchView: View {
                     Image(systemName: "xmark.circle.fill")
                         .font(.title3)
                         .foregroundStyle(.secondary)
+                        .frame(width: 32, height: 32)
                 }
                 .buttonStyle(.plain)
                 .contentShape(Circle())
@@ -460,6 +461,7 @@ struct SearchView: View {
                             .foregroundStyle(AppTheme.Colors.accent)
                     }
                     .buttonStyle(.plain)
+                    .frame(minHeight: 32)
                     .padding(.horizontal, AppTheme.Spacing.pageMargin)
                     .contentShape(Rectangle())
                 }
@@ -505,6 +507,7 @@ struct SearchView: View {
                                 .foregroundStyle(.red.opacity(0.8))
                         }
                         .buttonStyle(.plain)
+                        .frame(minHeight: 32)
                         .contentShape(Rectangle())
                     }
                     .padding(.horizontal, AppTheme.Spacing.pageMargin)
@@ -521,6 +524,8 @@ struct SearchView: View {
                                     Text(query)
                                         .font(AppTheme.Font.body)
                                         .foregroundStyle(.primary)
+                                        .frame(minHeight: 32)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
 
@@ -532,6 +537,8 @@ struct SearchView: View {
                                     Image(systemName: "xmark")
                                         .font(.system(size: 9, weight: .bold))
                                         .foregroundStyle(.tertiary)
+                                        .frame(width: 32, height: 32)
+                                        .contentShape(Rectangle())
                                 }
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Remove \(query) from recent searches")

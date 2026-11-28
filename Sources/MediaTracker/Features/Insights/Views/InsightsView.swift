@@ -20,7 +20,7 @@ struct InsightsView: View {
     var refreshID: Int = 0
 
     // @AppStorage gives proper observation without a UserDefaults read per body eval.
-    @AppStorage("background_intensity") private var backgroundIntensity = 1.0
+    @AppStorage(AppPreference.backgroundIntensity.rawValue) private var backgroundIntensity = 1.0
 
     private var backgroundTint: some View {
         LinearGradient(

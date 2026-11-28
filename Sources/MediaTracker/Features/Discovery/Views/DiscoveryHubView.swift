@@ -138,7 +138,7 @@ struct DiscoveryHubView: View {
         }
         .onChange(of: SleepManager.shared.isAsleep) { _, isAsleep in
             if !isAsleep {
-                if UserDefaults.standard.bool(forKey: UserDefaultsKeys.discoveryAutoSync.rawValue) {
+                if PreferenceStore.shared.bool(AppPreference.discoveryAutoSync) {
                     isResyncing = true
                     refreshData(force: false)
                 }

@@ -450,6 +450,7 @@ private struct SeasonSection: View {
                             .font(AppTheme.Font.title3)
                             .foregroundStyle(seasonTasteColor)
                     }
+                    .frame(minHeight: 32)
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -839,6 +840,8 @@ private struct SeasonSection: View {
                 }
                 .buttonStyle(.plain)
                 .font(AppTheme.Font.caption2)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
 
                 Spacer()
 
@@ -906,41 +909,14 @@ private struct EpisodeCube: View {
     }
 
     private func toggleWatched() {
-        episode.markWatched(!episode.isWatched)
-        FeedbackManager.shared.trigger(episode.isWatched ? .markWatched : .unmarkWatched)
-
-        Task { @MainActor in
+        TrackingCommands.toggleEpisode(episode) {
             onToggle()
-            episode.season?.tvShowDetails?.recalculateCachedProperties(triggerSync: true, userEditedWatchState: true)
-            if let context = episode.modelContext {
-                SaveCoordinator.shared.requestSave(context)
-            }
-            let itemID = episode.season?.tvShowDetails?.item?.persistentModelID
-            MediaStateService.shared.postMediaStateChanged(itemID: itemID)
         }
+        FeedbackManager.shared.trigger(episode.isWatched ? .markWatched : .unmarkWatched)
     }
 
     private func saveWatchDate(_ date: Date) {
-        episode.watchedDate = date
-        episode.lastWatchedDate = date
-        let mediaID = episode.season?.tvShowDetails?.item?.id
-        let episodeID = episode.uniqueID ?? "\(mediaID ?? "tv")_\(episode.seasonNumber)_\(episode.episodeNumber)"
-        if let context = episode.modelContext, let mediaID {
-            WatchHistoryCoordinator.updateEpisodeWatchDate(
-                mediaID: mediaID,
-                episodeID: episodeID,
-                watchedAt: date,
-                runtimeMinutes: episode.runtime,
-                context: context
-            )
-        }
-        Task { @MainActor in
-            if let context = episode.modelContext {
-                SaveCoordinator.shared.requestSave(context)
-            }
-            let itemID = episode.season?.tvShowDetails?.item?.persistentModelID
-            MediaStateService.shared.postMediaStateChanged(itemID: itemID)
-        }
+        TrackingCommands.updateWatchDate(date, for: episode)
     }
 
     var body: some View {
@@ -1145,6 +1121,7 @@ private struct EpisodeCube: View {
                             Image(systemName: "pencil")
                                 .font(AppTheme.Font.tiny)
                                 .foregroundStyle(accent)
+                                .frame(width: 32, height: 32)
                         }
                         .buttonStyle(.plain)
                         .help("Change watch date")
@@ -1213,6 +1190,8 @@ private struct EpisodeCube: View {
                 }
                 .buttonStyle(.plain)
                 .font(AppTheme.Font.caption2)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
 
                 Spacer()
 

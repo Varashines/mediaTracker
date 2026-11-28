@@ -110,6 +110,7 @@ actor BackgroundDataService {
             
             // Clear caches as well
             await ImageCache.shared.clearFullCache()
+            await APIClient.shared.clearDiskCache()
             URLCache.shared.removeAllCachedResponses()
             
             AppLogger.info("✅ Database cleared successfully.", logger: AppLogger.background)

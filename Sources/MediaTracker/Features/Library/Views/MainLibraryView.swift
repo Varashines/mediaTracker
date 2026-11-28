@@ -124,9 +124,10 @@ struct MainLibraryView: View {
                                     Image(systemName: "xmark.circle.fill")
                                         .font(.system(size: 11))
                                         .foregroundStyle(.secondary)
+                                        .frame(width: 32, height: 32)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Clear search")
+                                .accessibilityLabel("Remove filter: \(entry.label)")
                                 .contentShape(Circle())
                                 .help("Remove \(entry.label)")
                             }

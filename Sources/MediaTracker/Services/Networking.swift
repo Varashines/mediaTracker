@@ -29,8 +29,8 @@ actor APIClient {
     nonisolated let cacheFolder: URL
     
     private let apiURLCache = URLCache(
-        memoryCapacity: 16 * 1024 * 1024,
-        diskCapacity: 256 * 1024 * 1024,
+        memoryCapacity: 8 * 1024 * 1024,
+        diskCapacity: 128 * 1024 * 1024,
         directory: nil
     )
     
@@ -75,7 +75,6 @@ actor APIClient {
         providerCache[tmdbID] = providers
     }
 
-    #if DEBUG
     init(testing session: URLSession) {
         self.session = session
         let paths = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
@@ -83,7 +82,6 @@ actor APIClient {
         let folder = base.appendingPathComponent("api_details_cache_test")
         self.cacheFolder = folder
     }
-    #endif
 
     init() {
         let config = URLSessionConfiguration.default
@@ -97,18 +95,34 @@ actor APIClient {
         
         let paths = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
         let base = paths.first ?? FileManager.default.temporaryDirectory
-        let folder = base.appendingPathComponent("api_details_cache")
+        let appDirectory = try? StoreLocation.dataDirectory()
+        let folder = appDirectory?.appendingPathComponent("APICache", isDirectory: true)
+            ?? base.appendingPathComponent("api_details_cache")
+        let legacyFolder = base.appendingPathComponent("api_details_cache")
+        if Bundle.main.bundleIdentifier == "com.vara.mediatracker" {
+            if !FileManager.default.fileExists(atPath: folder.path),
+               FileManager.default.fileExists(atPath: legacyFolder.path) {
+                try? FileManager.default.moveItem(at: legacyFolder, to: folder)
+            } else if FileManager.default.fileExists(atPath: legacyFolder.path) {
+                // The old location was a disposable cache. The app-owned folder
+                // already exists, so retaining a second copy only wastes disk.
+                try? FileManager.default.removeItem(at: legacyFolder)
+            }
+        }
         if !FileManager.default.fileExists(atPath: folder.path) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         self.cacheFolder = folder
+        Task(priority: .utility) {
+            await FileIOActor.shared.run {
+                DiskCachePruner.prune(directory: folder)
+            }
+        }
     }
 
-    #if DEBUG
     func configureForTesting(session: URLSession) {
         self.session = session
     }
-    #endif
 
     private func clearSearchCache() {
         searchCache.removeAll()
@@ -224,6 +238,19 @@ actor APIClient {
     nonisolated func removeCachedResponse(forKey key: String) {
         let fileURL = cacheFolder.appendingPathComponent(key)
         try? FileManager.default.removeItem(at: fileURL)
+    }
+
+    nonisolated func clearDiskCache() async {
+        let folder = cacheFolder
+        await FileIOActor.shared.run {
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: nil
+            ) else { return }
+            for file in files {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
     }
 
     private func dataFromTMDB(path: String, queryItems: [URLQueryItem] = []) async throws -> (Data, URLResponse) {
@@ -1182,7 +1209,8 @@ extension APIClient {
 
     /// Fetches the current TMDB user account ID using the configured token.
     func fetchTMDBAccountID() async throws -> Int {
-        if let cachedID = UserDefaults.standard.object(forKey: UserDefaultsKeys.tmdbAccountID.rawValue) as? Int, cachedID > 0 {
+        let cachedID = PreferenceStore.shared.int(AppPreference.tmdbAccountID)
+        if cachedID > 0 {
             return cachedID
         }
         let (data, response) = try await dataFromTMDB(path: "/account")
@@ -1191,7 +1219,7 @@ extension APIClient {
             let id: Int
         }
         let account = try decoder.decode(AccountResponse.self, from: data)
-        UserDefaults.standard.set(account.id, forKey: UserDefaultsKeys.tmdbAccountID.rawValue)
+        PreferenceStore.shared.set(account.id, for: AppPreference.tmdbAccountID)
         return account.id
     }
 

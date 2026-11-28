@@ -3,13 +3,13 @@ import ServiceManagement
 
 struct GeneralSection: View {
     @Environment(\.colorScheme) var scheme
-    @AppStorage("theme_preference") private var themePreference: Int = 0
-    @AppStorage("theme_preset") private var themePreset = 0
-    @AppStorage("haptics_enabled") private var hapticsEnabled = true
-    @AppStorage("audio_enabled") private var audioEnabled = true
-    @AppStorage("prevent_sleep_mode") private var preventSleepMode = false
-    @AppStorage("skip_startup_background_tasks") private var skipStartupTasks = false
-    @AppStorage("use_title_logos") private var useTitleLogos = true
+    @AppStorage(AppPreference.themePreference.rawValue) private var themePreference: Int = 0
+    @AppStorage(AppPreference.themePreset.rawValue) private var themePreset = 0
+    @AppStorage(AppPreference.hapticsEnabled.rawValue) private var hapticsEnabled = true
+    @AppStorage(AppPreference.audioEnabled.rawValue) private var audioEnabled = true
+    @AppStorage(AppPreference.preventSleepMode.rawValue) private var preventSleepMode = false
+    @AppStorage(AppPreference.skipStartupTasks.rawValue) private var skipStartupTasks = false
+    @AppStorage(AppPreference.useTitleLogos.rawValue) private var useTitleLogos = true
     @State private var launchAtLogin = SMAppService.mainApp.status == .enabled
     @Namespace private var paletteNamespace
     @State private var isHoveredPreset: Int? = nil
@@ -165,7 +165,7 @@ struct GeneralSection: View {
                     SettingsToggleRow(title: "Reduce Visual Effects", subtitle: "Disable blurs, gradients, and animations", showDivider: true, isOn: Binding(
                         get: { AppThemeCoordinator.shared.reduceVisualEffects },
                         set: { v in
-                            UserDefaults.standard.set(v, forKey: "reduce_visual_effects")
+                            PreferenceStore.shared.set(v, for: AppPreference.reduceVisualEffects)
                         }
                     ))
 
@@ -192,31 +192,12 @@ struct GeneralSection: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("Your library data will not be affected. Appearance, notifications, and other preferences will be restored to defaults.")
+            Text("Your library and sync history will not be affected. Preferences will be restored to defaults, and API/sync credentials will be removed.")
         }
     }
 
     private func resetSettingsToDefaults() {
-        let defaults = UserDefaults.standard
-
-        let keys: [UserDefaultsKeys] = [
-            .themePreference, .themePreset, .backgroundIntensity, .useTitleLogos,
-            .reduceVisualEffects, .hapticsEnabled, .audioEnabled, .preventSleepMode,
-            .skipStartupTasks, .notificationsEnabled, .notificationsMovies,
-            .notificationsTV, .notificationsTime, .discoveryAutoSync, .recentSearches,
-            .appLockEnabled
-        ]
-        for key in keys {
-            defaults.removeObject(forKey: key.rawValue)
-        }
-        AppLockService.shared.isEnabled = false
-        // Fallback keys written via @AppStorage raw strings
-        defaults.removeObject(forKey: "notifications_time")
-
-        // Credentials live in the Keychain now; resetting preferences has to drop those too, or
-        // "reset" leaves the app still holding a sync key and API keys.
-        Secrets.clearAll()
-        defaults.removeObject(forKey: "mm_debug_mode")
+        SettingsReset.preferencesAndCredentials()
 
         if launchAtLogin {
             try? SMAppService.mainApp.unregister()

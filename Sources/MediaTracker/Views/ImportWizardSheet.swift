@@ -536,7 +536,7 @@ struct ImportWizardSheet: View {
 
         Task.detached(priority: .userInitiated) {
             do {
-                let data = try Data(contentsOf: url)
+                let data = try Data(contentsOf: url, options: .mappedIfSafe)
                 let backup = try LibraryBackup.createDecoder().decode(LibraryBackup.self, from: data)
 
                 let context = ModelContext(container)
@@ -650,6 +650,7 @@ struct ImportWizardSheet: View {
                 }
                 BackgroundTaskManager.shared.isImportActive = false
                 BackgroundTaskManager.shared.activeTaskDescription = nil
+                self.backupData = nil
                 MediaStateService.shared.postMediaStateChanged()
 
                 AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
@@ -667,6 +668,7 @@ struct ImportWizardSheet: View {
         }
         BackgroundTaskManager.shared.isImportActive = false
         BackgroundTaskManager.shared.activeTaskDescription = nil
+        backupData = nil
         dismiss()
     }
 }

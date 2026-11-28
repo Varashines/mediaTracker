@@ -15,8 +15,8 @@ struct TrendingPosterCard: View, Equatable {
             posterImage
                 .frame(width: 160, height: 240)
 
-            // Corner indicator badge (visible when in library)
-            if isInLibrary && !isHovered {
+            // Keep the library badge in its normal corner position, including on hover.
+            if isInLibrary {
                 Image(systemName: "checkmark.circle.fill")
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.white)
@@ -32,31 +32,26 @@ struct TrendingPosterCard: View, Equatable {
                     endPoint: .bottom
                 )
 
-                Image(systemName: isInLibrary ? "checkmark.circle.fill" : "plus.circle.fill")
-                    .font(AppTheme.Font.title)
-                    .foregroundStyle(isInLibrary ? .green : .white)
-                    .shadow(radius: 4)
-                    .padding(12)
-                    .transition(.opacity)
-
-                VStack(spacing: 3) {
-                    Text(item.title)
-                        .font(AppTheme.Font.caption)
+                if !isInLibrary {
+                    Image(systemName: "plus.circle.fill")
+                        .font(AppTheme.Font.title)
                         .foregroundStyle(.white)
-                        .lineLimit(1)
-                    if isInLibrary {
-                        Text("In Library")
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(.green)
-                    }
+                        .shadow(radius: 4)
+                        .padding(12)
+                        .transition(.opacity)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-                .background(.ultraThinMaterial)
-                .clipShape(Capsule())
-                .padding(.bottom, 8)
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .transition(.opacity)
+
+                Text(item.title)
+                    .font(AppTheme.Font.caption)
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 5)
+                    .background(.ultraThinMaterial)
+                    .clipShape(Capsule())
+                    .padding(.bottom, 8)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                    .transition(.opacity)
             }
         }
         .frame(width: 160, height: 240)

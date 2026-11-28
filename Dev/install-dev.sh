@@ -39,6 +39,11 @@ rm -rf "$APP_BUNDLE"
 mkdir -p "$MACOS_DIRECTORY" "$RESOURCES_DIRECTORY"
 cp "$BINARY_PATH" "$MACOS_DIRECTORY/${EXECUTABLE_NAME}"
 
+if [[ "$BUILD_CONFIGURATION" == "release" ]]; then
+    echo "Stripping release symbols..."
+    strip -x "$MACOS_DIRECTORY/${EXECUTABLE_NAME}"
+fi
+
 if [[ -f "AppIcon.icns" ]]; then
     cp "AppIcon.icns" "$RESOURCES_DIRECTORY/AppIcon.icns"
 fi

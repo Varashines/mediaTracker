@@ -802,21 +802,10 @@ extension BackgroundDataService {
             return
         }
 
-        // The cache first, then a direct fetch.
-        //
-        // The cache-only version is why this silently did nothing: a poster that has never been
-        // drawn at this size is not in the cache, and the function returned without a word. The
-        // colour migration always had this fallback, which is why it coloured 738 items while this
-        // path coloured none of the ones added since.
-        var image: CGImage?
-        if let cached = await ImageCache.shared.get(forKey: poster, targetSize: .thumbSmall) {
-            image = cached.image
-        } else if let url = URL(string: poster),
-                  let (data, _) = try? await ImageCache.shared.imageSession.data(from: url),
-                  let decoded = NSImage(data: data) {
-            image = decoded.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        }
-        guard let image else { return }
+        // Use the shared download/downsample/decode path so poster-color work
+        // cannot bypass the image-cache concurrency and memory bounds.
+        guard let cached = await ImageCache.shared.get(forKey: poster, targetSize: .thumbSmall) else { return }
+        let image = cached.image
 
         let palette = await ColorExtractor.extractThemePalette(from: image)
         item.themeColorHex = palette.primary.toHex()

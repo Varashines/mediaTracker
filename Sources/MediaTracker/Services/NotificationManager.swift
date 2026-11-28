@@ -21,15 +21,12 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
         return Bundle.main.bundleIdentifier != nil && !Bundle.main.bundlePath.hasSuffix(".xctest")
     }
 
-    /// Notification prefs default to ON — but `bool(forKey:)` returns false
-    /// when nothing was ever stored, so an unset key must read as enabled.
-    private func isChannelEnabled(_ key: UserDefaultsKeys) -> Bool {
-        let defaults = UserDefaults.standard
-        guard defaults.object(forKey: key.rawValue) != nil else { return true }
-        return defaults.bool(forKey: key.rawValue)
+    /// Notification preferences default to ON through the typed preference catalog.
+    private func isChannelEnabled(_ key: BoolPreferenceKey) -> Bool {
+        PreferenceStore.shared.bool(key)
     }
 
-    private var areNotificationsEnabled: Bool { isChannelEnabled(.notificationsEnabled) }
+    private var areNotificationsEnabled: Bool { isChannelEnabled(AppPreference.notificationsEnabled) }
 
     func requestPermission() async {
         guard isProperlyBundled else {
@@ -72,7 +69,7 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
         // 2. Default fallback (movies, or TV without specific air time):
         // If it's still 00:00 local time, use the user's preferred notification delivery time.
         if dateComponents.hour == 0 && dateComponents.minute == 0 {
-            let storedTime = UserDefaults.standard.double(forKey: "notifications_time")
+            let storedTime = PreferenceStore.shared.double(AppPreference.notificationTime)
             let totalSeconds = storedTime > 0 ? storedTime : (9 * 3600)
             dateComponents.hour = Int(totalSeconds) / 3600
             dateComponents.minute = (Int(totalSeconds) % 3600) / 60
@@ -140,7 +137,7 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
 
     func scheduleMovieNotification(id: String, title: String, releaseDate: Date?, posterURL: String?) async {
         guard isProperlyBundled else { return }
-        guard areNotificationsEnabled, isChannelEnabled(.notificationsMovies) else {
+        guard areNotificationsEnabled, isChannelEnabled(AppPreference.movieNotificationsEnabled) else {
             AppLogger.debug("🔕 Skipping notification for \(title): movie channel disabled.", logger: AppLogger.notifications)
             return
         }
@@ -168,7 +165,7 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
 
     func scheduleTVNotification(id: String, title: String, posterURL: String?, nextDate: Date?, nextEpisodeNumber: Int?, nextSeasonNumber: Int?, nextEpisodeTime: String?) async {
         guard isProperlyBundled else { return }
-        guard areNotificationsEnabled, isChannelEnabled(.notificationsTV) else {
+        guard areNotificationsEnabled, isChannelEnabled(AppPreference.tvNotificationsEnabled) else {
             AppLogger.debug("🔕 Skipping notification for \(title): TV channel disabled.", logger: AppLogger.notifications)
             return
         }
@@ -233,7 +230,7 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
         airTime: String?
     ) async {
         guard isProperlyBundled else { return }
-        guard areNotificationsEnabled, isChannelEnabled(.notificationsTV) else { return }
+        guard areNotificationsEnabled, isChannelEnabled(AppPreference.tvNotificationsEnabled) else { return }
         guard let computed = computeEffectiveTriggerDate(from: finaleAirDate, time: airTime, usesDefaultTime: false),
               computed.triggerDate > Date() else { return }
 
@@ -387,12 +384,12 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
     /// Also refreshes the counts on app launch.
     func rescheduleWeeklyDigestIfNeeded() async {
         guard isProperlyBundled else { return }
-        guard UserDefaults.standard.bool(forKey: UserDefaultsKeys.weeklyDigestEnabled.rawValue) else {
+        guard PreferenceStore.shared.bool(AppPreference.weeklyDigestEnabled) else {
             cancelWeeklyDigest()
             return
         }
-        let weekday = UserDefaults.standard.integer(forKey: UserDefaultsKeys.weeklyDigestWeekday.rawValue)
-        let storedTime = UserDefaults.standard.double(forKey: UserDefaultsKeys.weeklyDigestTime.rawValue)
+        let weekday = PreferenceStore.shared.int(AppPreference.weeklyDigestWeekday)
+        let storedTime = PreferenceStore.shared.double(AppPreference.weeklyDigestTime)
         let totalSeconds = storedTime > 0 ? storedTime : (19 * 3600)
         await scheduleWeeklyDigest(
             weekday: weekday == 0 ? 1 : weekday,
@@ -435,8 +432,8 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
             return 
         }
 
-        let moviesAllowed = isChannelEnabled(.notificationsMovies)
-        let tvAllowed = isChannelEnabled(.notificationsTV)
+        let moviesAllowed = isChannelEnabled(AppPreference.movieNotificationsEnabled)
+        let tvAllowed = isChannelEnabled(AppPreference.tvNotificationsEnabled)
 
         // Reconcile: drop our pending requests for items that are no longer
         // upcoming (watched, completed, removed) so stale pings can't fire, and drop
@@ -468,7 +465,7 @@ class NotificationManager: NSObject, @preconcurrency UNUserNotificationCenterDel
         // System limit is 64 pending notifications. One request per item now that
         // the next-morning reminder is gone, so the whole budget covers items and
         // still leaves headroom for the weekly digest and season-end notifications.
-        let digestEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.weeklyDigestEnabled.rawValue)
+        let digestEnabled = PreferenceStore.shared.bool(AppPreference.weeklyDigestEnabled)
 
         // Reserve season-end slots *before* spending the remainder on episode
         // pings, otherwise these would push the last item(s) off the end. Capped so

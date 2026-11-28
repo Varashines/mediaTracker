@@ -881,11 +881,13 @@ struct DetailView: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(AppTheme.Font.title3)
                             .foregroundStyle(.secondary)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .contentShape(Circle())
                     .focused($synopsisCloseFocused)
                     .help("Close")
+                    .accessibilityLabel("Close synopsis")
                 }
 
                 Text(viewModel.item.title)
@@ -1019,6 +1021,7 @@ struct DetailView: View {
                             .foregroundStyle(Color.semanticGreen(for: colorScheme))
                     }
                     .buttonStyle(.plain)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                     .focused($deleteCancelFocused)
 
@@ -1030,6 +1033,7 @@ struct DetailView: View {
                             .foregroundStyle(Color.semanticRed(for: colorScheme))
                     }
                     .buttonStyle(.plain)
+                    .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
                 .padding(.top, 6)
