@@ -38,6 +38,57 @@ final class BackgroundDataServiceTests: MTTestCase {
     }
 
     @MainActor
+    func testForceRefreshFillsMissingMoviePoster() async throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let item = MediaItem(id: "movie_999991", title: "Poster Movie", overview: "", type: .movie)
+        item.titleLogoURL = "https://example.test/logo.png"
+        context.insert(item)
+        try context.save()
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [MockURLProtocol.self]
+        await APIClient.shared.configureForTesting(session: URLSession(configuration: sessionConfig))
+        UserDefaults.standard.set("fake_tmdb_key", forKey: "tmdb_api_key")
+
+        let json = """
+        {
+            "id": 999991,
+            "title": "Poster Movie",
+            "runtime": 100,
+            "genres": [],
+            "release_date": "2026-01-01",
+            "backdrop_path": null,
+            "poster_path": "/new-poster.jpg",
+            "overview": "",
+            "original_language": "en",
+            "credits": {"cast": [], "crew": []},
+            "production_companies": [],
+            "external_ids": null
+        }
+        """
+        var policies: [URLRequest.CachePolicy] = []
+        MockURLProtocol.requestHandler = { request in
+            policies.append(request.cachePolicy)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, json.data(using: .utf8))
+        }
+
+        let service = BackgroundDataService(modelContainer: container)
+        let success = await service.refreshSingleItem(id: item.id, force: true)
+
+        await APIClient.shared.configureForTesting(session: URLSession(configuration: .ephemeral))
+        MockURLProtocol.requestHandler = nil
+        UserDefaults.standard.removeObject(forKey: "tmdb_api_key")
+
+        XCTAssertTrue(success)
+        XCTAssertFalse(policies.isEmpty)
+        XCTAssertTrue(policies.allSatisfy { $0 == .reloadIgnoringLocalCacheData })
+        let refreshed = try XCTUnwrap(try context.fetch(FetchDescriptor<MediaItem>()).first)
+        XCTAssertEqual(refreshed.posterURL, "https://image.tmdb.org/t/p/w780/new-poster.jpg")
+    }
+
+    @MainActor
     func testCreateNewTVShowItem() async throws {
         let container = makeContainer()
         let service = BackgroundDataService(modelContainer: container)

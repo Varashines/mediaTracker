@@ -253,8 +253,17 @@ actor APIClient {
         }
     }
 
-    private func dataFromTMDB(path: String, queryItems: [URLQueryItem] = []) async throws -> (Data, URLResponse) {
-        let request = try tmdbRequest(path: path, queryItems: queryItems)
+    private func dataFromTMDB(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        force: Bool = false
+    ) async throws -> (Data, URLResponse) {
+        var request = try tmdbRequest(path: path, queryItems: queryItems)
+        if force {
+            // Clearing our JSON cache is not enough: URLSession can still satisfy
+            // the request from its own HTTP cache, including stale null artwork.
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+        }
         return try await session.data(for: request)
     }
 
@@ -363,7 +372,7 @@ actor APIClient {
             defer { self.inFlightMovieDetails.removeValue(forKey: tmdbID) }
             let result = try await self.executeWithRetry {
                 let appendParts = force ? "credits,release_dates,external_ids,videos,watch/providers" : "credits,external_ids,videos,watch/providers"
-                let (data, response) = try await self.dataFromTMDB(path: "/movie/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: appendParts)])
+                let (data, response) = try await self.dataFromTMDB(path: "/movie/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: appendParts)], force: force)
                 try self.validateResponse(response)
                 self.saveToCache(data: data, forKey: cacheKey)
                 let details = try self.decoder.decode(TMDBMovieDetailsResponse.self, from: data)
@@ -463,7 +472,7 @@ actor APIClient {
         let task = Task<TVDetailsResult, Error> {
             defer { self.inFlightTVDetails.removeValue(forKey: tmdbID) }
             let result = try await self.executeWithRetry {
-                let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: "external_ids,credits,aggregate_credits,videos,watch/providers")])
+                let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: "external_ids,credits,aggregate_credits,videos,watch/providers")], force: force)
                 try self.validateResponse(response)
                 self.saveToCache(data: data, forKey: cacheKey)
                 let d = try self.decoder.decode(TMDBTVDetailsResponse.self, from: data)
@@ -625,7 +634,7 @@ actor APIClient {
             defer { self.inFlightSeasonDetails.removeValue(forKey: coalescingKey) }
             do {
                 return try await self.executeWithRetry {
-                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)")
+                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)", force: force)
                     try self.validateResponse(response)
                     self.saveToCache(data: data, forKey: cacheKey)
                     let decoded = try self.decoder.decode(TMDBSeasonResponse.self, from: data)
@@ -662,7 +671,7 @@ actor APIClient {
             defer { self.inFlightSeasonAggregateCredits.removeValue(forKey: coalescingKey) }
             do {
                 return try await self.executeWithRetry {
-                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)/aggregate_credits")
+                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)/aggregate_credits", force: force)
                     try self.validateResponse(response)
                     self.saveToCache(data: data, forKey: cacheKey)
                     let decoded = try self.decoder.decode(TMDBAggregateCreditsResponse.self, from: data)
@@ -819,7 +828,10 @@ actor APIClient {
             return try await self.executeWithRetry {
                 // Same reason as the providers call: the URL alone carries no Authorization, so a
                 // read token produced 401s here and the poster picker saw zero options.
-                let request = try self.tmdbRequest(path: path, includeLanguageAndRegion: false)
+                var request = try self.tmdbRequest(path: path, includeLanguageAndRegion: false)
+                if force {
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                }
                 let (data, response) = try await self.session.data(for: request)
                 try self.validateResponse(response)
                 let decoded = try self.decoder.decode(TMDBImagesResponse.self, from: data)

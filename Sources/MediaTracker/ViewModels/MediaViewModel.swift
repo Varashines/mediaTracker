@@ -137,7 +137,9 @@ class MediaViewModel {
     func purgeSleepCache() {
         pickOfTheDayTask?.cancel()
         pickOfTheDayTask = nil
-        display.purgeAll()
+        // Keep lightweight value snapshots so wake-up never reveals a false
+        // empty Home/library while the refresh is in flight. Expensive image,
+        // network, filter, and derived-stat caches are cleared by ContentView.
         discovery.purgeAll()
         ImageCache.shared.cancelPrewarming()
     }
