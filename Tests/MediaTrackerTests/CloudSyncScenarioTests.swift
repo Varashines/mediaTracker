@@ -401,8 +401,13 @@ final class CloudSyncScenarioTests: MTTestCase {
     func testADuplicateWatchIsNotLoggedTwice() async throws {
         localEpisode(showID: 293610, season: 1, episode: 3,
                      watchedAt: Date().addingTimeInterval(-7200))
+        let localCycleID = UUID()
+        container.mainContext.insert(WatchCycle(
+            id: localCycleID, mediaID: "tv_293610", kind: .tvShow,
+            startedAt: Date().addingTimeInterval(-7200)
+        ))
         container.mainContext.insert(WatchEvent(
-            cycleID: UUID(), mediaID: "tv_293610", episodeID: "293610_1_3",
+            cycleID: localCycleID, mediaID: "tv_293610", episodeID: "293610_1_3",
             watchedAt: Date().addingTimeInterval(-7200), source: .automatic,
             deduplicationKey: "k"
         ))
@@ -436,8 +441,13 @@ final class CloudSyncScenarioTests: MTTestCase {
         localEpisode(showID: 293610, season: 1, episode: 3,
                      watchedAt: Date().addingTimeInterval(-7200))
         let eventID = UUID()
+        let localCycleID = UUID()
+        container.mainContext.insert(WatchCycle(
+            id: localCycleID, mediaID: "tv_293610", kind: .tvShow,
+            startedAt: Date().addingTimeInterval(-7200)
+        ))
         container.mainContext.insert(WatchEvent(
-            id: eventID, cycleID: UUID(), mediaID: "tv_293610", episodeID: "293610_1_3",
+            id: eventID, cycleID: localCycleID, mediaID: "tv_293610", episodeID: "293610_1_3",
             watchedAt: Date().addingTimeInterval(-7200), source: .manual,
             deduplicationKey: "k"
         ))
@@ -471,8 +481,12 @@ final class CloudSyncScenarioTests: MTTestCase {
         let old = Date().addingTimeInterval(-86_400)
         let corrected = old.addingTimeInterval(3600)
         _ = localEpisode(showID: 293610, season: 1, episode: 3, watchedAt: old)
+        let localCycleID = UUID()
+        container.mainContext.insert(WatchCycle(
+            id: localCycleID, mediaID: "tv_293610", kind: .tvShow, startedAt: old
+        ))
         container.mainContext.insert(WatchEvent(
-            cycleID: UUID(), mediaID: "tv_293610", episodeID: "293610_1_3",
+            cycleID: localCycleID, mediaID: "tv_293610", episodeID: "293610_1_3",
             watchedAt: old, source: .manual, deduplicationKey: "k"
         ))
         try save()
