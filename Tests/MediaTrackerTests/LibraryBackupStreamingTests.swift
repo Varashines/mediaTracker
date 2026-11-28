@@ -327,31 +327,37 @@ final class LibraryBackupStreamingTests: MTTestCase {
         itemCount: Int,
         collectionID: UUID = UUID(uuidString: "6E2245D2-B6E4-4A7B-9B70-32A3D67F2222")!
     ) throws -> Data {
-        let items: [[String: Any]] = (1...itemCount).map { number in
-            [
-                "id": "\(number)",
-                "title": "Synthetic Item \(number)",
-                "type": "Movie",
-                "state": number == 1 ? "Completed" : "Wishlist",
-                "dateAdded": 1_700_000_000 + number,
-                "lastStateChangeDate": number == 1 ? 1_700_000_000 + number : NSNull(),
-                "taste": "Like",
-                "overview": "Synthetic overview \(number)",
-                "cachedRuntime": 90
-            ]
+        var items = [[String: Any]]()
+        items.reserveCapacity(itemCount)
+        for number in 1...itemCount {
+            var item: [String: Any] = [:]
+            item["id"] = "\(number)"
+            item["title"] = "Synthetic Item \(number)"
+            item["type"] = "Movie"
+            item["state"] = number == 1 ? "Completed" : "Wishlist"
+            item["dateAdded"] = 1_700_000_000 + number
+            if number == 1 {
+                item["lastStateChangeDate"] = 1_700_000_000 + number
+            } else {
+                item["lastStateChangeDate"] = NSNull()
+            }
+            item["taste"] = "Like"
+            item["overview"] = "Synthetic overview \(number)"
+            item["cachedRuntime"] = 90
+            items.append(item)
         }
         let itemIDs = (1...itemCount).map { "movie_\($0)" }
+        var collection: [String: Any] = [:]
+        collection["id"] = collectionID.uuidString
+        collection["name"] = "Synthetic Collection"
+        collection["systemImage"] = "folder"
+        collection["isPinned"] = false
+        collection["completedItemIDs"] = ["movie_1"]
+        collection["itemIDs"] = itemIDs
         let backup: [String: Any] = [
             "futureField": ["array", true, 42],
             "items": items,
-            "collections": [[
-                "id": collectionID.uuidString,
-                "name": "Synthetic Collection",
-                "systemImage": "folder",
-                "isPinned": false,
-                "completedItemIDs": ["movie_1"],
-                "itemIDs": itemIDs
-            ]],
+            "collections": [collection],
             "version": 1
         ]
         return try JSONSerialization.data(
