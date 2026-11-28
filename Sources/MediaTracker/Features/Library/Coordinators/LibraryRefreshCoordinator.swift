@@ -10,6 +10,7 @@ final class LibraryRefreshCoordinator {
 
     private var updateTask: Task<Void, Never>?
     private var loadMoreTask: Task<Void, Never>?
+    private var loadPreviousTask: Task<Void, Never>?
 
     init(viewModel: MediaViewModel, modelContainer: ModelContainer) {
         self.viewModel = viewModel
@@ -36,6 +37,7 @@ final class LibraryRefreshCoordinator {
                 await MainActor.run {
                     viewModel.display.displayedItems = []
                     viewModel.pagination.isLoadingMore = false
+                    viewModel.pagination.resetWindow()
                     viewModel.pagination.isInitialLoad = true
                 }
             }
@@ -66,6 +68,7 @@ final class LibraryRefreshCoordinator {
                 await MainActor.run {
                     viewModel.pagination.totalItemCount = result.totalCount
                     viewModel.pagination.isInitialLoad = false
+                    viewModel.pagination.resetWindow()
                     AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
                         viewModel.display.applyFilterResult(result)
                     }
@@ -84,13 +87,17 @@ final class LibraryRefreshCoordinator {
 
     func loadMoreItems() {
         guard !viewModel.pagination.isLoadingMore,
-              viewModel.display.displayedItems.count < viewModel.pagination.totalItemCount else { return }
+              !viewModel.pagination.isLoadingPrevious,
+              viewModel.display.displayedItems.count + viewModel.pagination.droppedItemCount < viewModel.pagination.totalItemCount else { return }
 
         viewModel.pagination.isLoadingMore = true
         let upcomingHoisted = (viewModel.filter.selectedCategory == .upcoming && viewModel.collection.selectedCollectionID == nil)
             ? viewModel.display.featuredUpcomingItems.count
             : 0
-        let nextOffset = viewModel.display.displayedItems.count + upcomingHoisted
+        let nextOffset = viewModel.pagination.forwardOffset(
+            displayedCount: viewModel.display.displayedItems.count,
+            upcomingHoisted: upcomingHoisted
+        )
         let snapshot = FilterSnapshot(from: viewModel)
 
         loadMoreTask?.cancel()
@@ -123,6 +130,7 @@ final class LibraryRefreshCoordinator {
                 await MainActor.run {
                     AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
                         viewModel.display.displayedItems.append(contentsOf: result.displayed)
+                        trimDisplayedWindow()
                     }
                     viewModel.pagination.isLoadingMore = false
                 }
@@ -149,10 +157,82 @@ final class LibraryRefreshCoordinator {
         }
     }
 
+    @MainActor
+    private func trimDisplayedWindow() {
+        let removed = viewModel.display.trimDisplayedPrefix(keeping: viewModel.pagination.maxRetainedItems)
+        viewModel.pagination.droppedItemCount += removed
+    }
+
+    func loadPreviousItems() {
+        guard !viewModel.pagination.isLoadingPrevious,
+              !viewModel.pagination.isLoadingMore,
+              viewModel.pagination.droppedItemCount > 0 else { return }
+
+        viewModel.pagination.isLoadingPrevious = true
+        let request = viewModel.pagination.previousPageRequest()
+        let snapshot = FilterSnapshot(from: viewModel)
+
+        loadPreviousTask?.cancel()
+        loadPreviousTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                let result = try await filterActor.filterAndSort(
+                    category: snapshot.category,
+                    searchText: snapshot.searchText,
+                    sortOrder: snapshot.sortOrder,
+                    network: snapshot.networks,
+                    language: snapshot.languages,
+                    genre: snapshot.genres,
+                    year: snapshot.years,
+                    state: snapshot.states,
+                    badge: nil,
+                    provider: snapshot.providers,
+                    groupBy: snapshot.groupBy,
+                    collectionID: snapshot.collectionID,
+                    limit: request.limit,
+                    offset: request.offset,
+                    pageOnly: true,
+                    libraryVersion: MediaStateService.shared.libraryChangeToken,
+                    payloadVersion: MediaStateService.shared.fullRefreshToken
+                )
+
+                guard !Task.isCancelled else { return }
+                await MainActor.run {
+                    AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
+                        viewModel.display.displayedItems.insert(contentsOf: result.displayed, at: 0)
+                        viewModel.pagination.droppedItemCount = max(0, viewModel.pagination.droppedItemCount - result.displayed.count)
+                    }
+                    viewModel.pagination.isLoadingPrevious = false
+                }
+
+                let session = ImageCache.shared.beginPrewarmSession()
+                ImageCache.shared.prewarmImages(
+                    result.displayed,
+                    limit: 12,
+                    targetSize: .thumbSmall,
+                    priority: .low,
+                    session: session
+                )
+            } catch {
+                guard !Task.isCancelled else {
+                    await MainActor.run { viewModel.pagination.isLoadingPrevious = false }
+                    return
+                }
+                AppLogger.debug("Error loading previous titles: \(error)")
+                await MainActor.run {
+                    viewModel.pagination.isLoadingPrevious = false
+                    AppErrorState.shared.surfaceError("Couldn't load earlier titles")
+                }
+            }
+        }
+    }
+
     func cancelTasks() {
         updateTask?.cancel()
         updateTask = nil
         loadMoreTask?.cancel()
         loadMoreTask = nil
+        loadPreviousTask?.cancel()
+        loadPreviousTask = nil
     }
 }

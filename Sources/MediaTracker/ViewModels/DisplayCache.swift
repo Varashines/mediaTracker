@@ -32,6 +32,14 @@ class DisplayCache {
         calendarCache = [:]
     }
 
+    @discardableResult
+    func trimDisplayedPrefix(keeping limit: Int) -> Int {
+        guard displayedItems.count > limit else { return 0 }
+        let removed = displayedItems.count - max(0, limit)
+        displayedItems.removeFirst(removed)
+        return removed
+    }
+
     /// Applies a full filter result atomically — all property mutations within this
     /// single call are coalesced into one SwiftUI observation notification.
     func applyFilterResult(_ result: PaginatedResult) {

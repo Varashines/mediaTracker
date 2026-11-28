@@ -19,6 +19,7 @@ struct MainLibraryView: View {
     let onCategorySelected: (NavigationCategory) -> Void
     let onBack: (() -> Void)?
     let onLoadMore: () -> Void
+    let onLoadPrevious: () -> Void
     let onTrendingAdd: ((MediaSearchResult) -> Void)?
     @Bindable var viewModel: MediaViewModel
 
@@ -216,7 +217,10 @@ struct MainLibraryView: View {
                             disableHover: false,
                             columns: columns,
                             viewModel: viewModel,
-                            onLoadMore: onLoadMore
+                            onLoadMore: onLoadMore,
+                            onLoadPrevious: onLoadPrevious,
+                            droppedItemCount: viewModel.pagination.droppedItemCount,
+                            isLoadingPrevious: viewModel.pagination.isLoadingPrevious
                         )
                         .transition(.opacity)
                     }

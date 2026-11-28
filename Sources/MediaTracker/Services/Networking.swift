@@ -791,6 +791,30 @@ actor APIClient {
 
     // MARK: - Poster Options
 
+    func fetchMovieArtwork(
+        tmdbID: Int,
+        originalLanguage: String? = nil,
+        force: Bool = false
+    ) async throws -> (logos: [String], posters: [String]) {
+        let resp = try await fetchImagesResponse(path: "/movie/\(tmdbID)/images", cacheKey: "movie_images_\(tmdbID).json", force: force)
+        return (
+            Self.processLogoURLs(resp.logos, originalLanguage: originalLanguage),
+            Self.processPosterURLs(resp.posters, originalLanguage: nil)
+        )
+    }
+
+    func fetchTVArtwork(
+        tmdbID: Int,
+        originalLanguage: String? = nil,
+        force: Bool = false
+    ) async throws -> (logos: [String], posters: [String]) {
+        let resp = try await fetchImagesResponse(path: "/tv/\(tmdbID)/images", cacheKey: "tv_images_\(tmdbID).json", force: force)
+        return (
+            Self.processLogoURLs(resp.logos, originalLanguage: originalLanguage),
+            Self.processPosterURLs(resp.posters, originalLanguage: nil)
+        )
+    }
+
     func fetchMoviePosters(tmdbID: Int, originalLanguage: String? = nil, force: Bool = false) async throws -> [String] {
         let resp = try await fetchImagesResponse(path: "/movie/\(tmdbID)/images", cacheKey: "movie_images_\(tmdbID).json", force: force)
         return Self.processPosterURLs(resp.posters, originalLanguage: nil)

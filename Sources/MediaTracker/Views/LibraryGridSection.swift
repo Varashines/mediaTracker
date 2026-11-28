@@ -15,6 +15,9 @@ struct LibraryGridSection: View {
     let columns: [GridItem]
     let viewModel: MediaViewModel
     let onLoadMore: () -> Void
+    let onLoadPrevious: () -> Void
+    let droppedItemCount: Int
+    let isLoadingPrevious: Bool
 
     var isCategoryPage: Bool {
         return selectedCategory == .movie || selectedCategory == .tvShow
@@ -72,6 +75,9 @@ struct LibraryGridSection: View {
                         disableHover: disableHover,
                         selectedCollectionID: viewModel.collection.selectedCollectionID,
                         onLoadMore: onLoadMore,
+                        onLoadPrevious: onLoadPrevious,
+                        droppedItemCount: droppedItemCount,
+                        isLoadingPrevious: isLoadingPrevious,
                         columns: columns,
                         isLoadingMore: viewModel.pagination.isLoadingMore
                     )

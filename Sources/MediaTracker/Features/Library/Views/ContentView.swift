@@ -169,6 +169,7 @@ struct LibraryDetailView: View {
     private let themeCoordinator = AppThemeCoordinator.shared
     @State private var refreshCoordinator: LibraryRefreshCoordinator?
     @State private var homeRefreshTask: Task<Void, Never>?
+    @State private var artworkRepairTask: Task<Void, Never>?
 
     @AppStorage("has_seen_welcome") private var hasSeenWelcome = false
     @State private var showWelcome = false
@@ -178,6 +179,16 @@ struct LibraryDetailView: View {
 
     private func getFilterActor() -> MediaFilterActor {
         MediaFilterActor.shared(modelContainer: modelContext.container)
+    }
+
+    private func repairMissingArtwork() {
+        guard artworkRepairTask == nil else { return }
+        let container = modelContext.container
+        artworkRepairTask = Task {
+            let service = BackgroundDataService(modelContainer: container)
+            _ = await service.repairMissingArtwork()
+            await MainActor.run { artworkRepairTask = nil }
+        }
     }
 
     private var categoryMoodColor: Color {
@@ -210,6 +221,7 @@ struct LibraryDetailView: View {
                      viewModel: viewModel,
                      modelContainer: modelContext.container,
                      onLoadMore: { refreshCoordinator?.loadMoreItems() },
+                     onLoadPrevious: { refreshCoordinator?.loadPreviousItems() },
                      onCloseSearch: onEscapeCloseSearch,
                      refreshID: refreshID
 
@@ -351,6 +363,9 @@ struct LibraryDetailView: View {
             }
             .toolbarMaterial(isSleeping: sleepManager.isAsleep)
         }
+        .safeAreaInset(edge: .top, spacing: 0) {
+            CloudSyncFailureBanner()
+        }
         .sheet(isPresented: $showingBulkManager) {
             BulkCollectionSheet(
                 collectionID: viewModel.collection.selectedCollectionID,
@@ -419,6 +434,7 @@ struct LibraryDetailView: View {
             }
             hasInitiallyLoaded = true
             coordinator.performUpdate()
+            repairMissingArtwork()
         }
         .onChange(of: SleepManager.shared.isAsleep) { _, isAsleep in
             if isAsleep {
@@ -426,6 +442,7 @@ struct LibraryDetailView: View {
                 Task { await getFilterActor().purgeMemoryCaches() }
             } else {
                 viewModel.filterSubject.send()
+                repairMissingArtwork()
             }
         }
         .onChange(of: NavigationRouter.shared.pendingSpotlightItemID) { _, newID in
@@ -590,6 +607,60 @@ struct LibraryDetailView: View {
             try? await Task.sleep(nanoseconds: 400_000_000)
             guard !Task.isCancelled else { return }
             viewModel.filterSubject.send()
+        }
+    }
+}
+
+private struct CloudSyncFailureBanner: View {
+    @Bindable private var syncStatus = CloudSyncStatus.shared
+    @Environment(\.openSettings) private var openSettings
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        if let error = syncStatus.lastError {
+            HStack(spacing: AppTheme.Spacing.small) {
+                Image(systemName: "exclamationmark.icloud.fill")
+                    .foregroundStyle(Color.semanticRed(for: colorScheme))
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Cloud sync failed")
+                        .font(AppTheme.Font.caption.weight(.semibold))
+                    Text(error)
+                        .font(AppTheme.Font.caption2)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button("Retry") {
+                    syncStatus.retryRequested = true
+                    UserDefaults.standard.set(SettingsTab.services.rawValue, forKey: "settings_open_tab")
+                    openSettings()
+                }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
+
+                Button {
+                    syncStatus.dismissError()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(AppTheme.Font.caption)
+                        .frame(width: 28, height: 28)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Dismiss sync error")
+                .help("Dismiss sync error")
+            }
+            .padding(.horizontal, AppTheme.Spacing.smallMedium)
+            .padding(.vertical, AppTheme.Spacing.small)
+            .background(AppTheme.Colors.cardFill(for: colorScheme).opacity(0.96))
+            .overlay(alignment: .bottom) {
+                Divider()
+            }
+            .transition(.move(edge: .top).combined(with: .opacity))
+            .accessibilityElement(children: .contain)
         }
     }
 }

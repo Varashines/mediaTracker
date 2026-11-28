@@ -265,9 +265,12 @@ private struct NetworkTabPill: View {
                 .foregroundStyle(isSelected ? .primary : .secondary)
                 .scaleEffect(isHovered ? 1.04 : 1.0)
                 .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .padding(.vertical, -AppTheme.Spacing.small)
         }
         .buttonStyle(.plain)
-        .contentShape(Capsule())
+        .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }

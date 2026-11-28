@@ -47,8 +47,11 @@ struct DiscoverySection<HeaderAccessory: View>: View {
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
+                    .padding(.vertical, -AppTheme.Spacing.medium)
                     .padding(.trailing, AppTheme.Spacing.pageMargin)
+                    .accessibilityLabel(isExpanded ? "Show fewer \(title)" : "Show all \(nodes.count) \(title)")
                 }
             }
             

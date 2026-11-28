@@ -151,6 +151,7 @@ extension BackgroundDataService {
             let itemState = item.state
             let itemTaste = item.tasteValue
             let itemLogoURL = item.titleLogoURL
+            let itemPosterURL = item.posterURL
             async let omdbTask: OMDBFullData? = {
                 if !(itemState == .wishlist && itemTaste == TasteValue.none.rawValue),
                    let imdbID = details.imdbID {
@@ -159,9 +160,13 @@ extension BackgroundDataService {
                 return nil
             }()
             
-            async let logoTask: String? = {
-                if itemLogoURL == nil {
-                    return try? await APIClient.shared.fetchMovieLogos(tmdbID: tmdbID, originalLanguage: details.originalLanguage, force: force).first
+            async let artworkTask: (logos: [String], posters: [String])? = {
+                if itemLogoURL == nil || itemPosterURL == nil {
+                    return try? await APIClient.shared.fetchMovieArtwork(
+                        tmdbID: tmdbID,
+                        originalLanguage: details.originalLanguage,
+                        force: force
+                    )
                 }
                 return nil
             }()
@@ -172,8 +177,13 @@ extension BackgroundDataService {
                 movieDetails.contentRating = omdb.contentRating
             }
             
-            if let logo = await logoTask {
-                item.titleLogoURL = logo
+            if let artwork = await artworkTask {
+                if item.titleLogoURL == nil {
+                    item.titleLogoURL = artwork.logos.first
+                }
+                if item.posterURL == nil {
+                    item.posterURL = artwork.posters.first
+                }
             }
             
             let prodNames = details.productionCompanies.map { $0.name }
@@ -264,6 +274,7 @@ extension BackgroundDataService {
             let tvItemState = item.state
             let tvItemTaste = item.tasteValue
             let tvItemLogoURL = item.titleLogoURL
+            let tvItemPosterURL = item.posterURL
             async let omdbTask: OMDBFullData? = {
                 if !(tvItemState == .wishlist && tvItemTaste == TasteValue.none.rawValue),
                    let imdbID = details.imdbID, !imdbID.isEmpty {
@@ -272,9 +283,13 @@ extension BackgroundDataService {
                 return nil
             }()
 
-            async let tvLogoTask: String? = {
-                if tvItemLogoURL == nil {
-                    return try? await APIClient.shared.fetchTVLogos(tmdbID: tmdbID, originalLanguage: details.originalLanguage, force: force).first
+            async let tvArtworkTask: (logos: [String], posters: [String])? = {
+                if tvItemLogoURL == nil || tvItemPosterURL == nil {
+                    return try? await APIClient.shared.fetchTVArtwork(
+                        tmdbID: tmdbID,
+                        originalLanguage: details.originalLanguage,
+                        force: force
+                    )
                 }
                 return nil
             }()
@@ -454,8 +469,13 @@ extension BackgroundDataService {
                 tvDetails.rottenTomatoesScore = omdb.rottenTomatoesScore
             }
 
-            if let logo = await tvLogoTask {
-                item.titleLogoURL = logo
+            if let artwork = await tvArtworkTask {
+                if item.titleLogoURL == nil {
+                    item.titleLogoURL = artwork.logos.first
+                }
+                if item.posterURL == nil {
+                    item.posterURL = artwork.posters.first
+                }
             }
 
             if !metadataOnly {

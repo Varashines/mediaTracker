@@ -44,7 +44,7 @@ enum SettingsTab: Int, CaseIterable {
 struct SettingsView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) var scheme
-    @State private var selectedTab: SettingsTab = .general
+    @State private var selectedTab: SettingsTab = CloudSyncStatus.shared.retryRequested ? .services : .general
     @Namespace private var selectionNS
 
     var body: some View {

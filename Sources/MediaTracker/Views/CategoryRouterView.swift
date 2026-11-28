@@ -8,6 +8,7 @@ struct CategoryRouterView: View {
     @Bindable var viewModel: MediaViewModel
     var modelContainer: ModelContainer
     var onLoadMore: (() -> Void)?
+    var onLoadPrevious: (() -> Void)?
     var onCloseSearch: () -> Void = {}
     var refreshID: Int = 0
 
@@ -104,6 +105,7 @@ struct CategoryRouterView: View {
                     }
                 },
                 onLoadMore: { onLoadMore?() },
+                onLoadPrevious: { onLoadPrevious?() },
                 onTrendingAdd: { result in
                     let typePrefix = result.type == .movie ? "movie" : "tv"
                     let uniqueID = "\(typePrefix)_\(result.id)"

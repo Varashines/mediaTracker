@@ -48,6 +48,46 @@ actor BackgroundDataService {
         return (item.persistentModelID, false)
     }
 
+    /// Repairs a bounded batch of titles that have no usable network poster.
+    /// Runs on launch/wake so missing artwork does not require a manual refresh.
+    func repairMissingArtwork(limit: Int = 20) async -> Int {
+        guard !isThermalThrottled, APIClient.shared.isTMDBConfigured else { return 0 }
+        let predicate = #Predicate<MediaItem> {
+            !$0.isSoftDeleted && $0.posterURL == nil && $0.customPosterURL == nil
+        }
+        var descriptor = FetchDescriptor<MediaItem>(
+            predicate: predicate,
+            sortBy: [SortDescriptor(\.title)]
+        )
+        descriptor.fetchLimit = max(1, limit)
+        guard let items = try? modelContext.fetch(descriptor), !items.isEmpty else { return 0 }
+
+        var repaired = 0
+        for item in items {
+            guard item.modelContext != nil,
+                  let tmdbID = Int(item.id.split(separator: "_").last ?? "") else { continue }
+            let success: Bool
+            if item.type == .movie {
+                success = await refreshMovie(id: item.id, tmdbID: tmdbID, force: true)
+            } else if item.type == .tvShow {
+                success = await refreshTVShow(id: item.id, tmdbID: tmdbID, metadataOnly: true, force: true)
+            } else {
+                success = false
+            }
+            if success, let poster = item.posterURL, !poster.isEmpty {
+                repaired += 1
+            }
+        }
+
+        if modelContext.hasChanges {
+            modelContext.saveReportingFailure()
+        }
+        if repaired > 0 {
+            Task { @MainActor in MediaStateService.shared.postBulkRefreshed() }
+        }
+        return repaired
+    }
+
     func deleteMediaItem(id: String) async {
         let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.id == id })
         guard let item = try? modelContext.fetch(descriptor).first else { return }

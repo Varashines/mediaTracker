@@ -89,6 +89,63 @@ final class BackgroundDataServiceTests: MTTestCase {
     }
 
     @MainActor
+    func testRepairMissingArtworkFallsBackToImagesEndpoint() async throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let item = MediaItem(id: "movie_999992", title: "Artwork Repair", overview: "", type: .movie)
+        context.insert(item)
+        try context.save()
+
+        let sessionConfig = URLSessionConfiguration.ephemeral
+        sessionConfig.protocolClasses = [MockURLProtocol.self]
+        await APIClient.shared.configureForTesting(session: URLSession(configuration: sessionConfig))
+        UserDefaults.standard.set("fake_tmdb_key", forKey: "tmdb_api_key")
+
+        let detailsJSON = """
+        {
+            "id": 999992,
+            "title": "Artwork Repair",
+            "runtime": 100,
+            "genres": [],
+            "release_date": "2026-01-01",
+            "backdrop_path": null,
+            "poster_path": null,
+            "overview": "",
+            "original_language": "en",
+            "credits": {"cast": [], "crew": []},
+            "production_companies": [],
+            "external_ids": null
+        }
+        """
+        let imagesJSON = """
+        {
+            "posters": [{"file_path": "/fallback-poster.jpg", "width": 500, "height": 750, "vote_average": 8}],
+            "logos": [{"file_path": "/fallback-logo.svg", "width": 780, "height": 185}]
+        }
+        """
+        var requestedImages = false
+        MockURLProtocol.requestHandler = { request in
+            let isImages = request.url?.path.contains("/images") == true
+            requestedImages = requestedImages || isImages
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, (isImages ? imagesJSON : detailsJSON).data(using: .utf8))
+        }
+
+        let service = BackgroundDataService(modelContainer: container)
+        let repaired = await service.repairMissingArtwork()
+
+        await APIClient.shared.configureForTesting(session: URLSession(configuration: .ephemeral))
+        MockURLProtocol.requestHandler = nil
+        UserDefaults.standard.removeObject(forKey: "tmdb_api_key")
+
+        XCTAssertEqual(repaired, 1)
+        XCTAssertTrue(requestedImages)
+        let refreshed = try XCTUnwrap(try context.fetch(FetchDescriptor<MediaItem>()).first)
+        XCTAssertEqual(refreshed.posterURL, "https://image.tmdb.org/t/p/w780/fallback-poster.jpg")
+        XCTAssertEqual(refreshed.titleLogoURL, "https://image.tmdb.org/t/p/w780/fallback-logo.svg")
+    }
+
+    @MainActor
     func testCreateNewTVShowItem() async throws {
         let container = makeContainer()
         let service = BackgroundDataService(modelContainer: container)

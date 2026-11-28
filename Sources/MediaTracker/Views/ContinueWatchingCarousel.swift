@@ -158,8 +158,12 @@ struct ContinueWatchingCarousel: View {
                 }
             }
             .contentShape(Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.small)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(AppTheme.Animation.springSnappy) {
                 hoveredPill = hovering ? option : nil

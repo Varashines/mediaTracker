@@ -32,6 +32,7 @@ struct ServicesSection: View {
     @State private var isCheckingImpact = false
     @State private var showImpactDialog = false
     @State private var pendingImpact: CloudSyncService.SyncImpact? = nil
+    @Bindable private var syncStatus = CloudSyncStatus.shared
 
     private var currentSyncKey: String {
         if cloudSyncKey.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
@@ -63,11 +64,49 @@ struct ServicesSection: View {
     }
 
     private var lastSyncLabel: String {
-        guard cloudSyncLastTimestamp > 0 else { return "Never synced" }
-        let date = Date(timeIntervalSince1970: cloudSyncLastTimestamp)
+        let timestamp = syncStatus.lastSuccess?.timeIntervalSince1970 ?? cloudSyncLastTimestamp
+        guard timestamp > 0 else { return "Never synced" }
+        let date = Date(timeIntervalSince1970: timestamp)
         let formatter = RelativeDateTimeFormatter()
         formatter.unitsStyle = .short
         return "Last synced " + formatter.localizedString(for: date, relativeTo: Date())
+    }
+
+    private func checkCloudSync() {
+        guard !isSyncingCloud, !isCheckingImpact else { return }
+        isCheckingImpact = true
+        syncStatus.retryRequested = false
+        syncStatus.lastError = nil
+        Task {
+            let service = CloudSyncService(modelContainer: modelContext.container)
+            let impact = await service.calculateSyncImpact()
+            await MainActor.run {
+                isCheckingImpact = false
+                syncStatus.isSyncing = false
+                if let error = impact.errorDescription {
+                    syncStatus.fail(error)
+                    AppErrorState.shared.showToast("Could not check cloud: \(error)", style: .warning)
+                } else if !impact.hasChanges {
+                    syncStatus.succeed()
+                    AppErrorState.shared.showToast("No title conflicts or uploads", style: .success)
+                } else {
+                    pendingImpact = impact
+                    showImpactDialog = true
+                }
+            }
+        }
+    }
+
+    private func finishCloudSync(_ result: CloudSyncService.SyncSummary) {
+        isSyncingCloud = false
+        if let error = result.errorDescription {
+            syncStatus.fail(error)
+            AppErrorState.shared.showToast("Cloud sync failed: \(error)", style: .warning)
+        } else {
+            syncStatus.succeed()
+            let total = result.mediaPushed + result.mediaPulled + result.episodesPushed + result.episodesPulled
+            AppErrorState.shared.showToast("Sync complete (\(total) changes)", style: .success)
+        }
     }
 
     @State private var showTMDBKey = false
@@ -245,27 +284,11 @@ struct ServicesSection: View {
 
                         SettingsRow(
                             title: "Sync With Cloud",
-                            subtitle: lastSyncLabel,
+                            subtitle: syncStatus.lastError ?? lastSyncLabel,
                             showDivider: false
                         ) {
                             SettingsButton(title: isSyncingCloud ? "Syncing..." : (isCheckingImpact ? "Analyzing..." : "Sync Now")) {
-                                guard !isSyncingCloud && !isCheckingImpact else { return }
-                                isCheckingImpact = true
-                                Task {
-                                    let service = CloudSyncService(modelContainer: modelContext.container)
-                                    let impact = await service.calculateSyncImpact()
-                                    await MainActor.run {
-                                        isCheckingImpact = false
-                                        if let err = impact.errorDescription {
-                                            AppErrorState.shared.showToast("Could not check cloud: \(err)", style: .warning)
-                                        } else if !impact.hasChanges {
-                                            AppErrorState.shared.showToast("No title conflicts or uploads", style: .success)
-                                        } else {
-                                            pendingImpact = impact
-                                            showImpactDialog = true
-                                        }
-                                    }
-                                }
+                                checkCloudSync()
                             }
                             .disabled(isSyncingCloud || isCheckingImpact)
                         }
@@ -279,41 +302,36 @@ struct ServicesSection: View {
                         onConfirmSelectiveSync: { importIDs, updateIDs, uploadIDs, syncEps in
                             showImpactDialog = false
                             isSyncingCloud = true
+                            syncStatus.begin()
                             Task {
                                 let service = CloudSyncService(modelContainer: modelContext.container)
-                                let res = await service.performSelectiveSync(
+                                let result = await service.performSelectiveSync(
                                     approvedImportIDs: importIDs,
                                     approvedUpdateIDs: updateIDs,
                                     approvedUploadIDs: uploadIDs,
                                     syncEpisodes: syncEps
                                 )
                                 await MainActor.run {
-                                    isSyncingCloud = false
-                                    if let err = res.errorDescription {
-                                        AppErrorState.shared.showToast("Cloud sync failed: \(err)", style: .warning)
-                                    } else {
-                                        let total = res.mediaPushed + res.mediaPulled + res.episodesPushed + res.episodesPulled
-                                        AppErrorState.shared.showToast(
-                                            "Sync complete (\(total) changes)",
-                                            style: .success
-                                        )
-                                    }
+                                    finishCloudSync(result)
                                 }
                             }
                         },
                         onConfirmBackup: {
                             showImpactDialog = false
                             isSyncingCloud = true
+                            syncStatus.begin()
                             Task {
                                 let service = CloudSyncService(modelContainer: modelContext.container)
-                                let res = await service.backupToCloud()
+                                let result = await service.backupToCloud()
                                 await MainActor.run {
                                     isSyncingCloud = false
-                                    if let err = res.errorDescription {
-                                        AppErrorState.shared.showToast("Backup failed: \(err)", style: .warning)
+                                    if let error = result.errorDescription {
+                                        syncStatus.fail(error)
+                                        AppErrorState.shared.showToast("Backup failed: \(error)", style: .warning)
                                     } else {
+                                        syncStatus.succeed()
                                         AppErrorState.shared.showToast(
-                                            "Mac successfully backed up to Cloud (\(res.mediaPushed) titles, \(res.episodesPushed) episodes)",
+                                            "Mac successfully backed up to Cloud (\(result.mediaPushed) titles, \(result.episodesPushed) episodes)",
                                             style: .success
                                         )
                                     }
@@ -405,6 +423,11 @@ struct ServicesSection: View {
         // have already asked for approval if the ACL was stale; this rewrites the items so that
         // approval becomes permanent instead of recurring on the next launch.
         .task { Secrets.adoptIfSigningIdentityChanged() }
+        .onAppear {
+            if syncStatus.retryRequested {
+                checkCloudSync()
+            }
+        }
     }
 
     private func apiKeyRow(_ name: String, subtitle: String, binding: Binding<String>, showKey: Binding<Bool>, link: String, validation: Binding<KeyValidationState>?, testAction: (() async -> Bool)? = nil) -> some View {

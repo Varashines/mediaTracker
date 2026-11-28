@@ -114,7 +114,7 @@ struct GeneralSection: View {
                             launchAtLogin = SMAppService.mainApp.status == .enabled
                         }
                     
-                    SettingsToggleRow(title: "Prevent Sleep", subtitle: "Keep Mac awake during active background sync", showDivider: false, isOn: $preventSleepMode)
+                    SettingsToggleRow(title: "Prevent In-App Sleep", subtitle: "Keep MediaTracker visible instead of showing its Sleep Mode screen", showDivider: false, isOn: $preventSleepMode)
                 }
             }
 

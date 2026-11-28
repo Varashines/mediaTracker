@@ -43,6 +43,38 @@ final class Phase4ArchitectureTests: MTTestCase {
         XCTAssertTrue(viewModel.display.recommendationsFetched)
     }
 
+    func testTrimDisplayedPrefixReleasesOldestMetadata() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let item = MediaItem(id: "window", title: "Window", overview: "", type: .movie)
+        context.insert(item)
+        try context.save()
+
+        let cache = DisplayCache()
+        let metadata = MediaThumbnailMetadata(item: item)
+        cache.displayedItems = Array(repeating: metadata, count: 5)
+
+        let removed = cache.trimDisplayedPrefix(keeping: 3)
+
+        XCTAssertEqual(removed, 2)
+        XCTAssertEqual(cache.displayedItems.count, 3)
+    }
+
+    func testPaginationWindowOffsetsAccountForDroppedPages() {
+        let pagination = PaginationState()
+        pagination.droppedItemCount = 120
+
+        XCTAssertEqual(pagination.forwardOffset(displayedCount: 200), 320)
+        let previous = pagination.previousPageRequest()
+        XCTAssertEqual(previous.offset, 70)
+        XCTAssertEqual(previous.limit, 50)
+
+        pagination.droppedItemCount = 20
+        let firstPage = pagination.previousPageRequest()
+        XCTAssertEqual(firstPage.offset, 0)
+        XCTAssertEqual(firstPage.limit, 20)
+    }
+
     func testApplyUpdateReplacesInAllLists() throws {
         let container = makeContainer()
         let context = container.mainContext

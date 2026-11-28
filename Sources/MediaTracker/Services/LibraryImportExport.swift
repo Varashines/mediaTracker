@@ -39,6 +39,481 @@ struct LibraryBackup: Codable, Sendable {
     }
 }
 
+/// The small amount of backup metadata retained by the import wizard.
+/// Item payloads (especially watched-episode arrays) are deliberately not retained.
+struct LibraryBackupSampleItem: Sendable, Identifiable {
+    let id: String
+    let title: String
+    let type: String
+    let state: String
+}
+
+struct LibraryBackupSummary: Sendable {
+    let version: Int
+    let itemCount: Int
+    let collectionCount: Int
+    let sampleItems: [LibraryBackupSampleItem]
+}
+
+struct LibraryBackupInspection: Sendable {
+    let source: LibraryBackupSource
+    let summary: LibraryBackupSummary
+    let existingMatchCount: Int
+    let newItemsCount: Int
+}
+
+/// A memory-mapped backup whose item and collection arrays can be traversed
+/// without materializing `[MediaItemData]` or `[CollectionBackupData]`.
+///
+/// The scanner only records byte ranges. JSONDecoder still owns schema decoding
+/// and date compatibility, but receives one JSON value at a time.
+struct LibraryBackupSource: Sendable {
+    let data: Data
+    let version: Int
+    let itemCount: Int
+    let collectionCount: Int
+
+    private let itemsBounds: Range<Int>
+    private let collectionsBounds: Range<Int>?
+
+    init(data: Data) throws {
+        var parser = LibraryBackupJSONParser(data: data)
+        let header = try parser.parseHeader()
+        self.data = data
+        self.version = header.version
+        self.itemCount = header.itemCount
+        self.collectionCount = header.collectionCount
+        self.itemsBounds = header.itemsBounds
+        self.collectionsBounds = header.collectionsBounds
+    }
+
+    /// Validates every item and collection before any SwiftData writes begin.
+    /// Only the summary and a bounded preview sample survive this pass.
+    func inspect(existingKeys: Set<String>, sampleLimit: Int = 5) throws -> LibraryBackupInspection {
+        var samples: [LibraryBackupSampleItem] = []
+        var matchCount = 0
+        var newCount = 0
+        var visitedCount = 0
+
+        try forEachItem { item in
+            try Task.checkCancellation()
+            if samples.count < sampleLimit {
+                samples.append(LibraryBackupSampleItem(
+                    id: item.id,
+                    title: item.title,
+                    type: item.type,
+                    state: item.state
+                ))
+            }
+            let key = MediaItemData.importKey(id: item.id, typeRawValue: item.type)
+            if existingKeys.contains(key) {
+                matchCount += 1
+            } else {
+                newCount += 1
+            }
+            visitedCount += 1
+        }
+
+        // Match the old whole-backup decode's validation guarantee: a malformed
+        // collection must be reported during analysis, not halfway through restore.
+        try forEachCollection { _ in try Task.checkCancellation() }
+
+        precondition(visitedCount == itemCount, "Backup item count changed while scanning immutable data")
+        return LibraryBackupInspection(
+            source: self,
+            summary: LibraryBackupSummary(
+                version: version,
+                itemCount: itemCount,
+                collectionCount: collectionCount,
+                sampleItems: samples
+            ),
+            existingMatchCount: matchCount,
+            newItemsCount: newCount
+        )
+    }
+
+    func forEachItem(_ body: (MediaItemData) throws -> Void) throws {
+        var values = LibraryBackupJSONArrayIterator(data: data, bounds: itemsBounds)
+        while let range = try values.nextRange() {
+            let item = try LibraryBackupJSONParser(data: data).decode(MediaItemData.self, from: range)
+            try body(item)
+        }
+    }
+
+    func forEachCollection(_ body: (CollectionBackupData) throws -> Void) throws {
+        guard let collectionsBounds else { return }
+        var values = LibraryBackupJSONArrayIterator(data: data, bounds: collectionsBounds)
+        while let range = try values.nextRange() {
+            let collection = try LibraryBackupJSONParser(data: data).decode(CollectionBackupData.self, from: range)
+            try body(collection)
+        }
+    }
+}
+
+private struct LibraryBackupHeader {
+    let version: Int
+    let itemCount: Int
+    let collectionCount: Int
+    let itemsBounds: Range<Int>
+    let collectionsBounds: Range<Int>?
+}
+
+private enum LibraryBackupParseError: LocalizedError {
+    case invalidJSON(offset: Int, reason: String)
+    case typeMismatch(key: String, expected: String)
+
+    var errorDescription: String? {
+        switch self {
+        case let .invalidJSON(offset, reason):
+            return "Invalid backup JSON at byte \(offset): \(reason)"
+        case let .typeMismatch(key, expected):
+            return "Backup field \"\(key)\" must be \(expected)."
+        }
+    }
+}
+
+/// Syntax-only JSON scanner for the outer backup object. It understands all JSON
+/// value forms, escaped strings and UTF-8, so existing and future unknown fields
+/// remain compatible without being decoded into an object graph.
+private struct LibraryBackupJSONParser {
+    let data: Data
+    let limit: Int
+    fileprivate var index: Int
+    private let decoder = LibraryBackup.createDecoder()
+
+    init(data: Data, index: Int = 0, limit: Int? = nil) {
+        self.data = data
+        self.index = index
+        self.limit = limit ?? data.count
+    }
+
+    mutating func parseHeader() throws -> LibraryBackupHeader {
+        skipWhitespace()
+        try expect(0x7B) // {
+        skipWhitespace()
+
+        var version: Int?
+        var itemsBounds: Range<Int>?
+        var itemCount = 0
+        var collectionsBounds: Range<Int>?
+        var collectionCount = 0
+
+        if consume(0x7D) { // }
+            throw LibraryBackupParseError.typeMismatch(key: "items", expected: "an array")
+        }
+
+        while true {
+            skipWhitespace()
+            let key = try decodeString()
+            skipWhitespace()
+            try expect(0x3A) // :
+            skipWhitespace()
+
+            switch key {
+            case "items":
+                let array = try parseArray()
+                itemsBounds = array.bounds
+                itemCount = array.count
+            case "collections":
+                if consumeLiteral("null") {
+                    collectionsBounds = nil
+                    collectionCount = 0
+                } else {
+                    let array = try parseArray()
+                    collectionsBounds = array.bounds
+                    collectionCount = array.count
+                }
+            case "version":
+                let start = index
+                try skipValue()
+                version = try decode(Int.self, from: start..<index)
+            default:
+                try skipValue()
+            }
+
+            skipWhitespace()
+            if consume(0x7D) { break } // }
+            try expect(0x2C) // ,
+        }
+
+        skipWhitespace()
+        guard index == limit else {
+            throw invalid("Trailing content after the backup object")
+        }
+        guard let itemsBounds else {
+            throw LibraryBackupParseError.typeMismatch(key: "items", expected: "an array")
+        }
+        guard let version else {
+            throw LibraryBackupParseError.typeMismatch(key: "version", expected: "an integer")
+        }
+        return LibraryBackupHeader(
+            version: version,
+            itemCount: itemCount,
+            collectionCount: collectionCount,
+            itemsBounds: itemsBounds,
+            collectionsBounds: collectionsBounds
+        )
+    }
+
+    mutating func parseArray() throws -> (bounds: Range<Int>, count: Int) {
+        try expect(0x5B) // [
+        let lowerBound = index
+        var count = 0
+        skipWhitespace()
+        if consume(0x5D) { return (lowerBound..<index, 0) } // ]
+
+        while true {
+            try skipValue()
+            count += 1
+            skipWhitespace()
+            if consume(0x5D) { break }
+            try expect(0x2C) // ,
+            skipWhitespace()
+        }
+        return (lowerBound..<index, count)
+    }
+
+    func decode<T: Decodable>(_ type: T.Type, from range: Range<Int>) throws -> T {
+        guard !range.isEmpty else { throw invalid("Cannot decode an empty JSON value") }
+        // JSONDecoder is synchronous. A no-copy Data view keeps peak allocation
+        // proportional to one decoded item instead of the whole backup.
+        return try data.withUnsafeBytes { buffer in
+            guard let baseAddress = buffer.baseAddress else {
+                throw invalid("Cannot access backup bytes")
+            }
+            let slice = Data(
+                bytesNoCopy: UnsafeMutableRawPointer(mutating: baseAddress).advanced(by: range.lowerBound),
+                count: range.count,
+                deallocator: .none
+            )
+            return try decoder.decode(type, from: slice)
+        }
+    }
+
+    private mutating func decodeString() throws -> String {
+        let contents = try scanString()
+        // scanString returns the bytes between the quotes; JSONDecoder expects
+        // the complete quoted JSON string.
+        return try decode(String.self, from: (contents.lowerBound - 1)..<index)
+    }
+
+    @discardableResult
+    private mutating func scanString() throws -> Range<Int> {
+        try expect(0x22) // "
+        let lowerBound = index
+        while index < limit {
+            let byte = data[index]
+            if byte == 0x22 {
+                let upperBound = index
+                index += 1
+                try validateUTF8(lowerBound..<upperBound)
+                return lowerBound..<upperBound
+            }
+            if byte == 0x5C { // backslash
+                index += 1
+                guard index < limit else { throw invalid("Unterminated string escape") }
+                let escape = data[index]
+                index += 1
+                if escape == 0x75 { // u
+                    for _ in 0..<4 {
+                        guard index < limit, isHexDigit(data[index]) else {
+                            throw invalid("Invalid Unicode escape")
+                        }
+                        index += 1
+                    }
+                } else if !"\"\\/bfnrt".utf8.contains(escape) {
+                    throw invalid("Invalid string escape")
+                }
+            } else {
+                guard byte >= 0x20 else { throw invalid("Unescaped control character in string") }
+                index += 1
+            }
+        }
+        throw invalid("Unterminated string")
+    }
+
+    private func validateUTF8(_ range: Range<Int>) throws {
+        var cursor = range.lowerBound
+        while cursor < range.upperBound {
+            let first = data[cursor]
+            if first < 0x80 {
+                cursor += 1
+                continue
+            }
+
+            let continuationCount: Int
+            if first >= 0xC2 && first <= 0xDF {
+                continuationCount = 1
+            } else if first >= 0xE0 && first <= 0xEF {
+                continuationCount = 2
+            } else if first >= 0xF0 && first <= 0xF4 {
+                continuationCount = 3
+            } else {
+                throw invalid("Invalid UTF-8 in string")
+            }
+
+            guard cursor + continuationCount < range.upperBound else {
+                throw invalid("Truncated UTF-8 in string")
+            }
+            for offset in 1...continuationCount {
+                let byte = data[cursor + offset]
+                guard byte >= 0x80 && byte <= 0xBF else {
+                    throw invalid("Invalid UTF-8 continuation byte")
+                }
+            }
+            if first == 0xE0 { guard data[cursor + 1] >= 0xA0 else { throw invalid("Overlong UTF-8 sequence") } }
+            if first == 0xED { guard data[cursor + 1] <= 0x9F else { throw invalid("Invalid UTF-8 surrogate") } }
+            if first == 0xF0 { guard data[cursor + 1] >= 0x90 else { throw invalid("Overlong UTF-8 sequence") } }
+            if first == 0xF4 { guard data[cursor + 1] <= 0x8F else { throw invalid("UTF-8 code point out of range") } }
+            cursor += continuationCount + 1
+        }
+    }
+
+    fileprivate mutating func skipValue(depth: Int = 0) throws {
+        guard depth <= 512 else { throw invalid("JSON nesting is too deep") }
+        skipWhitespace()
+        guard index < limit else { throw invalid("Expected a JSON value") }
+
+        switch data[index] {
+        case 0x7B: // {
+            index += 1
+            skipWhitespace()
+            if consume(0x7D) { return }
+            while true {
+                _ = try scanString()
+                skipWhitespace()
+                try expect(0x3A)
+                try skipValue(depth: depth + 1)
+                skipWhitespace()
+                if consume(0x7D) { return }
+                try expect(0x2C)
+                skipWhitespace()
+            }
+        case 0x5B: // [
+            index += 1
+            skipWhitespace()
+            if consume(0x5D) { return }
+            while true {
+                try skipValue(depth: depth + 1)
+                skipWhitespace()
+                if consume(0x5D) { return }
+                try expect(0x2C)
+                skipWhitespace()
+            }
+        case 0x22:
+            _ = try scanString()
+        case 0x74:
+            _ = consumeLiteral("true")
+        case 0x66:
+            _ = consumeLiteral("false")
+        case 0x6E:
+            _ = consumeLiteral("null")
+        default:
+            try scanNumber()
+        }
+    }
+
+    private mutating func scanNumber() throws {
+        if consume(0x2D) { /* - */ }
+        guard index < limit else { throw invalid("Truncated number") }
+
+        if consume(0x30) { // 0
+            if index < limit, data[index] >= 0x30 && data[index] <= 0x39 {
+                throw invalid("Leading zero in number")
+            }
+        } else {
+            guard data[index] >= 0x31 && data[index] <= 0x39 else {
+                throw invalid("Expected a JSON value")
+            }
+            while index < limit, data[index] >= 0x30 && data[index] <= 0x39 { index += 1 }
+        }
+
+        if consume(0x2E) { // .
+            guard index < limit, data[index] >= 0x30 && data[index] <= 0x39 else {
+                throw invalid("Missing fractional digits")
+            }
+            while index < limit, data[index] >= 0x30 && data[index] <= 0x39 { index += 1 }
+        }
+
+        if consume(0x65) || consume(0x45) { // e / E
+            _ = consume(0x2B) || consume(0x2D)
+            guard index < limit, data[index] >= 0x30 && data[index] <= 0x39 else {
+                throw invalid("Missing exponent digits")
+            }
+            while index < limit, data[index] >= 0x30 && data[index] <= 0x39 { index += 1 }
+        }
+    }
+
+    private mutating func consumeLiteral(_ literal: String) -> Bool {
+        let bytes = Array(literal.utf8)
+        guard index + bytes.count <= limit,
+              (0..<bytes.count).allSatisfy({ data[index + $0] == bytes[$0] }) else {
+            return false
+        }
+        index += bytes.count
+        return true
+    }
+
+    fileprivate mutating func skipWhitespace() {
+        while index < limit, data[index] == 0x20 || data[index] == 0x09 || data[index] == 0x0A || data[index] == 0x0D {
+            index += 1
+        }
+    }
+
+    @discardableResult
+    fileprivate mutating func consume(_ byte: UInt8) -> Bool {
+        guard index < limit, data[index] == byte else { return false }
+        index += 1
+        return true
+    }
+
+    fileprivate mutating func expect(_ byte: UInt8) throws {
+        guard consume(byte) else { throw invalid("Expected byte \(byte)") }
+    }
+
+    private func isHexDigit(_ byte: UInt8) -> Bool {
+        (byte >= 0x30 && byte <= 0x39) || (byte >= 0x41 && byte <= 0x46) || (byte >= 0x61 && byte <= 0x66)
+    }
+
+    private func invalid(_ reason: String) -> LibraryBackupParseError {
+        .invalidJSON(offset: index, reason: reason)
+    }
+}
+
+private struct LibraryBackupJSONArrayIterator {
+    let data: Data
+    let bounds: Range<Int>
+    private var parser: LibraryBackupJSONParser
+    private var isFinished = false
+
+    init(data: Data, bounds: Range<Int>) {
+        self.data = data
+        self.bounds = bounds
+        self.parser = LibraryBackupJSONParser(data: data, index: bounds.lowerBound, limit: bounds.upperBound)
+    }
+
+    mutating func nextRange() throws -> Range<Int>? {
+        guard !isFinished else { return nil }
+        parser.skipWhitespace()
+        if parser.consume(0x5D) { // ]
+            isFinished = true
+            return nil
+        }
+
+        let lowerBound = parser.index
+        try parser.skipValue()
+        let upperBound = parser.index
+        parser.skipWhitespace()
+        if parser.consume(0x5D) {
+            isFinished = true
+        } else {
+            try parser.expect(0x2C) // ,
+            parser.skipWhitespace()
+        }
+        return lowerBound..<upperBound
+    }
+}
+
 struct MediaItemData: Codable, Sendable {
     let id: String
     let title: String

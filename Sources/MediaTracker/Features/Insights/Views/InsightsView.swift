@@ -146,8 +146,10 @@ struct InsightsView: View {
                                     .foregroundStyle(.white.opacity(0.4), .white.opacity(0.12))
                             }
                             .buttonStyle(.plain)
+                            .frame(width: 44, height: 44)
+                            .contentShape(Rectangle())
+                            .padding(.vertical, -AppTheme.Spacing.medium)
                             .accessibilityLabel("Close")
-                            .contentShape(Circle())
                             .help("Close")
                         }
 

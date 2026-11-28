@@ -237,9 +237,10 @@ struct ReleaseCalendarView: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
-            
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+
             Spacer()
-            
+
             // Today button — jump back to current month
             let isCurrentMonth = Calendar.current.isDate(currentDisplayMonth, equalTo: Date(), toGranularity: .month)
             if !isCurrentMonth {
@@ -593,6 +594,8 @@ struct ReleaseCalendarView: View {
                         }
                         .buttonStyle(.plain)
                         .padding(.horizontal, 1)
+                        .accessibilityLabel("\(date.formatted(.dateTime.weekday(.wide).month(.abbreviated).day()))")
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }
@@ -801,8 +804,13 @@ private struct CalendarCellView: View {
                 }
         }
         .buttonStyle(.plain)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+        .padding(-AppTheme.Spacing.mini / 2)
         .animation(AppTheme.Animation.springSnappy, value: isHovered)
         .onHover { isHovered = $0 }
+        .accessibilityLabel("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(day.items.count) releases")
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .help("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(day.items.count) releases")
     }
 }

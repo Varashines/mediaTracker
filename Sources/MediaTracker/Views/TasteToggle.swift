@@ -110,8 +110,12 @@ struct TastePill: View {
             .contentShape(Capsule())
             .scaleEffect(isSelected ? 1.04 : (isHovered ? 1.02 : 1.0))
             .shadow(color: isSelected ? activeColor.opacity(0.3) : .clear, radius: 4, y: 1.5)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.compact)
         }
         .buttonStyle(.interactive(feedback: nil))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { isHovered = $0 }
         // One spring drives hover + selection so enter, exit, and taste change stay in sync.
         .animation(AppTheme.Animation.springSnappy, value: isHovered)

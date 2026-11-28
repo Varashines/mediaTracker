@@ -89,8 +89,10 @@ struct DiscoveryManagementView: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Show \(name) in Discover again")
+                                .frame(width: 44, height: 44)
                                 .contentShape(Rectangle())
+                                .padding(.vertical, -AppTheme.Spacing.medium)
+                                .accessibilityLabel("Show \(name) in Discovery")
                             }
                         }
                     }

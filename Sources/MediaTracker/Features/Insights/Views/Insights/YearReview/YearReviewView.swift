@@ -528,6 +528,10 @@ private struct YearCalendarSection: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -AppTheme.Spacing.mini)
+            .padding(.vertical, -AppTheme.Spacing.compact)
             .disabled(selectedMonth <= firstReviewMonth)
             .help(selectedMonth <= firstReviewMonth ? "Start of \(review.year) review" : "Previous month")
             .accessibilityLabel("Previous month")
@@ -556,8 +560,12 @@ private struct YearCalendarSection: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.mini)
             .help("Show \(monthLabel(selectedMonth)) overview")
             .accessibilityLabel("Show month overview")
+            .accessibilityAddTraits(selectedDay == nil ? .isSelected : [])
 
             Spacer()
 
@@ -573,6 +581,10 @@ private struct YearCalendarSection: View {
                     .contentShape(Capsule())
             }
             .buttonStyle(.plain)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.horizontal, -AppTheme.Spacing.mini)
+            .padding(.vertical, -AppTheme.Spacing.compact)
             .disabled(selectedMonth >= lastReviewMonth)
             .help(selectedMonth >= lastReviewMonth ? "Latest available month" : "Next month")
             .accessibilityLabel("Next month")
@@ -736,6 +748,9 @@ private struct ReviewDayCell: View {
             )
         }
         .buttonStyle(.plain)
+        .frame(width: 44, height: 44)
+        .contentShape(Rectangle())
+        .padding(-AppTheme.Spacing.mini)
         .animation(AppTheme.Animation.microInteraction, value: isHovered)
         .animation(AppTheme.Animation.springSnappy, value: isSelected)
         .onHover { isHovered = $0 }
@@ -931,7 +946,10 @@ private struct MonthDetailPanel: View {
                                         )
                                     }
                                     .buttonStyle(.plain)
+                                    .frame(minWidth: 44, minHeight: 44)
                                     .contentShape(Rectangle())
+                                    .padding(-AppTheme.Spacing.micro / 2)
+                                    .accessibilityLabel("Show all titles watched in \(month.formatted(.dateTime.month(.wide)))")
                                     .help("Show all titles")
                                 }
                             }
@@ -1116,6 +1134,7 @@ private struct DayDetailPanel: View {
                                     }
                                     .buttonStyle(.plain)
                                     .contentShape(Rectangle())
+                                    .accessibilityLabel("Show all titles watched on \(day.formatted(.dateTime.month(.abbreviated).day()))")
                                     .help("Show all titles")
                                 }
                             }
@@ -1200,6 +1219,10 @@ private struct PosterTile: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .frame(minWidth: 44, minHeight: 44)
+        .contentShape(Rectangle())
+        .padding(.horizontal, -max(0, (44 - width) / 2))
+        .padding(.vertical, -max(0, (44 - h) / 2))
         .animation(AppTheme.Animation.springSnappy, value: isHovered)
         .onHover { isHovered = $0 }
         .accessibilityLabel(title.title)

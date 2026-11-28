@@ -22,7 +22,8 @@ struct ImportWizardSheet: View {
 
     @State private var currentStep: WizardStep = .selectFile
     @State private var currentPhase: ImportPhase = .localRestore
-    @State private var backupData: LibraryBackup?
+    @State private var backupSource: LibraryBackupSource?
+    @State private var backupSummary: LibraryBackupSummary?
     @State private var existingMatchCount: Int = 0
     @State private var newItemsCount: Int = 0
     @State private var selectedStrategy: ImportConflictStrategy = .merge
@@ -32,6 +33,7 @@ struct ImportWizardSheet: View {
     @State private var enrichmentCurrentTitle: String = ""
     @State private var sleepAssertionID: UUID?
     @State private var importTask: Task<Void, Never>?
+    @State private var analysisTask: Task<Void, Never>?
     @State private var isAnalyzing: Bool = false
     @State private var errorMessage: String?
     @State private var showFileImporter: Bool = false
@@ -82,6 +84,7 @@ struct ImportWizardSheet: View {
                         Image(systemName: "xmark.circle.fill")
                             .font(.system(size: 18))
                             .foregroundStyle(.tertiary)
+                            .frame(width: 44, height: 44)
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel("Close")
@@ -240,7 +243,7 @@ struct ImportWizardSheet: View {
     // Step 2: Inspection & Preview
     private var previewView: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.medium) {
-            if let backup = backupData {
+            if let summary = backupSummary {
                 GlassCard(color: AppTheme.Colors.accent, isHovered: false) {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                         HStack {
@@ -248,7 +251,7 @@ struct ImportWizardSheet: View {
                                 .font(AppTheme.Font.bodyBold)
                                 .foregroundStyle(AppTheme.Colors.accent)
                             Spacer()
-                            Text("Format Version \(backup.version)")
+                            Text("Format Version \(summary.version)")
                                 .font(AppTheme.Font.caption)
                                 .foregroundStyle(.secondary)
                         }
@@ -260,7 +263,7 @@ struct ImportWizardSheet: View {
                                 Text("Total Items")
                                     .font(AppTheme.Font.caption)
                                     .foregroundStyle(.secondary)
-                                Text("\(backup.items.count)")
+                                Text("\(summary.itemCount)")
                                     .font(AppTheme.Font.title2)
                             }
 
@@ -270,7 +273,7 @@ struct ImportWizardSheet: View {
                                 Text("Collections")
                                     .font(AppTheme.Font.caption)
                                     .foregroundStyle(.secondary)
-                                Text("\(backup.collections?.count ?? 0)")
+                                Text("\(summary.collectionCount)")
                                     .font(AppTheme.Font.title2)
                             }
 
@@ -296,7 +299,7 @@ struct ImportWizardSheet: View {
 
                     ScrollView {
                         VStack(spacing: 4) {
-                            ForEach(backup.items.prefix(5), id: \.id) { item in
+                            ForEach(summary.sampleItems) { item in
                                 HStack {
                                     Image(systemName: item.type == "Movie" ? "film.fill" : "tv.fill")
                                         .foregroundStyle(.secondary)
@@ -361,6 +364,7 @@ struct ImportWizardSheet: View {
                         )
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(selectedStrategy == strategy ? .isSelected : [])
                 }
             }
         }
@@ -529,44 +533,49 @@ struct ImportWizardSheet: View {
         }
         defer { url.stopAccessingSecurityScopedResource() }
 
+        analysisTask?.cancel()
+        backupSource = nil
+        backupSummary = nil
         isAnalyzing = true
         errorMessage = nil
 
+        // Map while security-scoped access is active. The detached validation and
+        // restore then use the owned mapping, not the sandbox URL.
+        let data: Data
+        do {
+            data = try Data(contentsOf: url, options: .mappedIfSafe)
+        } catch {
+            isAnalyzing = false
+            errorMessage = "Failed to read backup file: \(error.localizedDescription)"
+            return
+        }
+
         let container = modelContext.container
-
-        Task.detached(priority: .userInitiated) {
+        analysisTask = Task.detached(priority: .userInitiated) {
             do {
-                let data = try Data(contentsOf: url, options: .mappedIfSafe)
-                let backup = try LibraryBackup.createDecoder().decode(LibraryBackup.self, from: data)
-
+                let source = try LibraryBackupSource(data: data)
                 let context = ModelContext(container)
                 var descriptor = FetchDescriptor<MediaItem>()
                 descriptor.propertiesToFetch = [\.id, \.typeValue]
                 let existingItems = (try? context.fetch(descriptor)) ?? []
-                let existingKeys = Set(existingItems.map { "\($0.id)_\($0.type?.rawValue ?? "")" })
-
-                var match = 0
-                var newCount = 0
-                for item in backup.items {
-                    let typePrefix = item.type.lowercased().contains("movie") ? "movie" : "tv"
-                    let tmdbIDPart = item.id.split(separator: "_").last ?? item.id[...]
-                    let key = "\(typePrefix)_\(tmdbIDPart)_\(item.type)"
-                    if existingKeys.contains(key) {
-                        match += 1
-                    } else {
-                        newCount += 1
-                    }
-                }
+                let existingKeys = Set(existingItems.map {
+                    MediaItemData.importKey(id: $0.id, typeRawValue: $0.type?.rawValue ?? "")
+                })
+                let inspection = try source.inspect(existingKeys: existingKeys)
 
                 await MainActor.run {
-                    self.backupData = backup
-                    self.existingMatchCount = match
-                    self.newItemsCount = newCount
+                    guard !Task.isCancelled else { return }
+                    self.backupSource = inspection.source
+                    self.backupSummary = inspection.summary
+                    self.existingMatchCount = inspection.existingMatchCount
+                    self.newItemsCount = inspection.newItemsCount
                     self.isAnalyzing = false
                     AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         self.currentStep = .preview
                     }
                 }
+            } catch is CancellationError {
+                return
             } catch {
                 await MainActor.run {
                     self.isAnalyzing = false
@@ -578,7 +587,7 @@ struct ImportWizardSheet: View {
 
     // Start Import Task (Two-Phase Gated Workflow)
     private func startImportProcess() {
-        guard let backup = backupData else { return }
+        guard let source = backupSource, let summary = backupSummary else { return }
 
         AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
             currentStep = .progress
@@ -590,7 +599,7 @@ struct ImportWizardSheet: View {
         self.sleepAssertionID = sleepID
 
         BackgroundTaskManager.shared.isImportActive = true
-        BackgroundTaskManager.shared.activeTaskDescription = "Importing \(backup.items.count) library items..."
+        BackgroundTaskManager.shared.activeTaskDescription = "Importing \(summary.itemCount) library items..."
 
         let container = modelContext.container
         let strategy = selectedStrategy
@@ -599,17 +608,36 @@ struct ImportWizardSheet: View {
             let importService = BackgroundDataService(modelContainer: container)
 
             // Phase 1: Local Database Restore (100% offline & fast)
-            let (_, _, _, idsToBackfill) = await importService.importLibraryData(
-                backup: backup,
-                strategy: strategy,
-                triggerPostImportBackfill: false
-            ) { progress in
-                Task { @MainActor in
-                    self.progressInfo = progress
+            let idsToBackfill: [String]
+            do {
+                let (_, _, _, backfillIDs) = try await importService.importLibraryData(
+                    source: source,
+                    strategy: strategy,
+                    triggerPostImportBackfill: false
+                ) { progress in
+                    Task { @MainActor in
+                        self.progressInfo = progress
+                    }
                 }
+                try await importService.importCollections(source: source)
+                idsToBackfill = backfillIDs
+            } catch {
+                await MainActor.run {
+                    if let sleepID = self.sleepAssertionID {
+                        SleepManager.shared.endPreventingSleep(id: sleepID)
+                        self.sleepAssertionID = nil
+                    }
+                    BackgroundTaskManager.shared.isImportActive = false
+                    BackgroundTaskManager.shared.activeTaskDescription = nil
+                    self.backupSource = nil
+                    self.backupSummary = nil
+                    if !Task.isCancelled {
+                        self.errorMessage = "Failed to restore backup: \(error.localizedDescription)"
+                        self.currentStep = .selectFile
+                    }
+                }
+                return
             }
-
-            await importService.importCollections(backup: backup)
 
             guard !Task.isCancelled else {
                 await MainActor.run {
@@ -617,6 +645,10 @@ struct ImportWizardSheet: View {
                         SleepManager.shared.endPreventingSleep(id: sleepID)
                         self.sleepAssertionID = nil
                     }
+                    BackgroundTaskManager.shared.isImportActive = false
+                    BackgroundTaskManager.shared.activeTaskDescription = nil
+                    self.backupSource = nil
+                    self.backupSummary = nil
                 }
                 return
             }
@@ -643,6 +675,20 @@ struct ImportWizardSheet: View {
                 await BackgroundTaskManager.shared.refreshStalePremiereBadges()
             }
 
+            guard !Task.isCancelled else {
+                await MainActor.run {
+                    if let sleepID = self.sleepAssertionID {
+                        SleepManager.shared.endPreventingSleep(id: sleepID)
+                        self.sleepAssertionID = nil
+                    }
+                    BackgroundTaskManager.shared.isImportActive = false
+                    BackgroundTaskManager.shared.activeTaskDescription = nil
+                    self.backupSource = nil
+                    self.backupSummary = nil
+                }
+                return
+            }
+
             await MainActor.run {
                 if let sleepID = self.sleepAssertionID {
                     SleepManager.shared.endPreventingSleep(id: sleepID)
@@ -650,7 +696,8 @@ struct ImportWizardSheet: View {
                 }
                 BackgroundTaskManager.shared.isImportActive = false
                 BackgroundTaskManager.shared.activeTaskDescription = nil
-                self.backupData = nil
+                self.backupSource = nil
+                self.backupSummary = nil
                 MediaStateService.shared.postMediaStateChanged()
 
                 AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
@@ -661,6 +708,7 @@ struct ImportWizardSheet: View {
     }
 
     private func cancelImport() {
+        analysisTask?.cancel()
         importTask?.cancel()
         if let sleepID = sleepAssertionID {
             SleepManager.shared.endPreventingSleep(id: sleepID)
@@ -668,7 +716,9 @@ struct ImportWizardSheet: View {
         }
         BackgroundTaskManager.shared.isImportActive = false
         BackgroundTaskManager.shared.activeTaskDescription = nil
-        backupData = nil
+        backupSource = nil
+        backupSummary = nil
+        progressInfo = nil
         dismiss()
     }
 }

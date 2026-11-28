@@ -189,7 +189,10 @@ struct YearReviewSharePopup: View {
                     .foregroundStyle(.secondary, .primary.opacity(0.1))
             }
             .buttonStyle(.plain)
-            .contentShape(Circle())
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.medium)
+            .accessibilityLabel("Close")
             .help("Close")
         }
     }
@@ -297,6 +300,8 @@ struct YearReviewSharePopup: View {
         }
         .buttonStyle(.plain)
         .contentShape(Rectangle())
+        .accessibilityLabel(title.title)
+        .accessibilityAddTraits(rank == nil ? [] : .isSelected)
     }
 
     private func toggle(_ title: YearWatchedTitle) {
