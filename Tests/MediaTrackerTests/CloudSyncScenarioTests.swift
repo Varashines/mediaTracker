@@ -138,6 +138,7 @@ final class CloudSyncScenarioTests: MTTestCase {
     private let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        f.timeZone = TimeZone(secondsFromGMT: 0)
         return f
     }()
 
