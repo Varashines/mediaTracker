@@ -42,7 +42,13 @@ actor CloudSyncService {
                 userInfo: [NSLocalizedDescriptionKey: "Injected save failure"]
             )
         }
-        try modelContext.save()
+        do {
+            try modelContext.save()
+        } catch {
+            print("CloudSync save failure: \(error)")
+            print("CloudSync save userInfo: \((error as NSError).userInfo)")
+            throw error
+        }
     }
 
     private let iso8601Formatter: ISO8601DateFormatter = {
