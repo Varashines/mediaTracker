@@ -995,7 +995,13 @@ actor CloudSyncService {
         remoteById: [String: RemoteEpisode]? = nil
     ) async throws -> Int {
         let descriptor = FetchDescriptor<TVEpisode>()
-        let episodes = try modelContext.fetch(descriptor)
+        let episodes: [TVEpisode]
+        do {
+            episodes = try modelContext.fetch(descriptor)
+        } catch {
+            print("CloudSync pushEpisodes fetch failed: \(error), \((error as NSError).userInfo)")
+            throw error
+        }
 
         let dirtyEpisodes = episodes.filter { ep in
             if let remoteById {
@@ -1531,7 +1537,13 @@ actor CloudSyncService {
 
     private func pushWatchCycles(syncKey: String, remoteById: [String: RemoteWatchCycle], watermark: String? = nil) async throws -> Int {
         let remoteByID = lowercaseKeyed(remoteById)
-        let local = try modelContext.fetch(FetchDescriptor<WatchCycle>())
+        let local: [WatchCycle]
+        do {
+            local = try modelContext.fetch(FetchDescriptor<WatchCycle>())
+        } catch {
+            print("CloudSync pushWatchCycles fetch failed: \(error), \((error as NSError).userInfo)")
+            throw error
+        }
         let dirty = local.filter { cycle in
             // A watermarked fetch omits unchanged rows, so "absent" means "unchanged", not
             // "never pushed" — only send one this device actually moved since the last sync.
@@ -1574,7 +1586,13 @@ actor CloudSyncService {
 
     private func pushWatchEvents(syncKey: String, remoteById: [String: RemoteWatchEvent], watermark: String? = nil) async throws -> Int {
         let remoteByID = lowercaseKeyed(remoteById)
-        let local = try modelContext.fetch(FetchDescriptor<WatchEvent>())
+        let local: [WatchEvent]
+        do {
+            local = try modelContext.fetch(FetchDescriptor<WatchEvent>())
+        } catch {
+            print("CloudSync pushWatchEvents fetch failed: \(error), \((error as NSError).userInfo)")
+            throw error
+        }
         let dirty = local.filter { event in
             // Same watermark subtlety as cycles.
             guard let remote = remoteByID[event.id.uuidString.lowercased()] else {
