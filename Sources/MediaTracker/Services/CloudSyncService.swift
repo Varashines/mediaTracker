@@ -44,10 +44,6 @@ actor CloudSyncService {
         }
         do {
             try modelContext.save()
-        } catch {
-            print("CloudSync save failure: \(error)")
-            print("CloudSync save userInfo: \((error as NSError).userInfo)")
-            throw error
         }
     }
 
@@ -998,11 +994,7 @@ actor CloudSyncService {
         since: TimeInterval = 0,
         remoteById: [String: RemoteEpisode]? = nil
     ) async throws -> Int {
-        var descriptor = FetchDescriptor<TVEpisode>()
-        descriptor.propertiesToFetch = [
-            \.uniqueID, \.isWatched, \.showID, \.seasonNumber, \.episodeNumber,
-            \.watchedDate, \.lastWatchedDate
-        ]
+        let descriptor = FetchDescriptor<TVEpisode>()
         let episodes = try modelContext.fetch(descriptor)
 
         let dirtyEpisodes = episodes.filter { ep in
