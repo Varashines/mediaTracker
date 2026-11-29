@@ -828,16 +828,15 @@ actor CloudSyncService {
     }
 
     private func preloadEpisodes(ids: Set<String>) throws -> [String: TVEpisode] {
+        // `uniqueID IN {...)` over an optional attribute is not translated
+        // consistently across SwiftData/CoreData versions. A plain fetch followed
+        // by an in-memory ID filter is portable; pushEpisodes already reads this
+        // table in the same sync pass.
+        let episodes = try modelContext.fetch(FetchDescriptor<TVEpisode>())
         var byID: [String: TVEpisode] = [:]
-        let allIDs = Array(ids)
-        let chunkSize = 500
-        for start in stride(from: 0, to: allIDs.count, by: chunkSize) {
-            let slice = Array(allIDs[start..<min(start + chunkSize, allIDs.count)])
-            let descriptor = FetchDescriptor<TVEpisode>(predicate: #Predicate {
-                $0.uniqueID != nil && slice.contains($0.uniqueID!)
-            })
-            for episode in try modelContext.fetch(descriptor) {
-                if let id = episode.uniqueID { byID[id] = episode }
+        for episode in episodes {
+            if let id = episode.uniqueID, ids.contains(id) {
+                byID[id] = episode
             }
         }
         return byID
