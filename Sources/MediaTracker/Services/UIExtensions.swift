@@ -432,8 +432,8 @@ extension View {
             .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
             .animation(
                 isSleeping
-                    ? AppTheme.Animation.sleepTransition
-                    : AppTheme.Animation.wakeTransition,
+                    ? AppTheme.Animation.adaptive(AppTheme.Animation.sleepTransition)
+                    : AppTheme.Animation.adaptive(AppTheme.Animation.wakeTransition),
                 value: isSleeping
             )
     }

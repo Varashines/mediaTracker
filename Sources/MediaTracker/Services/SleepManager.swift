@@ -205,9 +205,9 @@ class SleepManager {
         // toolbar was appearing at full opacity over a content view that was still
         // transparent, which read as a flash rather than part of the wake.
         NSAnimationContext.runAnimationGroup { context in
-            context.duration = isAsleep
-                ? 0.6
-                : 0.24
+            context.duration = AppThemeCoordinator.isReducingVisualEffects
+                ? 0
+                : (isAsleep ? 0.6 : 0.24)
             window.titlebarAppearsTransparent = isAsleep
             window.titleVisibility = isAsleep ? .hidden : .visible
             window.toolbar?.isVisible = !isAsleep
@@ -245,8 +245,8 @@ struct SleepOverlayModifier: ViewModifier {
                 .opacity(sleepManager.isAsleep ? 0.22 : 1)
                 .animation(
                     sleepManager.isAsleep
-                        ? AppTheme.Animation.sleepTransition
-                        : AppTheme.Animation.wakeTransition,
+                        ? AppTheme.Animation.adaptive(AppTheme.Animation.sleepTransition)
+                        : AppTheme.Animation.adaptive(AppTheme.Animation.wakeTransition),
                     value: sleepManager.isAsleep
                 )
 
