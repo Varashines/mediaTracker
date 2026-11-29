@@ -29,8 +29,8 @@ actor APIClient {
     nonisolated let cacheFolder: URL
     
     private let apiURLCache = URLCache(
-        memoryCapacity: 16 * 1024 * 1024,
-        diskCapacity: 256 * 1024 * 1024,
+        memoryCapacity: 8 * 1024 * 1024,
+        diskCapacity: 128 * 1024 * 1024,
         directory: nil
     )
     
@@ -75,7 +75,6 @@ actor APIClient {
         providerCache[tmdbID] = providers
     }
 
-    #if DEBUG
     init(testing session: URLSession) {
         self.session = session
         let paths = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
@@ -83,7 +82,6 @@ actor APIClient {
         let folder = base.appendingPathComponent("api_details_cache_test")
         self.cacheFolder = folder
     }
-    #endif
 
     init() {
         let config = URLSessionConfiguration.default
@@ -97,18 +95,34 @@ actor APIClient {
         
         let paths = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)
         let base = paths.first ?? FileManager.default.temporaryDirectory
-        let folder = base.appendingPathComponent("api_details_cache")
+        let appDirectory = try? StoreLocation.dataDirectory()
+        let folder = appDirectory?.appendingPathComponent("APICache", isDirectory: true)
+            ?? base.appendingPathComponent("api_details_cache")
+        let legacyFolder = base.appendingPathComponent("api_details_cache")
+        if Bundle.main.bundleIdentifier == "com.vara.mediatracker" {
+            if !FileManager.default.fileExists(atPath: folder.path),
+               FileManager.default.fileExists(atPath: legacyFolder.path) {
+                try? FileManager.default.moveItem(at: legacyFolder, to: folder)
+            } else if FileManager.default.fileExists(atPath: legacyFolder.path) {
+                // The old location was a disposable cache. The app-owned folder
+                // already exists, so retaining a second copy only wastes disk.
+                try? FileManager.default.removeItem(at: legacyFolder)
+            }
+        }
         if !FileManager.default.fileExists(atPath: folder.path) {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         }
         self.cacheFolder = folder
+        Task(priority: .utility) {
+            await FileIOActor.shared.run {
+                DiskCachePruner.prune(directory: folder)
+            }
+        }
     }
 
-    #if DEBUG
     func configureForTesting(session: URLSession) {
         self.session = session
     }
-    #endif
 
     private func clearSearchCache() {
         searchCache.removeAll()
@@ -226,8 +240,30 @@ actor APIClient {
         try? FileManager.default.removeItem(at: fileURL)
     }
 
-    private func dataFromTMDB(path: String, queryItems: [URLQueryItem] = []) async throws -> (Data, URLResponse) {
-        let request = try tmdbRequest(path: path, queryItems: queryItems)
+    nonisolated func clearDiskCache() async {
+        let folder = cacheFolder
+        await FileIOActor.shared.run {
+            guard let files = try? FileManager.default.contentsOfDirectory(
+                at: folder,
+                includingPropertiesForKeys: nil
+            ) else { return }
+            for file in files {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+
+    private func dataFromTMDB(
+        path: String,
+        queryItems: [URLQueryItem] = [],
+        force: Bool = false
+    ) async throws -> (Data, URLResponse) {
+        var request = try tmdbRequest(path: path, queryItems: queryItems)
+        if force {
+            // Clearing our JSON cache is not enough: URLSession can still satisfy
+            // the request from its own HTTP cache, including stale null artwork.
+            request.cachePolicy = .reloadIgnoringLocalCacheData
+        }
         return try await session.data(for: request)
     }
 
@@ -336,7 +372,7 @@ actor APIClient {
             defer { self.inFlightMovieDetails.removeValue(forKey: tmdbID) }
             let result = try await self.executeWithRetry {
                 let appendParts = force ? "credits,release_dates,external_ids,videos,watch/providers" : "credits,external_ids,videos,watch/providers"
-                let (data, response) = try await self.dataFromTMDB(path: "/movie/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: appendParts)])
+                let (data, response) = try await self.dataFromTMDB(path: "/movie/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: appendParts)], force: force)
                 try self.validateResponse(response)
                 self.saveToCache(data: data, forKey: cacheKey)
                 let details = try self.decoder.decode(TMDBMovieDetailsResponse.self, from: data)
@@ -436,7 +472,7 @@ actor APIClient {
         let task = Task<TVDetailsResult, Error> {
             defer { self.inFlightTVDetails.removeValue(forKey: tmdbID) }
             let result = try await self.executeWithRetry {
-                let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: "external_ids,credits,aggregate_credits,videos,watch/providers")])
+                let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)", queryItems: [URLQueryItem(name: "append_to_response", value: "external_ids,credits,aggregate_credits,videos,watch/providers")], force: force)
                 try self.validateResponse(response)
                 self.saveToCache(data: data, forKey: cacheKey)
                 let d = try self.decoder.decode(TMDBTVDetailsResponse.self, from: data)
@@ -598,7 +634,7 @@ actor APIClient {
             defer { self.inFlightSeasonDetails.removeValue(forKey: coalescingKey) }
             do {
                 return try await self.executeWithRetry {
-                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)")
+                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)", force: force)
                     try self.validateResponse(response)
                     self.saveToCache(data: data, forKey: cacheKey)
                     let decoded = try self.decoder.decode(TMDBSeasonResponse.self, from: data)
@@ -635,7 +671,7 @@ actor APIClient {
             defer { self.inFlightSeasonAggregateCredits.removeValue(forKey: coalescingKey) }
             do {
                 return try await self.executeWithRetry {
-                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)/aggregate_credits")
+                    let (data, response) = try await self.dataFromTMDB(path: "/tv/\(tmdbID)/season/\(seasonNumber)/aggregate_credits", force: force)
                     try self.validateResponse(response)
                     self.saveToCache(data: data, forKey: cacheKey)
                     let decoded = try self.decoder.decode(TMDBAggregateCreditsResponse.self, from: data)
@@ -755,6 +791,30 @@ actor APIClient {
 
     // MARK: - Poster Options
 
+    func fetchMovieArtwork(
+        tmdbID: Int,
+        originalLanguage: String? = nil,
+        force: Bool = false
+    ) async throws -> (logos: [String], posters: [String]) {
+        let resp = try await fetchImagesResponse(path: "/movie/\(tmdbID)/images", cacheKey: "movie_images_\(tmdbID).json", force: force)
+        return (
+            Self.processLogoURLs(resp.logos, originalLanguage: originalLanguage),
+            Self.processPosterURLs(resp.posters, originalLanguage: nil)
+        )
+    }
+
+    func fetchTVArtwork(
+        tmdbID: Int,
+        originalLanguage: String? = nil,
+        force: Bool = false
+    ) async throws -> (logos: [String], posters: [String]) {
+        let resp = try await fetchImagesResponse(path: "/tv/\(tmdbID)/images", cacheKey: "tv_images_\(tmdbID).json", force: force)
+        return (
+            Self.processLogoURLs(resp.logos, originalLanguage: originalLanguage),
+            Self.processPosterURLs(resp.posters, originalLanguage: nil)
+        )
+    }
+
     func fetchMoviePosters(tmdbID: Int, originalLanguage: String? = nil, force: Bool = false) async throws -> [String] {
         let resp = try await fetchImagesResponse(path: "/movie/\(tmdbID)/images", cacheKey: "movie_images_\(tmdbID).json", force: force)
         return Self.processPosterURLs(resp.posters, originalLanguage: nil)
@@ -792,7 +852,10 @@ actor APIClient {
             return try await self.executeWithRetry {
                 // Same reason as the providers call: the URL alone carries no Authorization, so a
                 // read token produced 401s here and the poster picker saw zero options.
-                let request = try self.tmdbRequest(path: path, includeLanguageAndRegion: false)
+                var request = try self.tmdbRequest(path: path, includeLanguageAndRegion: false)
+                if force {
+                    request.cachePolicy = .reloadIgnoringLocalCacheData
+                }
                 let (data, response) = try await self.session.data(for: request)
                 try self.validateResponse(response)
                 let decoded = try self.decoder.decode(TMDBImagesResponse.self, from: data)
@@ -1182,7 +1245,8 @@ extension APIClient {
 
     /// Fetches the current TMDB user account ID using the configured token.
     func fetchTMDBAccountID() async throws -> Int {
-        if let cachedID = UserDefaults.standard.object(forKey: UserDefaultsKeys.tmdbAccountID.rawValue) as? Int, cachedID > 0 {
+        let cachedID = PreferenceStore.shared.int(AppPreference.tmdbAccountID)
+        if cachedID > 0 {
             return cachedID
         }
         let (data, response) = try await dataFromTMDB(path: "/account")
@@ -1191,7 +1255,7 @@ extension APIClient {
             let id: Int
         }
         let account = try decoder.decode(AccountResponse.self, from: data)
-        UserDefaults.standard.set(account.id, forKey: UserDefaultsKeys.tmdbAccountID.rawValue)
+        PreferenceStore.shared.set(account.id, for: AppPreference.tmdbAccountID)
         return account.id
     }
 

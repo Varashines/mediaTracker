@@ -357,6 +357,8 @@ private struct HoverIconButton: View {
                 .scaleEffect(isButtonHovered ? 1.1 : 1.0)
                 .shadow(color: Color.black.opacity(isButtonHovered ? 0.08 : 0), radius: 3, y: 1.5)
                 .contentShape(Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isButtonHovered = $0 }
@@ -377,6 +379,7 @@ private struct SmartCollectionCard: View {
     let action: () -> Void
     
     @State private var isHovered = false
+    @FocusState private var focusedControl: String?
     @State private var showingEditSheet = false
     @State private var showingDeleteConfirmation = false
     @Environment(\.modelContext) private var modelContext
@@ -399,15 +402,16 @@ private struct SmartCollectionCard: View {
                 
                 Spacer()
                 
-                if isHovered {
+                ZStack(alignment: .trailing) {
                     HStack(spacing: 6) {
                         if collection != nil {
                             HoverIconButton(systemImage: "pencil", color: accentColor, label: "Edit collection") {
                                 showingEditSheet = true
                                 FeedbackManager.shared.trigger(.click)
                             }
+                            .focused($focusedControl, equals: "edit")
                         }
-                        
+
                         HoverIconButton(systemImage: (collection?.isPinned ?? isPinned) ? "pin.fill" : "pin", color: accentColor, label: (collection?.isPinned ?? isPinned) ? "Unpin collection" : "Pin collection") {
                             if let collection = collection {
                                 withAnimation(AppTheme.Animation.springSnappy) {
@@ -420,35 +424,21 @@ private struct SmartCollectionCard: View {
                             }
                             FeedbackManager.shared.trigger(.click)
                         }
-                        
+                        .focused($focusedControl, equals: "pin")
+
                         if collection != nil {
                             HoverIconButton(systemImage: "trash", color: .red, label: "Delete collection") {
                                 showingDeleteConfirmation = true
                             }
+                            .focused($focusedControl, equals: "delete")
                         }
                     }
-                } else if let count {
-                    if count > 0 {
-                        Text("\(count)")
-                            .font(AppTheme.Font.caption2.weight(.bold))
-                            .foregroundStyle(accentColor)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3.5)
-                            .background(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
-                            .clipShape(Capsule())
-                            .overlay {
-                                Capsule().stroke(accentColor.opacity(0.25), lineWidth: 0.8)
-                            }
-                    } else {
-                        Text("0")
-                            .font(AppTheme.Font.bodyMedium)
-                            .foregroundStyle(.secondary.opacity(0.4))
-                    }
-                } else {
-                    RoundedRectangle(cornerRadius: 8)
-                        .fill(accentColor.opacity(0.08))
-                        .frame(width: 32, height: 18)
-                        .skeletonPulse()
+                    .opacity(isHovered || focusedControl != nil ? 1 : 0)
+                    .allowsHitTesting(isHovered || focusedControl != nil)
+
+                    idleStatus
+                        .opacity(isHovered || focusedControl != nil ? 0 : 1)
+                        .allowsHitTesting(false)
                 }
             }
             
@@ -487,7 +477,7 @@ private struct SmartCollectionCard: View {
         .onTapGesture {
             action()
         }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(title), \(description)")
         .accessibilityValue(count.map { "\($0) items" } ?? "Loading")
         .accessibilityHint("Open collection")
@@ -563,6 +553,33 @@ private struct SmartCollectionCard: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("\(title) and its organization will be removed. Media in your library will not be deleted.")
+        }
+    }
+
+    @ViewBuilder
+    private var idleStatus: some View {
+        if let count {
+            if count > 0 {
+                Text("\(count)")
+                    .font(AppTheme.Font.caption2.weight(.bold))
+                    .foregroundStyle(accentColor)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3.5)
+                    .background(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
+                    .clipShape(Capsule())
+                    .overlay {
+                        Capsule().stroke(accentColor.opacity(0.25), lineWidth: 0.8)
+                    }
+            } else {
+                Text("0")
+                    .font(AppTheme.Font.bodyMedium)
+                    .foregroundStyle(.secondary.opacity(0.4))
+            }
+        } else {
+            RoundedRectangle(cornerRadius: 8)
+                .fill(accentColor.opacity(0.08))
+                .frame(width: 32, height: 18)
+                .skeletonPulse()
         }
     }
 }

@@ -80,7 +80,7 @@ class SleepManager {
         }
 
         // 2. Handle "Sleep" (Untouched for 120s, locks UI)
-        let preventSleep = UserDefaults.standard.bool(forKey: UserDefaultsKeys.preventSleepMode.rawValue)
+        let preventSleep = PreferenceStore.shared.bool(AppPreference.preventSleepMode)
         guard !isAsleep && !preventSleep && !isSleepBlocked else { return }
         
         if timeSinceInteraction >= sleepThreshold {

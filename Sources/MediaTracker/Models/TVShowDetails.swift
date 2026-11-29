@@ -256,12 +256,17 @@ final class TVShowDetails {
     /// context menu), exposed so notification actions resolve their target the
     /// same way instead of trusting the season/episode numbers in the payload.
     func nextUnwatchedEpisode() -> TVEpisode? {
-        seasons.liveModels
-            .filter { $0.seasonNumber > 0 }
-            .sorted { $0.seasonNumber < $1.seasonNumber }
-            .flatMap { $0.episodes.liveModels }
-            .sorted { $0.episodeNumber < $1.episodeNumber }
-            .first { !$0.isWatched }
+        for season in seasons.liveModels
+            .filter({ $0.seasonNumber > 0 })
+            .sorted(by: { $0.seasonNumber < $1.seasonNumber }) {
+            let next = season.episodes.liveModels
+                .sorted { $0.episodeNumber < $1.episodeNumber }
+                .first { !$0.isWatched }
+            if let next {
+                return next
+            }
+        }
+        return nil
     }
 
     /// The soonest season whose last episode is still unwatched and airs within

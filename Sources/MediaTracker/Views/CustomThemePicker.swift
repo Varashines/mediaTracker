@@ -43,8 +43,12 @@ private struct SegmentPicker: View {
                         }
                     }
                     .contentShape(Rectangle())
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -AppTheme.Spacing.tiny)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .onHover { hovering in
                     withAnimation(AppTheme.Animation.easeInOut) {
                         hoveredTag = hovering ? option.id : nil

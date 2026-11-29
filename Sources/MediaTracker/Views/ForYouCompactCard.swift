@@ -18,7 +18,7 @@ struct ForYouCompactCard: View, Equatable {
     private let posterCornerRadius: CGFloat = AppTheme.Radius.small
     private let posterPadding: CGFloat = 14
     @State private var isLogoLight = false
-    @AppStorage("use_title_logos") private var useTitleLogos = true
+    @AppStorage(AppPreference.useTitleLogos.rawValue) private var useTitleLogos = true
 
     var body: some View {
         ZStack(alignment: .leading) {

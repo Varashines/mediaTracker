@@ -145,7 +145,6 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                 )
             }
             .buttonStyle(.borderless)
-            .accessibilityLabel("Filters")
             .contentShape(Capsule())
             .tint(.primary)
             .help("View options")
@@ -199,6 +198,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
             }
             .tint(.primary)
             .help("Collection Notes")
+            .accessibilityLabel(viewModel.collection.showingNoteOverlay ? "Hide collection notes" : "Show collection notes")
 
             Button {
                 showingBulkManager = true

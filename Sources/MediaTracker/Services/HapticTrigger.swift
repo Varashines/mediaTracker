@@ -13,7 +13,7 @@ final class HapticTrigger {
     var feedback: SensoryFeedback = .selection
 
     func trigger(_ feedback: SensoryFeedback) {
-        let enabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.hapticsEnabled.rawValue) as? Bool ?? true
+        let enabled = PreferenceStore.shared.bool(AppPreference.hapticsEnabled)
         guard enabled else { return }
         self.feedback = feedback
         token &+= 1

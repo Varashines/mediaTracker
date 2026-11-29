@@ -151,6 +151,7 @@ extension BackgroundDataService {
             let itemState = item.state
             let itemTaste = item.tasteValue
             let itemLogoURL = item.titleLogoURL
+            let itemPosterURL = item.posterURL
             async let omdbTask: OMDBFullData? = {
                 if !(itemState == .wishlist && itemTaste == TasteValue.none.rawValue),
                    let imdbID = details.imdbID {
@@ -159,9 +160,13 @@ extension BackgroundDataService {
                 return nil
             }()
             
-            async let logoTask: String? = {
-                if itemLogoURL == nil {
-                    return try? await APIClient.shared.fetchMovieLogos(tmdbID: tmdbID, originalLanguage: details.originalLanguage, force: force).first
+            async let artworkTask: (logos: [String], posters: [String])? = {
+                if itemLogoURL == nil || itemPosterURL == nil {
+                    return try? await APIClient.shared.fetchMovieArtwork(
+                        tmdbID: tmdbID,
+                        originalLanguage: details.originalLanguage,
+                        force: force
+                    )
                 }
                 return nil
             }()
@@ -172,8 +177,13 @@ extension BackgroundDataService {
                 movieDetails.contentRating = omdb.contentRating
             }
             
-            if let logo = await logoTask {
-                item.titleLogoURL = logo
+            if let artwork = await artworkTask {
+                if item.titleLogoURL == nil {
+                    item.titleLogoURL = artwork.logos.first
+                }
+                if item.posterURL == nil {
+                    item.posterURL = artwork.posters.first
+                }
             }
             
             let prodNames = details.productionCompanies.map { $0.name }
@@ -264,6 +274,7 @@ extension BackgroundDataService {
             let tvItemState = item.state
             let tvItemTaste = item.tasteValue
             let tvItemLogoURL = item.titleLogoURL
+            let tvItemPosterURL = item.posterURL
             async let omdbTask: OMDBFullData? = {
                 if !(tvItemState == .wishlist && tvItemTaste == TasteValue.none.rawValue),
                    let imdbID = details.imdbID, !imdbID.isEmpty {
@@ -272,9 +283,13 @@ extension BackgroundDataService {
                 return nil
             }()
 
-            async let tvLogoTask: String? = {
-                if tvItemLogoURL == nil {
-                    return try? await APIClient.shared.fetchTVLogos(tmdbID: tmdbID, originalLanguage: details.originalLanguage, force: force).first
+            async let tvArtworkTask: (logos: [String], posters: [String])? = {
+                if tvItemLogoURL == nil || tvItemPosterURL == nil {
+                    return try? await APIClient.shared.fetchTVArtwork(
+                        tmdbID: tmdbID,
+                        originalLanguage: details.originalLanguage,
+                        force: force
+                    )
                 }
                 return nil
             }()
@@ -454,8 +469,13 @@ extension BackgroundDataService {
                 tvDetails.rottenTomatoesScore = omdb.rottenTomatoesScore
             }
 
-            if let logo = await tvLogoTask {
-                item.titleLogoURL = logo
+            if let artwork = await tvArtworkTask {
+                if item.titleLogoURL == nil {
+                    item.titleLogoURL = artwork.logos.first
+                }
+                if item.posterURL == nil {
+                    item.posterURL = artwork.posters.first
+                }
             }
 
             if !metadataOnly {
@@ -802,21 +822,10 @@ extension BackgroundDataService {
             return
         }
 
-        // The cache first, then a direct fetch.
-        //
-        // The cache-only version is why this silently did nothing: a poster that has never been
-        // drawn at this size is not in the cache, and the function returned without a word. The
-        // colour migration always had this fallback, which is why it coloured 738 items while this
-        // path coloured none of the ones added since.
-        var image: CGImage?
-        if let cached = await ImageCache.shared.get(forKey: poster, targetSize: .thumbSmall) {
-            image = cached.image
-        } else if let url = URL(string: poster),
-                  let (data, _) = try? await ImageCache.shared.imageSession.data(from: url),
-                  let decoded = NSImage(data: data) {
-            image = decoded.cgImage(forProposedRect: nil, context: nil, hints: nil)
-        }
-        guard let image else { return }
+        // Use the shared download/downsample/decode path so poster-color work
+        // cannot bypass the image-cache concurrency and memory bounds.
+        guard let cached = await ImageCache.shared.get(forKey: poster, targetSize: .thumbSmall) else { return }
+        let image = cached.image
 
         let palette = await ColorExtractor.extractThemePalette(from: image)
         item.themeColorHex = palette.primary.toHex()

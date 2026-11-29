@@ -125,6 +125,7 @@ struct CollectionToggleRow: View {
         }
         .accessibilityLabel("\(collection.name), \(isInCollection ? "in collection" : "not in collection")")
         .accessibilityHint("Double tap to toggle")
+        .accessibilityAddTraits(isInCollection ? .isSelected : [])
     }
     
     private func toggle() {

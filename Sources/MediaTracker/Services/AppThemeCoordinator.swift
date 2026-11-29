@@ -4,6 +4,7 @@ import Observation
 @Observable @MainActor
 class AppThemeCoordinator {
     static let shared = AppThemeCoordinator()
+    private let preferences = PreferenceStore.shared
 
     var categoryMoodColor: Color = .clear
     private var lastUpdate: Date = .distantPast
@@ -68,9 +69,9 @@ class AppThemeCoordinator {
     // MARK: - Settings
 
     private func reloadSettings() {
-        let newPref = UserDefaults.standard.integer(forKey: "theme_preference")
-        let newPreset = UserDefaults.standard.integer(forKey: "theme_preset")
-        let newReduceEffects = UserDefaults.standard.bool(forKey: "reduce_visual_effects")
+        let newPref = preferences.int(AppPreference.themePreference)
+        let newPreset = preferences.int(AppPreference.themePreset)
+        let newReduceEffects = preferences.bool(AppPreference.reduceVisualEffects)
 
         if themePreference != newPref || themePreset != newPreset || reduceVisualEffects != newReduceEffects {
             themePreference = newPref
@@ -157,7 +158,7 @@ class AppThemeCoordinator {
             return
         }
 
-        let intensity = UserDefaults.standard.double(forKey: "background_intensity")
+        let intensity = preferences.double(AppPreference.backgroundIntensity)
         let isDark = (colorScheme == .dark)
 
         let nsColors: [NSColor] = colors.compactMap { NSColor($0).usingColorSpace(.sRGB) }
