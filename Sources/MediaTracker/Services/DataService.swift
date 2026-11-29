@@ -8,6 +8,7 @@ class DataService {
     var isRefreshing: Bool = false
     /// Tracks items refreshed during this app session to avoid redundant network calls.
     private var sessionRefreshedItems = Set<String>()
+    private let maxSessionRefreshedItems = 5_000
 
     /// Batch Queue for coalescing metadata refresh requests
     private var pendingRefreshIDs = Set<String>()
@@ -32,7 +33,14 @@ class DataService {
     }
 
     func markAsRefreshedThisSession(id: String) {
+        if sessionRefreshedItems.count >= maxSessionRefreshedItems {
+            sessionRefreshedItems.removeAll()
+        }
         sessionRefreshedItems.insert(id)
+    }
+
+    func clearSessionRefreshedItems() {
+        sessionRefreshedItems.removeAll()
     }
 
     func refreshMetadata(for items: [MediaItem], modelContext: ModelContext, metadataOnly: Bool = false, force: Bool = false, skipDelay: Bool = false) {

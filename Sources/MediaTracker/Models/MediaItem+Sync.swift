@@ -208,7 +208,7 @@ extension MediaItem {
             // Auto-mark: only if state is still Completed after auto-advance
             // This prevents re-marking when user unmarks an episode (progress drops → state changes to Active)
             if stateValue == "Completed" {
-                let autoMark = UserDefaults.standard.bool(forKey: UserDefaultsKeys.autoMarkEpisodesWatched.rawValue)
+                let autoMark = PreferenceStore.shared.bool(AppPreference.autoMarkEpisodesWatched)
                 if autoMark && tv.watchedEpisodesCount < tv.totalEpisodesCount {
                     let liveSeasons = tv.seasons.liveModels
                     for season in liveSeasons {

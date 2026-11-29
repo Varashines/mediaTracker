@@ -82,7 +82,6 @@ struct ContinueWatchingCarousel: View {
             scrollSpace: "CW_Scroll",
             items: displayItems,
             showsScrollProgress: displayItems.count > 1,
-            spacing: AppTheme.Spacing.smallMedium,
             trailingAccessory: items.isEmpty ? nil : { AnyView(filterPills) },
             onSelect: onSelect,
             emptyContent: {
@@ -93,7 +92,10 @@ struct ContinueWatchingCarousel: View {
                 }
             }
         ) { metadata in
-            ContinueWatchingBackdropCard(metadata: metadata)
+            MediaThumbnailView(
+                metadata: metadata, mode: .grid,
+                isContinueWatchingSection: true,
+                namespace: namespace)
         }
         .animation(AppTheme.Animation.springSnappy, value: filter)
     }
@@ -156,8 +158,12 @@ struct ContinueWatchingCarousel: View {
                 }
             }
             .contentShape(Capsule())
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.small)
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
             withAnimation(AppTheme.Animation.springSnappy) {
                 hoveredPill = hovering ? option : nil

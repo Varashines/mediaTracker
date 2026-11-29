@@ -40,7 +40,7 @@ sidecars together. Do not copy a store while production MediaTracker is open.
 open -a "MediaTracker Dev"
 ```
 
-Use `./Dev/install-dev.sh --release` for an optimized local Dev build.
+Use `./Dev/install-dev.sh --release` for an optimized local Dev build. Release installers strip local symbols from the bundled executable before signing; the unstripped build product and dSYM remain under `.build` for crash symbolication.
 
 ## Migration test workflow
 
@@ -52,6 +52,35 @@ Use `./Dev/install-dev.sh --release` for an optimized local Dev build.
    genre, provider, network, and smart-collection filters.
 6. If opening or migration fails, inspect the preserved Dev store and console
    error. Do not test the change against production.
+
+## Query benchmark runbook
+
+The opt-in `LibraryBenchmarkTests` suite creates disposable on-disk SwiftData
+stores; it never reads or copies a production library. It exercises browse,
+multi-token search, and combined network/language/genre filters at 100, 2,050,
+and 10,000 titles. Set `MEDIATRACKER_BENCH_STRESS=1` to add 50,000 titles.
+
+```bash
+MEDIATRACKER_BENCH=1 swift test -c release --filter LibraryBenchmarkTests
+MEDIATRACKER_BENCH=1 MEDIATRACKER_BENCH_STRESS=1 swift test -c release --filter LibraryBenchmarkTests
+```
+
+Record the Mac, macOS/Xcode version, thermal state, and whether caches were
+cold. Each workload is warmed once and then sampled five times; compare median
+and p95, not a single best run. These are diagnostic measurements, not stable
+acceptance thresholds.
+
+A local Apple-Silicon run after the query refinements produced:
+
+| Titles | Browse median | Search median | Combined facets median | Home median |
+|---:|---:|---:|---:|---:|
+| 100 | 5.9 ms | 3.6 ms | 9.7 ms | 8.6 ms |
+| 2,050 | 7.5 ms | 38.0 ms | 154.4 ms | 70.2 ms |
+| 10,000 | 19.2 ms | 181.8 ms | 418.6 ms | 348.6 ms |
+
+The 50,000-title stress case has not been run yet. Broad combined facets and
+Home's active-show candidate scan remain the dominant scaling costs and should
+be profiled before adding schema indexes or a more complex query plan.
 
 ## Cleanup
 

@@ -4,7 +4,6 @@ import Foundation
 /// re-lowercasing every field for every token during multi-token searches.
 struct SearchPayload: Sendable {
     let title: String
-    let overview: String
     let creators: [String]
     let cast: [String]
     let genres: [String]
@@ -30,7 +29,9 @@ struct SearchPayload: Sendable {
         titleWords: [String]? = nil
     ) {
         self.title = title
-        self.overview = overview
+        // Overview-only matches are ineligible, and direct matches return before
+        // overview scoring. Do not retain a lowercased copy of every synopsis.
+        _ = overview
         self.creators = creators
         self.cast = cast
         self.genres = genres
@@ -115,6 +116,49 @@ struct SearchScorer: Sendable {
         }
     }
 
+    /// Candidate prefilter for fuzzy title matches. Substring/exact title matches
+    /// are handled by SQLite; this preserves the trigram fallback without forcing
+    /// every row through full payload scoring.
+    func hasFuzzyTitleMatch(_ title: String) -> Bool {
+        let normalized = title.lowercased()
+        guard normalized.count >= 3 else { return false }
+        let titleTrigrams = SearchPayload.trigrams(of: normalized)
+        for token in tokens where token.count >= 3 {
+            guard let tokenTrigrams = tokenTrigrams[token] else { continue }
+            if trigramSimilarity(titleTrigrams, tokenTrigrams) > 0.5 { return true }
+        }
+        return false
+    }
+
+    /// Complete title candidate check, including direct substring/word matches
+    /// and the trigram fallback. This stays correct even if `searchableText` is
+    /// temporarily stale for a newly edited title.
+    func hasTitleMatch(_ title: String) -> Bool {
+        let normalized = title.lowercased()
+        let words = normalized.split(separator: " ").map(String.init)
+        return hasTitleMatch(
+            normalized,
+            words: words,
+            titleTrigrams: SearchPayload.trigrams(of: normalized)
+        )
+    }
+
+    func hasTitleMatch(_ title: String, words: [String], titleTrigrams: Set<String>) -> Bool {
+        let normalized = title.lowercased()
+        for token in tokens {
+            if normalized == token || words.contains(token) ||
+                words.contains(where: { $0.hasPrefix(token) }) || normalized.contains(token) {
+                return true
+            }
+            if token.count >= 3, normalized.count >= 3,
+               let tokenTrigrams = tokenTrigrams[token],
+               trigramSimilarity(titleTrigrams, tokenTrigrams) > 0.5 {
+                return true
+            }
+        }
+        return false
+    }
+
     func score(item: SearchScorable) -> Int {
         evaluate(item: item).score
     }
@@ -155,7 +199,6 @@ struct SearchScorer: Sendable {
 
     private func scoreToken(_ token: String, payload: SearchPayload) -> (score: Int, source: SearchMatchSource)? {
         let title = payload.title
-        let overview = payload.overview
         let creators = payload.creators
         let castNames = payload.cast
         let genres = payload.genres
@@ -193,7 +236,6 @@ struct SearchScorer: Sendable {
         if let language, let match = scoreField([language], token: token, exact: 100, partial: 55, source: .language) {
             return match
         }
-        if containsLocalized(overview, token) { return (10, .overview) }
 
         return nil
     }
@@ -253,7 +295,7 @@ extension MediaItem: SearchScorable {
     var searchPayload: SearchPayload {
         SearchPayload(
             title: title.lowercased(),
-            overview: overview.lowercased(),
+            overview: "",
             creators: cachedCreators.map { $0.lowercased() },
             cast: displayCast.map { $0.name.lowercased() },
             genres: cachedGenres.map { $0.lowercased() },
@@ -271,7 +313,7 @@ extension MediaSearchResult: SearchScorable {
     var searchPayload: SearchPayload {
         SearchPayload(
             title: title.lowercased(),
-            overview: overview.lowercased(),
+            overview: "",
             creators: [],
             cast: [],
             genres: genres.map { $0.lowercased() },

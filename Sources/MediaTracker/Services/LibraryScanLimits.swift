@@ -1,15 +1,13 @@
 import Foundation
 
-/// Shared scan-limit constants for full-library fetches that fall back to
-/// Swift-level evaluation (documented 2000-item ceiling in ARCHITECTURE.md).
-/// Each cap is named for its business consequence — they intentionally share
-/// a value today but may diverge.
+/// Shared scan-limit constants for full-library fetches that intentionally
+/// approximate a surface. Correctness-sensitive queries drain completely in
+/// batches instead of using a candidate cap.
 enum LibraryScanLimits {
-    /// Filter/sort refinement: max candidates materialized when Swift-level
-    /// refinement (search, network/genre/year/provider filters, smart rules) is needed.
-    static let refinementCandidateCap = 2000
-    /// Batch size for the batched refinement candidate scan.
+    /// Batch size for complete, cancellable library scans.
     static let refinementBatchSize = 500
+    /// Broad facet sets use the lean sequential path; large ID IN-lists are slower.
+    static let indexedFacetCandidateLimit = 500
     /// Calendar view: max items scanned when the indexed-facet path is unavailable.
     static let calendarScanCap = 2000
     /// Stats surfaces (year in review, scoped stats): max items aggregated.

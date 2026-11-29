@@ -64,6 +64,21 @@ enum ImagePriority {
     case low, normal, critical
 }
 
+enum PrewarmScope {
+    case libraryViewport
+    case recommendations
+    case detail
+}
+
+struct PrewarmSessionToken: Hashable {
+    let id = UUID()
+    let scope: PrewarmScope
+
+    init(scope: PrewarmScope) {
+        self.scope = scope
+    }
+}
+
 @MainActor
 class ImageCache: NSObject, NSCacheDelegate {
     static let shared = ImageCache()
@@ -94,8 +109,13 @@ class ImageCache: NSObject, NSCacheDelegate {
     /// cap the map grew for every URL and size ever requested in a session.
     private let maxTrackedRequestTimestamps = 4096
     private var activeTasks: [String: Task<ImageContainer?, Never>] = [:]
+    private var imageRequestWaiters: [CheckedContinuation<Void, Never>] = []
+    private let maxInFlightImageRequests = 24
     private var prewarmTasks: [UUID: Task<Void, Never>] = [:]
     private var lowPriorityPrewarmIDs: Set<UUID> = []
+    /// Tasks grouped by an explicit viewport/refresh session. Sibling batches in
+    /// one session must not cancel each other; a new session supersedes the old one.
+    private var prewarmSessionTasks: [PrewarmSessionToken: Set<UUID>] = [:]
     
     private var memoryPressureSource: DispatchSourceMemoryPressure?
 
@@ -108,8 +128,9 @@ class ImageCache: NSObject, NSCacheDelegate {
             memoryCache.countLimit = 1500
             memoryCache.totalCostLimit = 256 * 1024 * 1024
         } else if ram >= 8 * 1024 * 1024 * 1024 {
-            memoryCache.countLimit = 800
-            memoryCache.totalCostLimit = 128 * 1024 * 1024
+            // 8 GB machines are prone to memory pressure with large poster grids.
+            memoryCache.countLimit = 400
+            memoryCache.totalCostLimit = 64 * 1024 * 1024
         } else {
             memoryCache.countLimit = 400
             memoryCache.totalCostLimit = 64 * 1024 * 1024
@@ -130,6 +151,8 @@ class ImageCache: NSObject, NSCacheDelegate {
             task.cancel()
         }
         activeTasks.removeAll()
+        for waiter in imageRequestWaiters { waiter.resume() }
+        imageRequestWaiters.removeAll()
         cacheKeysByURL.removeAll()
         trackedURLOrder.removeAll()
         lastRequestedAt.removeAll()
@@ -210,7 +233,24 @@ class ImageCache: NSObject, NSCacheDelegate {
             task.cancel()
         }
         prewarmTasks.removeAll()
+        prewarmSessionTasks.removeAll()
         lowPriorityPrewarmIDs.removeAll()
+    }
+
+    /// Starts one logical prewarm operation for a viewport/refresh. Calling this
+    /// again cancels tasks from the previous session, not sibling batches added
+    /// to the current session afterward.
+    func beginPrewarmSession(scope: PrewarmScope = .libraryViewport) -> PrewarmSessionToken {
+        let obsoleteSessions = prewarmSessionTasks.keys.filter { $0.scope == scope }
+        for token in obsoleteSessions {
+            for id in prewarmSessionTasks[token] ?? [] {
+                prewarmTasks[id]?.cancel()
+                prewarmTasks.removeValue(forKey: id)
+                lowPriorityPrewarmIDs.remove(id)
+            }
+            prewarmSessionTasks[token] = nil
+        }
+        return PrewarmSessionToken(scope: scope)
     }
 
     /// A new grid viewport supersedes previous low-priority warming work.
@@ -238,10 +278,17 @@ class ImageCache: NSObject, NSCacheDelegate {
         return key
     }
     
-    func prewarmImages(urls: [URL], targetSize: CGSize? = nil, priority: ImagePriority = .normal) {
+    func prewarmImages(
+        urls: [URL],
+        targetSize: CGSize? = nil,
+        priority: ImagePriority = .normal,
+        session: PrewarmSessionToken? = nil
+    ) {
         guard !urls.isEmpty else { return }
 
-        if priority == .low {
+        // Legacy one-off low-priority calls still supersede older one-off work.
+        // Explicit sessions never cancel siblings here.
+        if priority == .low, session == nil {
             cancelLowPriorityPrewarming()
         }
 
@@ -262,22 +309,37 @@ class ImageCache: NSObject, NSCacheDelegate {
                 }
                 _ = await self.get(forKey: key, targetSize: targetSize, priority: priority)
             }
-            self.finishPrewarming(id: id)
+            self.finishPrewarming(id: id, session: session)
         }
         prewarmTasks[id] = task
+        if let session {
+            prewarmSessionTasks[session, default: []].insert(id)
+        }
         if priority == .low {
             lowPriorityPrewarmIDs.insert(id)
         }
     }
 
-    private func finishPrewarming(id: UUID) {
+    private func finishPrewarming(id: UUID, session: PrewarmSessionToken?) {
         prewarmTasks.removeValue(forKey: id)
         lowPriorityPrewarmIDs.remove(id)
+        if let session {
+            prewarmSessionTasks[session]?.remove(id)
+            if prewarmSessionTasks[session]?.isEmpty == true {
+                prewarmSessionTasks[session] = nil
+            }
+        }
     }
-    
-    func prewarmImages(_ metadata: [MediaThumbnailMetadata], limit: Int = 10, targetSize: CGSize? = nil, priority: ImagePriority = .normal) {
+
+    func prewarmImages(
+        _ metadata: [MediaThumbnailMetadata],
+        limit: Int = 10,
+        targetSize: CGSize? = nil,
+        priority: ImagePriority = .normal,
+        session: PrewarmSessionToken? = nil
+    ) {
         let urls = metadata.prefix(limit).compactMap { $0.posterURL }.compactMap { URL(string: $0) }
-        prewarmImages(urls: urls, targetSize: targetSize, priority: priority)
+        prewarmImages(urls: urls, targetSize: targetSize, priority: priority, session: session)
     }
     
     func get(forKey key: String, targetSize: CGSize? = nil, priority: ImagePriority = .normal, alwaysPreserveAlpha: Bool = false) async -> ImageContainer? {
@@ -298,7 +360,22 @@ class ImageCache: NSObject, NSCacheDelegate {
         if let active = activeTasks[cacheKey] {
             return await active.value
         }
-        
+
+        // Bound downloaded bodies and decode work, not just the six concurrent
+        // decodes. A cold carousel can otherwise retain dozens of response Data
+        // values while waiting for a decode slot.
+        while activeTasks.count >= maxInFlightImageRequests {
+            await withCheckedContinuation { continuation in
+                imageRequestWaiters.append(continuation)
+            }
+        }
+        if let cached = checkMemoryCache(forKey: key, targetSize: targetSize) {
+            return cached
+        }
+        if let active = activeTasks[cacheKey] {
+            return await active.value
+        }
+
         // Share the continuation-based I/O limiter with other cache maintenance
         // instead of repeatedly polling while a cold-start burst is in progress.
         let capturedSession = self.imageSession
@@ -370,7 +447,14 @@ class ImageCache: NSObject, NSCacheDelegate {
         }
         
         activeTasks[cacheKey] = task
-        defer { activeTasks[cacheKey] = nil }
+        defer {
+            activeTasks[cacheKey] = nil
+            if activeTasks.count < maxInFlightImageRequests,
+               let waiter = imageRequestWaiters.first {
+                imageRequestWaiters.removeFirst()
+                waiter.resume()
+            }
+        }
         return await task.value
     }
     

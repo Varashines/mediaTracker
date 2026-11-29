@@ -32,6 +32,14 @@ class DisplayCache {
         calendarCache = [:]
     }
 
+    @discardableResult
+    func trimDisplayedPrefix(keeping limit: Int) -> Int {
+        guard displayedItems.count > limit else { return 0 }
+        let removed = displayedItems.count - max(0, limit)
+        displayedItems.removeFirst(removed)
+        return removed
+    }
+
     /// Applies a full filter result atomically — all property mutations within this
     /// single call are coalesced into one SwiftUI observation notification.
     func applyFilterResult(_ result: PaginatedResult) {
@@ -46,39 +54,34 @@ class DisplayCache {
         }
         
         // Prewarm thumbnail images as soon as data arrives — before views appear
-        prewarmCarouselImages()
+        let session = ImageCache.shared.beginPrewarmSession()
+        prewarmCarouselImages(session: session)
     }
-    
-    private func prewarmCarouselImages() {
+
+    private func prewarmCarouselImages(session: PrewarmSessionToken) {
         let cache = ImageCache.shared
 
-        cache.prewarmImages(displayedItems, limit: 18, targetSize: .thumbSmall, priority: .normal)
-        cache.prewarmImages(recentlyAddedItems, limit: 8, targetSize: .thumbSmall, priority: .low)
+        cache.prewarmImages(displayedItems, limit: 18, targetSize: .thumbSmall, priority: .normal, session: session)
+        cache.prewarmImages(recentlyAddedItems, limit: 8, targetSize: .thumbSmall, priority: .low, session: session)
 
-        // Continue Watching — the always-visible first row: warm the full list
-        // (not just the first screen) so scrubbing past item 8 is still warm.
-        let cwBackdrops = homeContinueWatchingItems.compactMap(\.cardBackdropURL).compactMap(URL.init(string:))
-        cache.prewarmImages(urls: cwBackdrops, targetSize: .backdropCompact, priority: .normal)
+        // Continue Watching uses the same portrait artwork as Coming Soon and
+        // Recently Added, so share their small-poster cache entries.
+        cache.prewarmImages(homeContinueWatchingItems, targetSize: .thumbSmall, priority: .normal, session: session)
 
-        // Title logos share the card decode size with ContinueWatchingBackdropCard
-        // (.cardLogo) so the memory-cache key matches on first paint.
-        let cwLogos = homeContinueWatchingItems.compactMap(\.logoURL).compactMap(URL.init(string:))
-        cache.prewarmImages(urls: cwLogos, targetSize: .cardLogo, priority: .low)
-
-        cache.prewarmImages(featuredUpcomingItems, limit: 8, targetSize: .thumbSmall, priority: .normal)
+        cache.prewarmImages(featuredUpcomingItems, limit: 8, targetSize: .thumbSmall, priority: .normal, session: session)
 
         // Pick of the Day & For You
         if !pickOfTheDay.isEmpty {
-            cache.prewarmImages(pickOfTheDay, limit: 4, targetSize: .thumbSmall, priority: .low)
+            cache.prewarmImages(pickOfTheDay, limit: 4, targetSize: .thumbSmall, priority: .low, session: session)
             let podBackdrops = pickOfTheDay.prefix(4).compactMap(\.cardBackdropURL).compactMap(URL.init(string:))
-            cache.prewarmImages(urls: podBackdrops, targetSize: .backdropCompact, priority: .low)
+            cache.prewarmImages(urls: podBackdrops, targetSize: .backdropCompact, priority: .low, session: session)
         }
         if !recommendations.isEmpty {
-            cache.prewarmImages(recommendations, limit: 6, targetSize: .thumbSmall, priority: .low)
+            cache.prewarmImages(recommendations, limit: 6, targetSize: .thumbSmall, priority: .low, session: session)
             let recBackdrops = recommendations.prefix(6).compactMap(\.cardBackdropURL).compactMap(URL.init(string:))
-            cache.prewarmImages(urls: recBackdrops, targetSize: .backdropCompact, priority: .low)
+            cache.prewarmImages(urls: recBackdrops, targetSize: .backdropCompact, priority: .low, session: session)
             let recLogos = recommendations.prefix(6).compactMap(\.logoURL).compactMap(URL.init(string:))
-            cache.prewarmImages(urls: recLogos, targetSize: .cardLogo, priority: .low)
+            cache.prewarmImages(urls: recLogos, targetSize: .cardLogo, priority: .low, session: session)
         }
     }
 

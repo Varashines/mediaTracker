@@ -87,8 +87,10 @@ struct StudioAliasManagerView: View {
                     .foregroundStyle(.red.opacity(0.8))
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("Delete alias for \(entity.target)")
+            .frame(width: 44, height: 44)
             .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.medium)
+            .accessibilityLabel("Delete alias for \(entity.target)")
         }
     }
 
@@ -123,6 +125,7 @@ struct StudioAliasManagerView: View {
                             .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
                 if availableNetworks.count > 20 {
                     Button {
@@ -166,6 +169,10 @@ struct StudioAliasManagerView: View {
                         .foregroundStyle(isLogo ? .secondary : .secondary)
                     }
                     .buttonStyle(.plain)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -AppTheme.Spacing.medium)
+                    .accessibilityAddTraits(isLogo ? .isSelected : [])
                 }
             }
             .padding(.top, 4)

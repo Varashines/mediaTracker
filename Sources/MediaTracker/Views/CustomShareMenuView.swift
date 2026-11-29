@@ -171,8 +171,10 @@ struct CustomShareMenuView: View {
                     .foregroundStyle(.secondary, .quaternary)
             }
             .buttonStyle(.plain)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.medium)
             .accessibilityLabel("Close")
-            .contentShape(Circle())
             .focused($closeButtonFocused)
         }
     }
