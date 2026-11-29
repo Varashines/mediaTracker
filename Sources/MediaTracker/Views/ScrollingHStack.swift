@@ -15,6 +15,7 @@ struct ScrollingHStack<Content: View>: View {
     private let progressDeltaThreshold: Double = 0.02
 
     @State private var isHoveringRow = false
+    @State private var isScrollable = false
     @State private var scrollPosition = ScrollPosition(edge: .leading)
 
     var body: some View {
@@ -33,11 +34,11 @@ struct ScrollingHStack<Content: View>: View {
             .scrollClipDisabled(!state.isFastScrolling)
 
             // Mouse Scroll Assist Chevrons: subtle floating arrows on hover
-            if isHoveringRow {
+            if isHoveringRow && isScrollable {
                 HStack {
                     if state.progress > 0.02 {
                         carouselScrollArrow(direction: .left) {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 scrollBy(delta: -480)
                             }
                         }
@@ -45,7 +46,7 @@ struct ScrollingHStack<Content: View>: View {
                     Spacer()
                     if state.progress < 0.98 {
                         carouselScrollArrow(direction: .right) {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 scrollBy(delta: 480)
                             }
                         }
@@ -59,7 +60,9 @@ struct ScrollingHStack<Content: View>: View {
         .onScrollGeometryChange(for: ScrollGeometry.self) { geo in
             geo
         } action: { _, geo in
-            let maxScroll = max(1, geo.contentSize.width - geo.containerSize.width)
+            let contentWidth = geo.contentSize.width - geo.containerSize.width
+            let maxScroll = max(1, contentWidth)
+            isScrollable = contentWidth > 1
             // contentOffset.x grows from 0 → positive as you scroll right.
             // (The old minX preference went negative — do not negate here.)
             let offsetX = geo.contentOffset.x
@@ -79,13 +82,21 @@ struct ScrollingHStack<Content: View>: View {
                 state.isFastScrolling = true
             }
 
-            // Coalesce clear: one Task per gesture window; no animation on clear
-            // (withAnimation on fast-scroll clear re-renders header + env children).
-            scrollTask?.cancel()
-            scrollTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                guard !Task.isCancelled else { return }
-                state.isFastScrolling = false
+            // One debounce task per gesture, not one per geometry frame. The task
+            // waits until the last timestamp is quiet, then clears the fast-scroll
+            // state; a new frame only refreshes `lastTimestamp`.
+            if scrollTask == nil {
+                scrollTask = Task { @MainActor in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        guard !Task.isCancelled else { return }
+                        if Date().timeIntervalSince(lastTimestamp) >= 0.15 {
+                            state.isFastScrolling = false
+                            scrollTask = nil
+                            return
+                        }
+                    }
+                }
             }
         }
     }

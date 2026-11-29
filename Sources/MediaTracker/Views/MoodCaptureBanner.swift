@@ -74,7 +74,7 @@ struct MoodCaptureBanner: View {
                         .opacity(appears || AppThemeCoordinator.isReducingVisualEffects ? 1 : 0)
                         .offset(y: appears || AppThemeCoordinator.isReducingVisualEffects ? 0 : 12)
                         .if(!AppThemeCoordinator.isReducingVisualEffects) {
-                            $0.animation(AppTheme.Animation.stagger(index), value: appears)
+                            $0.animation(AppTheme.Animation.adaptive(AppTheme.Animation.stagger(index)), value: appears)
                         }
                 }
             }
@@ -147,7 +147,7 @@ struct MoodCaptureBanner: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .scaleEffect(isHovered ? 1.04 : 1.0)
         .shadow(color: isHovered ? mood.color.opacity(0.2) : .clear, radius: 6, y: 3)
         .onHover { hovering in

@@ -115,6 +115,13 @@ struct SpectrumView: View {
                             .frame(minWidth: 1.5, maxWidth: 3.5)
                             .animation(AppTheme.Animation.adaptive(AppTheme.Animation.hoverFade), value: isHov)
                             .contentShape(Rectangle())
+                            .accessibilityElement(children: .ignore)
+                            .accessibilityLabel(bar.item.title)
+                            .accessibilityValue(
+                                bar.item.tasteValue == TasteValue.none.rawValue
+                                    ? "Unrated"
+                                    : bar.item.tasteValue.capitalized
+                            )
                             .onHover { hovering in
                                 AppTheme.Animation.with(AppTheme.Animation.hoverFade) {
                                     hoveredItem = hovering ? bar.item : nil
@@ -158,7 +165,7 @@ struct SpectrumView: View {
                     .allowsHitTesting(false)
                 }
             }
-            .accessibilityElement(children: .ignore)
+            .accessibilityElement(children: .contain)
             .accessibilityLabel("Cinema DNA spectrum, \(validItems.count) titles visualized")
         }
     }

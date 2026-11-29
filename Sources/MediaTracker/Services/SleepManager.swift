@@ -116,7 +116,7 @@ class SleepManager {
     
     private func enterSleepMode() {
         guard !isAsleep && !isSleepBlocked else { return }
-        withAnimation(AppTheme.Animation.sleepTransition) {
+        AppTheme.Animation.with(AppTheme.Animation.sleepTransition) {
             isAsleep = true
         }
         // Cancel pending checks — no need while asleep

@@ -76,7 +76,7 @@ struct CountUpText: View {
             .opacity(opacity)
             .offset(y: offset)
             .onAppear {
-                withAnimation(AppTheme.Animation.springGentle) {
+                AppTheme.Animation.with(AppTheme.Animation.springGentle) {
                     opacity = 1
                     offset = 0
                 }

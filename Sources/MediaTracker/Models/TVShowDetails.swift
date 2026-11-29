@@ -259,12 +259,24 @@ final class TVShowDetails {
         for season in seasons.liveModels
             .filter({ $0.seasonNumber > 0 })
             .sorted(by: { $0.seasonNumber < $1.seasonNumber }) {
-            let next = season.episodes.liveModels
+            let episodes = season.episodes.liveModels
                 .sorted { $0.episodeNumber < $1.episodeNumber }
-                .first { !$0.isWatched }
-            if let next {
+
+            // A season with a known length but no rows is not "watched"; it is
+            // unknown. Stopping here lets TrackingCommands load it instead of
+            // silently jumping to an episode in a later season.
+            if episodes.isEmpty {
+                if season.episodeCount > 0 { return nil }
+                continue
+            }
+
+            if let next = episodes.first(where: { !$0.isWatched }) {
                 return next
             }
+
+            // All loaded rows are watched, but the season declared more than were
+            // fetched. Stop rather than treating a partially synced season as done.
+            if episodes.count < season.episodeCount { return nil }
         }
         return nil
     }

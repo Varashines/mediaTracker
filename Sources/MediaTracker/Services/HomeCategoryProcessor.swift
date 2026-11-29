@@ -142,7 +142,7 @@ extension MediaFilterActor {
             comingSoonCandidates.map(\.id)
         ).map { toMetadata($0) }
 
-        let pickOfDay = fetchPickOfTheDay(now: now)
+        let pickOfDay = try fetchPickOfTheDay(now: now)
 
         var addedDesc = FetchDescriptor<MediaItem>(
             predicate: #Predicate<MediaItem> { $0.isSoftDeleted == false }
@@ -153,7 +153,7 @@ extension MediaFilterActor {
             SortDescriptor<MediaItem>(\.title, order: .forward),
         ]
         addedDesc.fetchLimit = 20
-        let recentlyAdded = (try? modelContext.fetch(addedDesc))?.map { toMetadata($0) } ?? []
+        let recentlyAdded = try modelContext.fetch(addedDesc).map { toMetadata($0) }
 
         return PaginatedResult(
             displayed: [],
@@ -198,25 +198,21 @@ extension MediaFilterActor {
         return result
     }
 
-    func fetchPickOfTheDay(now: Date = Date()) -> [MediaThumbnailMetadata] {
+    func fetchPickOfTheDay(now: Date = Date()) throws -> [MediaThumbnailMetadata] {
         let calendar = Calendar.current
         let dayOfYear = calendar.ordinality(of: .day, in: .year, for: now) ?? 0
-        if let cached = pickOfTheDayCache, cached.dayOfYear == dayOfYear {
-            return cached.picks
-        }
 
         let loveLabel = TasteValue.love.rawValue
         let pLoved = #Predicate<MediaItem> { item in
-            item.tasteValue == loveLabel
+            item.tasteValue == loveLabel && item.isSoftDeleted == false
         }
 
         var lovedDesc = FetchDescriptor<MediaItem>(predicate: pLoved)
         lovedDesc.propertiesToFetch = MediaItem.thumbnailProperties
         lovedDesc.fetchLimit = 60
 
-        guard let lovedItems = try? modelContext.fetch(lovedDesc), !lovedItems.isEmpty else {
-            return []
-        }
+        let lovedItems = try modelContext.fetch(lovedDesc)
+        guard !lovedItems.isEmpty else { return [] }
 
         let isWeekend = calendar.component(.weekday, from: now) >= 6
 
@@ -238,11 +234,9 @@ extension MediaFilterActor {
             }
         }
 
-        let results = picks.map { item in
+        return picks.map { item in
             MediaThumbnailMetadata(item: item, recommendationReason: "Pick of the Day")
         }
-        pickOfTheDayCache = (dayOfYear: dayOfYear, picks: results)
-        return results
     }
 
     private func isHomeEligible(_ item: HomeCandidate, now: Date, latestWatchDate: Date?) -> Bool {

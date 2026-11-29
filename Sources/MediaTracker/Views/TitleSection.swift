@@ -142,7 +142,8 @@ struct TitleSection: View {
                                 .accessibilityLabel("Choose image")
                                 .contentShape(Rectangle())
                                 .help(isLoadingLogoOptions ? "Loading logo options" : "Change logo")
-                            .opacity((isLogosHovering || showLogoPicker) ? 1 : 0)
+                            // Visible at rest so keyboard/VoiceOver users can find it.
+                            .opacity((isLogosHovering || showLogoPicker) ? 1 : 0.55)
                                 .animation(AppTheme.Animation.fade, value: isLogosHovering || showLogoPicker)
                                 .padding(8)
                                 .popover(isPresented: $showLogoPicker) {
@@ -163,11 +164,10 @@ struct TitleSection: View {
                             }
                         }
                         .onHover { hovering in
-                            // The icon stays hidden until the options are known and
-                            // there is more than one, so hovering is what loads them.
                             if hovering { onRequestLogoOptions?() }
                             isLogosHovering = hovering
                         }
+                        .onAppear { onRequestLogoOptions?() }
                     } else {
                         Text(item.title)
                             .font(AppTheme.Font.largeTitle)
@@ -381,7 +381,7 @@ struct TitleSection: View {
         .buttonStyle(.plain)
         .contentShape(Capsule())
         .hoverScaled(.subtle)
-        .animation(AppTheme.Animation.springSnappy, value: currentMood)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: currentMood)
         .popover(isPresented: $showMoodPicker) {
             MoodPickerPopover(
                 currentMood: currentMood,
@@ -492,8 +492,8 @@ private struct MoodPickerPopover: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .animation(AppTheme.Animation.springSnappy, value: isSelected)
-                    .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                    .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
+                    .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
                     .onHover { hovering in
                         hoveredMood = hovering ? mood : nil
                     }
@@ -599,7 +599,8 @@ private struct LogoThumbnail: View {
             Button {
                 onSelect()
             } label: {
-                CachedImage(url: url, targetSize: .titleLogoLarge, priority: .low) { _ in
+                // A 52pt picker row does not need the full-size header logo.
+                CachedImage(url: url, targetSize: .cardLogo, priority: .low) { _ in
                 } placeholder: {
                     RoundedRectangle(cornerRadius: 8)
                         .fill(Color.secondary.opacity(0.06))
@@ -631,7 +632,7 @@ private struct LogoThumbnail: View {
                 )
                 .scaleEffect(isHovered ? 1.02 : 1.0)
                 .scaleEffect(selectionPulse ? 0.95 : 1.0)
-                .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
                 .contentShape(RoundedRectangle(cornerRadius: 8))
             }
             .buttonStyle(.plain)

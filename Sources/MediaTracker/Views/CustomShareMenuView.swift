@@ -200,11 +200,11 @@ struct CustomShareMenuView: View {
     private func copyToClipboard() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([image])
-        withAnimation(AppTheme.Animation.springSnappy) {
+        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
             showCopiedToast = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 showCopiedToast = false
             }
         }

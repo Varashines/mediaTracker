@@ -25,22 +25,30 @@ final class LibraryRefreshCoordinator {
         guard !SleepManager.shared.isAsleep else { return }
 
         let snapshot = FilterSnapshot(from: viewModel)
+        if snapshot.category == .discover || snapshot.category == .insights || snapshot.category == .upcoming || (snapshot.category == .smartHub && snapshot.collectionID == nil) { return }
+
+        // Set the loading state before the task starts. Leaving it to the task body
+        // let Home render its empty-state CTA for a frame on every cold load.
+        let isSoftUpdate: Bool
+        if snapshot.category == .home {
+            // Home's own snapshot is the right signal. Reusing `displayedItems`
+            // from the category you just left could hide the initial-load state.
+            isSoftUpdate = !viewModel.display.homeContinueWatchingItems.isEmpty
+                || !viewModel.display.groupedItems.isEmpty
+        } else {
+            isSoftUpdate = !viewModel.display.displayedItems.isEmpty
+        }
+        if !isSoftUpdate {
+            viewModel.display.displayedItems = []
+            viewModel.pagination.isLoadingMore = false
+            viewModel.pagination.resetWindow()
+            viewModel.pagination.isInitialLoad = true
+            viewModel.pagination.initialLoadFailed = false
+        }
+
         updateTask?.cancel()
         updateTask = Task { [weak self] in
             guard let self else { return }
-            if snapshot.category == .discover || snapshot.category == .insights || snapshot.category == .upcoming || (snapshot.category == .smartHub && snapshot.collectionID == nil) { return }
-
-            let isSoftUpdate = !viewModel.display.displayedItems.isEmpty
-                || (snapshot.category == .home && (!viewModel.display.homeContinueWatchingItems.isEmpty || !viewModel.display.groupedItems.isEmpty))
-
-            if !isSoftUpdate {
-                await MainActor.run {
-                    viewModel.display.displayedItems = []
-                    viewModel.pagination.isLoadingMore = false
-                    viewModel.pagination.resetWindow()
-                    viewModel.pagination.isInitialLoad = true
-                }
-            }
 
             do {
                 let libraryVersion = MediaStateService.shared.libraryChangeToken
@@ -68,6 +76,7 @@ final class LibraryRefreshCoordinator {
                 await MainActor.run {
                     viewModel.pagination.totalItemCount = result.totalCount
                     viewModel.pagination.isInitialLoad = false
+                    viewModel.pagination.initialLoadFailed = false
                     viewModel.pagination.resetWindow()
                     AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
                         viewModel.display.applyFilterResult(result)
@@ -79,6 +88,7 @@ final class LibraryRefreshCoordinator {
                 AppLogger.debug("Error filtering items: \(error)")
                 await MainActor.run {
                     viewModel.pagination.isInitialLoad = false
+                    viewModel.pagination.initialLoadFailed = true
                     AppErrorState.shared.surfaceError("Couldn't load your library — try refreshing")
                 }
             }

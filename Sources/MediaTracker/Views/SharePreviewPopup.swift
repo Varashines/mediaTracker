@@ -111,7 +111,7 @@ struct SharePreviewPopup: View {
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
         }
-        .animation(AppTheme.Animation.springSnappy, value: showCustomShareMenu)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: showCustomShareMenu)
         .onExitCommand {
             guard !showCustomShareMenu else { return }
             onDismiss()
@@ -144,7 +144,7 @@ struct SharePreviewPopup: View {
                 let card = MediaShareCardView(item: item)
                 if let image = card.renderToImage() {
                     customShareImage = image
-                    withAnimation(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
                 }
             }
         }
@@ -169,7 +169,7 @@ struct SharePreviewPopup: View {
                         let card = MediaShareCardView(item: item, customCast: selectedCastMembers, seasonLabel: selectedSeasonLabel)
                         if let image = card.renderToImage() {
                             customShareImage = image
-                            withAnimation(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
                         }
                     }
                 }

@@ -95,8 +95,11 @@ struct PosterView: View {
                         .accessibilityLabel("Choose image")
                         .contentShape(Rectangle())
                         .help("Change poster")
-                        .opacity((isHovering || showPicker) ? 1 : 0)
-                        .scaleEffect((isHovering || showPicker) ? 1 : 0.85)
+                        // Keep the control discoverable without requiring a mouse.
+                        // It was invisible until hover, so keyboard and VoiceOver
+                        // users could not find the poster picker at all.
+                        .opacity((isHovering || showPicker) ? 1 : 0.55)
+                        .scaleEffect((isHovering || showPicker) ? 1 : 0.92)
                         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.fade), value: isHovering || showPicker)
                         .padding(10)
                         .popover(isPresented: $showPicker) {
@@ -124,15 +127,15 @@ struct PosterView: View {
             .contentShape(Rectangle())
             .compositingGroupIfNeeded()
             .onHover { hovering in
-                // Options load lazily, and the button stays hidden until they are
-                // known — so hovering the poster is what kicks the load off. A title
-                // with a single poster never shows the icon, because there is no
-                // choice to offer.
                 if hovering { onRequestPosterOptions?() }
                 AppTheme.Animation.with(AppTheme.Animation.fade) {
                     isHovering = hovering
                 }
             }
+            // Hover is an accelerant, not the only way to discover that artwork can
+            // be changed. Load the options when the detail opens so the control can
+            // appear for keyboard and VoiceOver users too.
+            .onAppear { onRequestPosterOptions?() }
         }
     }
 }
@@ -260,7 +263,7 @@ private struct PosterThumbnail: View {
                 .if(!AppThemeCoordinator.isReducingVisualEffects) {
                     $0.scaleEffect(isHovered ? 1.03 : 1.0)
                         .scaleEffect(selectionPulse ? 0.92 : 1.0)
-                        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
                 }
                 .contentShape(RoundedRectangle(cornerRadius: 8))
             }

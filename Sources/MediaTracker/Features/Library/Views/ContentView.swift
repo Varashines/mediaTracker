@@ -237,7 +237,7 @@ struct LibraryDetailView: View {
                     }
                 }
                 .zIndex(100)
-                .animation(AppTheme.Animation.easeInOut, value: viewModel.collection.showingNoteOverlay)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: viewModel.collection.showingNoteOverlay)
             }
             .adaptiveBackground()
             .searchable(
@@ -342,7 +342,11 @@ struct LibraryDetailView: View {
                     },
                     onRecommendationsRefreshed: {
                         let actor = getFilterActor()
-                        viewModel.fetchRecommendationsIfNeeded(actor: actor, forceRefresh: false)
+                        viewModel.fetchRecommendationsIfNeeded(
+                            actor: actor,
+                            forceRefresh: false,
+                            reloadExisting: true
+                        )
                     }
                 )
                 GlobalKeyboardShortcuts(
@@ -463,7 +467,7 @@ struct LibraryDetailView: View {
         .onChange(of: NavigationRouter.shared.pendingCategory) { _, newCategory in
             guard let category = newCategory else { return }
             NavigationRouter.shared.pendingCategory = nil
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 sidebarSelection = .category(category)
             }
         }

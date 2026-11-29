@@ -336,4 +336,47 @@ final class NextEpisodeResolutionTests: MTTestCase {
         let finale = details.upcomingSeasonFinale(within: .days14, now: now)
         XCTAssertEqual(finale?.season.seasonNumber, 2)
     }
+
+    @MainActor
+    func testNextUnwatchedEpisodeStopsAtAnUnloadedSeason() throws {
+        let details = try makeShow(
+            tmdbID: 30,
+            episodeCount: 1,
+            firstAir: Date().addingTimeInterval(-.days7),
+            watchedNumbers: [1]
+        )
+        let unloaded = TVSeason(seasonNumber: 2, name: "S2", episodeCount: 8, showID: 30)
+        details.seasons.append(unloaded)
+        let later = TVSeason(seasonNumber: 3, name: "S3", episodeCount: 1, showID: 30)
+        later.episodes.append(
+            TVEpisode(episodeNumber: 1, seasonNumber: 3, name: "S3 E1", overview: "", showID: 30)
+        )
+        details.seasons.append(later)
+
+        XCTAssertNil(details.nextUnwatchedEpisode(), "S2 is unknown, not watched")
+
+        let item = try XCTUnwrap(details.item)
+        var requestedSeason: TVSeason?
+        let result = TrackingCommands.markNextEpisode(item: item) { requestedSeason = $0 }
+
+        guard case .loading = result else {
+            return XCTFail("Expected the unloaded season to be requested")
+        }
+        XCTAssertEqual(requestedSeason?.seasonNumber, 2)
+    }
+
+    @MainActor
+    func testNextEpisodeIsUnavailableWhenNoSeasonDataExists() throws {
+        let context = try makeContainer().mainContext
+        let item = MediaItem(id: "tv_31", title: "Unknown", overview: "", type: .tvShow)
+        let details = TVShowDetails(tmdbID: 31)
+        item.tvShowDetails = details
+        context.insert(item)
+
+        let result = TrackingCommands.markNextEpisode(item: item) { _ in }
+
+        guard case .unavailable = result else {
+            return XCTFail("No seasons means unknown, not all watched")
+        }
+    }
 }

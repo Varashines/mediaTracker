@@ -24,7 +24,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                     collectionNavigationToolbar
                 } else if isSystemSmartCategory {
                     Button {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             sidebarSelection = .category(.smartHub)
                         }
                     } label: {
@@ -172,7 +172,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
         let isSmartCollectionState = isSmartCollection
         HStack(spacing: AppTheme.Spacing.micro) {
             Button {
-                withAnimation(AppTheme.Animation.springSnappy) {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                     sidebarSelection = .category(.smartHub)
                     viewModel.collection.selectedCollectionID = nil
                 }
@@ -186,7 +186,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
             .accessibilityLabel("Back to collections")
 
             Button {
-                withAnimation(AppTheme.Animation.springSnappy) {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                     viewModel.collection.showingNoteOverlay.toggle()
                 }
             } label: {

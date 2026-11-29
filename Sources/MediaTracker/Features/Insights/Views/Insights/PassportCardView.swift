@@ -271,7 +271,7 @@ struct PassportCardView: View {
 
     // Render high-resolution uncropped 3x Retina NSImage using SwiftUI ImageRenderer
     @MainActor
-    func renderToImage() -> NSImage? {
+    func renderToImage(scale: CGFloat = 3.0) -> NSImage? {
         let exportCanvas = ZStack {
             Color(white: 0.04)
 
@@ -282,7 +282,7 @@ struct PassportCardView: View {
         .frame(width: 468, height: 678)
         .environment(\.colorScheme, .dark)
 
-        return exportCanvas.renderToNSImage(width: 468, height: 678)
+        return exportCanvas.renderToNSImage(width: 468, height: 678, scale: scale)
     }
 }
 

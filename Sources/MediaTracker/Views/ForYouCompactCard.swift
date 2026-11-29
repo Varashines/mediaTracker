@@ -4,6 +4,7 @@ struct ForYouCompactCard: View, Equatable {
     let metadata: MediaThumbnailMetadata
     var staggerIndex: Int? = nil
     @Environment(\.isFastScrolling) private var isFastScrolling
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
     @State private var hasAppeared = false
 
@@ -58,7 +59,11 @@ struct ForYouCompactCard: View, Equatable {
                         .padding(.vertical, 5)
                         .background {
                             Capsule()
-                                .fill(.ultraThinMaterial)
+                                .fill(
+                                    AppThemeCoordinator.isReducingVisualEffects
+                                        ? AnyShapeStyle(AppTheme.Colors.cardFill(for: colorScheme))
+                                        : AnyShapeStyle(.ultraThinMaterial)
+                                )
                                 .overlay {
                                     Capsule()
                                         .fill(accent.opacity(0.18))

@@ -273,30 +273,32 @@ actor LibraryStatsActor {
         deletePersistentStats()
     }
 
-    func fetchStats(includeCinephileData: Bool = true) async throws -> LibraryStats {
+    func fetchStats(includeCinephileData: Bool = true, force: Bool = false) async throws -> LibraryStats {
         try Task.checkCancellation()
-        let (cached, last) = await MainActor.run {
-            if includeCinephileData {
-                (Self.cachedFullStats, Self.lastCalculation)
-            } else {
-                (Self.cachedLightStats, Self.lastCalculation)
-            }
-        }
-        if let cached = cached, let last = last, Date().timeIntervalSince(last) < cacheTTL {
-            return cached
-        }
-
-        // Try load from persistent storage
-        if let (persistentStats, lastCalcDate) = Self.loadPersistentStats(full: includeCinephileData, cacheTTL: cacheTTL) {
-            await MainActor.run {
+        if !force {
+            let (cached, last) = await MainActor.run {
                 if includeCinephileData {
-                    Self.cachedFullStats = persistentStats
+                    (Self.cachedFullStats, Self.lastCalculation)
                 } else {
-                    Self.cachedLightStats = persistentStats
+                    (Self.cachedLightStats, Self.lastCalculation)
                 }
-                Self.lastCalculation = lastCalcDate
             }
-            return persistentStats
+            if let cached = cached, let last = last, Date().timeIntervalSince(last) < cacheTTL {
+                return cached
+            }
+
+            // Try load from persistent storage
+            if let (persistentStats, lastCalcDate) = Self.loadPersistentStats(full: includeCinephileData, cacheTTL: cacheTTL) {
+                await MainActor.run {
+                    if includeCinephileData {
+                        Self.cachedFullStats = persistentStats
+                    } else {
+                        Self.cachedLightStats = persistentStats
+                    }
+                    Self.lastCalculation = lastCalcDate
+                }
+                return persistentStats
+            }
         }
 
         var statsContainer = RawStatsContainer()
@@ -326,9 +328,10 @@ actor LibraryStatsActor {
             ]
             descriptor.fetchLimit = batchSize
             descriptor.fetchOffset = offset
-            
-            guard let items = try? modelContext.fetch(descriptor), !items.isEmpty else { break }
-            
+
+            let items = try modelContext.fetch(descriptor)
+            guard !items.isEmpty else { break }
+
             processBatch(items, stats: &statsContainer, taste: &tasteMaps, hiddenSet: hiddenSet, aliasMap: aliasMap)
             
             offset += batchSize
@@ -338,7 +341,7 @@ actor LibraryStatsActor {
 
         var cycleDescriptor = FetchDescriptor<WatchCycle>()
         cycleDescriptor.propertiesToFetch = [\.mediaID, \.stateRaw, \.isRewatch, \.isComplete]
-        let cycles = (try? modelContext.fetch(cycleDescriptor)) ?? []
+        let cycles = try modelContext.fetch(cycleDescriptor)
         let completedStates: Set<String> = [WatchCycleState.completed.rawValue]
         let completedRewatches = cycles.filter {
             $0.isRewatch && ($0.isComplete || completedStates.contains($0.stateRaw))

@@ -25,7 +25,7 @@ struct GeneralSection: View {
                     SettingsToggleRow(title: "Follow System", subtitle: nil, showDivider: true, isOn: Binding(
                         get: { themePreference == 0 },
                         set: { isSystem in
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 if isSystem { themePreference = 0 }
                                 else { themePreference = scheme == .dark ? 1 : 2 }
                             }
@@ -50,7 +50,7 @@ struct GeneralSection: View {
                                 let color = Color(hex: preset.accent) ?? .gray
 
                                 Button {
-                                    withAnimation(AppTheme.Animation.springSnappy) {
+                                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                         themePreset = index
                                     }
                                 } label: {
@@ -74,10 +74,10 @@ struct GeneralSection: View {
                                 }
                                 .buttonStyle(.plain)
                                 .scaleEffect(isHoveredPreset == index ? 1.15 : 1.0)
-                                .animation(AppTheme.Animation.springSnappy, value: isSelected)
-                                .animation(AppTheme.Animation.springSnappy, value: isHoveredPreset)
+                                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
+                                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHoveredPreset)
                                 .onHover { hovering in
-                                    withAnimation(AppTheme.Animation.microInteraction) {
+                                    AppTheme.Animation.with(AppTheme.Animation.microInteraction) {
                                         isHoveredPreset = hovering ? index : nil
                                     }
                                 }

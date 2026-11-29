@@ -24,19 +24,26 @@ struct TrackingCommands {
             return .marked(next)
         }
 
-        let incompleteSeason = tv.seasons.liveModels
+        let knownSeasons = tv.seasons.liveModels.filter {
+            $0.seasonNumber > 0 && $0.episodeCount > 0
+        }
+        let incompleteSeason = knownSeasons
             .filter { season in
-                season.seasonNumber > 0 &&
-                season.watchedEpisodesCount < season.totalEpisodesCount &&
-                season.episodes.isEmpty
+                let loaded = season.episodes.liveModels.count
+                return loaded < max(season.episodeCount, season.totalEpisodesCount)
             }
             .sorted { $0.seasonNumber < $1.seasonNumber }
             .first
-        if let incompleteSeason, let loadEpisodes {
+
+        if let incompleteSeason {
+            guard let loadEpisodes else { return .unavailable }
             loadEpisodes(incompleteSeason)
             return .loading
         }
-        return loadEpisodes == nil ? .unavailable : .allWatched
+
+        // No seasons with a declared length means we know nothing about the show,
+        // not that the user has finished it.
+        return knownSeasons.isEmpty ? .unavailable : .allWatched
     }
 
     static func toggleWatched(item: MediaItem) {
