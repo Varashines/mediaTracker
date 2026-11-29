@@ -47,18 +47,11 @@ struct TasteToggle: View {
     }
     
     private func setTaste(_ val: TasteValue) {
-        guard item.modelContext != nil else { return }
-        let isRemoving = item.taste == val
-        let newTaste: TasteValue = isRemoving ? .none : val
-
-        // Mutate on the click frame — pill `.animation(value: isSelected)` handles the visual.
-        // Do NOT wrap commit/toast/save here: they block the frame and delay the tap feedback.
-        item.tasteValue = newTaste.rawValue
-        item.lastInteractionDate = Date()
+        guard let change = LibraryCommands.setTaste(val, on: item) else { return }
 
         FeedbackManager.shared.trigger(
-            isRemoving ? .click : {
-                switch val {
+            change.isRemoving ? .click : {
+                switch change.selectedValue {
                 case .love: return .tasteLove
                 case .like: return .tasteLike
                 case .dislike: return .tasteDislike
@@ -66,37 +59,11 @@ struct TasteToggle: View {
                 }
             }()
         )
-
-        Task { @MainActor [weak item] in
-            guard let item, item.modelContext != nil else { return }
-            // Taste is not an input to badge/searchable — dirty [] only refreshes
-            // storedIsUpcoming (cheap). Save + taste caches run off this frame.
-            item.syncCachedProperties(dirty: [])
-            if let context = item.modelContext {
-                SaveCoordinator.shared.requestSave(context)
-            }
-            MediaStateService.shared.postMediaStateChanged(itemID: item.persistentModelID)
-            MediaStateService.shared.postTasteChanged()
+        Task { @MainActor in
             AppErrorState.shared.showToast(
-                isRemoving ? "Rating removed" : val.rawValue,
+                change.isRemoving ? "Rating removed" : change.selectedValue.rawValue,
                 style: .success
             )
-
-            // Sync with TMDB if enabled
-            if UserDefaults.standard.bool(forKey: UserDefaultsKeys.syncTMDBFavorites.rawValue) && (val == .love || isRemoving) {
-                let tmdbIDInt = Int(item.id.split(separator: "_").last ?? "") ?? Int(item.id) ?? 0
-                if tmdbIDInt > 0 {
-                    let mediaType = item.type ?? .movie
-                    let shouldFavorite = !isRemoving && newTaste == .love
-                    Task.detached(priority: .utility) {
-                        _ = try? await APIClient.shared.setTMDBFavorite(
-                            mediaType: mediaType,
-                            tmdbID: tmdbIDInt,
-                            favorite: shouldFavorite
-                        )
-                    }
-                }
-            }
         }
     }
 }
@@ -143,8 +110,12 @@ struct TastePill: View {
             .contentShape(Capsule())
             .scaleEffect(isSelected ? 1.04 : (isHovered ? 1.02 : 1.0))
             .shadow(color: isSelected ? activeColor.opacity(0.3) : .clear, radius: 4, y: 1.5)
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.compact)
         }
         .buttonStyle(.interactive(feedback: nil))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { isHovered = $0 }
         // One spring drives hover + selection so enter, exit, and taste change stay in sync.
         .animation(AppTheme.Animation.springSnappy, value: isHovered)

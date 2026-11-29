@@ -268,7 +268,7 @@ struct BulkItemCard: View {
         .buttonStyle(.plain)
         .contentShape(Rectangle())
         .accessibilityLabel("Toggle \(item.title)")
-        .accessibilityAddTraits(.isButton)
+        .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
         .padding(4)
         .background(isSelected ? AppTheme.Colors.accent.opacity(0.1) : Color.clear)
         .cornerRadius(16)

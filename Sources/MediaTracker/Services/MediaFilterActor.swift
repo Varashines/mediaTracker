@@ -33,11 +33,23 @@ actor MediaFilterActor {
     }
 
     private var searchPayloadCache: [String: SearchPayload] = [:]
+    private var searchPayloadCacheOrder: [String] = []
     private var searchPayloadCacheVersion: Int = -1
+    private let maxCachedSearchPayloads = 5_000
+    private let maxCachedTitleCandidates = 20_000
+    private struct TitleCandidateCacheKey: Hashable {
+        let category: NavigationCategory
+        let badge: String?
+        let language: [String]
+        let version: Int
+    }
+
+    private typealias TitleCandidateEntry = (id: String, title: String, words: [String], trigrams: Set<String>)
+    private var titleCandidateCache: [TitleCandidateCacheKey: [TitleCandidateEntry]] = [:]
     /// Multi-slot caches so alternating filters don't thrash a single entry.
-    private var refinedOrderCacheByKey: [FilterCacheKey: (version: Int, ids: [String], totalCount: Int, hitScanCap: Bool)] = [:]
+    private var refinedOrderCacheByKey: [FilterCacheKey: (version: Int, ids: [String], totalCount: Int)] = [:]
     private var sqlCountCacheByKey: [FilterCacheKey: (version: Int, count: Int)] = [:]
-    private let filterCacheSlotLimit = 4
+    private let filterCacheSlotLimit = 2
 
     private func makeFilterCacheKey(
         category: NavigationCategory,
@@ -68,17 +80,34 @@ actor MediaFilterActor {
         guard let version else { return item.searchPayload }
         if searchPayloadCacheVersion != version {
             searchPayloadCache.removeAll(keepingCapacity: true)
+            searchPayloadCacheOrder.removeAll(keepingCapacity: true)
             searchPayloadCacheVersion = version
         }
         if let hit = searchPayloadCache[item.id] { return hit }
         let payload = item.searchPayload
+        if searchPayloadCacheOrder.count >= maxCachedSearchPayloads {
+            let oldest = searchPayloadCacheOrder.removeFirst()
+            searchPayloadCache.removeValue(forKey: oldest)
+        }
         searchPayloadCache[item.id] = payload
+        searchPayloadCacheOrder.append(item.id)
         return payload
     }
 
     /// Drop one item's cached payload after a single-item metadata/state change.
     func invalidateSearchPayload(for itemID: String) {
         searchPayloadCache.removeValue(forKey: itemID)
+        searchPayloadCacheOrder.removeAll { $0 == itemID }
+        titleCandidateCache.removeAll()
+    }
+
+    func purgeMemoryCaches() {
+        searchPayloadCache.removeAll()
+        searchPayloadCacheOrder.removeAll()
+        titleCandidateCache.removeAll()
+        refinedOrderCacheByKey.removeAll()
+        sqlCountCacheByKey.removeAll()
+        libraryIDCache = nil
     }
 
     private func evictRefinedOrderCacheIfNeeded() {
@@ -95,13 +124,13 @@ actor MediaFilterActor {
         }
     }
 
-    private func fetchItemsPreservingOrder(_ ids: [String]) -> [MediaItem] {
+    func fetchItemsPreservingOrder(_ ids: [String]) throws -> [MediaItem] {
         guard !ids.isEmpty else { return [] }
         var descriptor = FetchDescriptor<MediaItem>(
             predicate: #Predicate { ids.contains($0.id) }
         )
         descriptor.propertiesToFetch = MediaItem.thumbnailProperties
-        let fetched = (try? modelContext.fetch(descriptor)) ?? []
+        let fetched = try modelContext.fetch(descriptor)
         let byID = Dictionary(uniqueKeysWithValues: fetched.map { ($0.id, $0) })
         return ids.compactMap { byID[$0] }
     }
@@ -127,16 +156,14 @@ actor MediaFilterActor {
     ) async throws -> PaginatedResult {
         let signpostState = Self.librarySignposter.beginInterval("filterAndSort")
         defer { Self.librarySignposter.endInterval("filterAndSort", signpostState) }
-#if DEBUG
-        let startedAt = Date()
-#endif
+        let diagnosticsEnabled = AppConfiguration.current.isEnabled(.libraryQueryDiagnostics)
+        let startedAt = diagnosticsEnabled ? Date() : nil
         let now = Date()
         let searchTokens = SearchScorer.tokenize(searchText)
         let processedSearch = searchTokens.joined(separator: " ")
-        // Only push single-token queries to SQLite. For multi-token searches (e.g. "star wars"),
-        // pushing searchTokens.first narrows SQLite results to only items containing the first word,
-        // which prevents Swift-level full-query matching and OR fallback from seeing matches.
-        let searchToken = searchTokens.count == 1 ? (searchTokens.first ?? "") : ""
+        // Search candidates are built as a union of SQL field matches and a
+        // lightweight fuzzy-title pass, preserving both AND and OR semantics.
+        let searchToken = ""
         // Pre-compute filter values for Swift-level refinement
         let stateValues = state.map(\.rawValue)
 
@@ -161,7 +188,7 @@ actor MediaFilterActor {
             let start = min(offset, cache.ids.count)
             let end = min(start + limit, cache.ids.count)
             let pageIDs = start < end ? Array(cache.ids[start..<end]) : []
-            let pageItems = fetchItemsPreservingOrder(pageIDs)
+            let pageItems = try fetchItemsPreservingOrder(pageIDs)
             return PaginatedResult(
                 displayed: pageItems.map { toMetadata($0) },
                 featuredUpcoming: [],
@@ -170,8 +197,7 @@ actor MediaFilterActor {
                 grouped: [],
                 pickOfTheDay: [],
                 recommendations: [],
-                totalCount: cache.totalCount,
-                hitScanCap: cache.hitScanCap
+                totalCount: cache.totalCount
             )
         }
 
@@ -216,28 +242,18 @@ actor MediaFilterActor {
             genre: genre,
             provider: provider
         )
-        let canUseIndexedFacetFetch = indexedFacetIDs != nil
-            && collectionID == nil
-            && smartRules.isEmpty
-            && processedSearch.isEmpty
-            && (category == .all || category == .movie || category == .tvShow)
+        let canUseIndexedFacetFetch: Bool = {
+            guard let indexedFacetIDs,
+                  indexedFacetIDs.count <= LibraryScanLimits.indexedFacetCandidateLimit,
+                  collectionID == nil,
+                  smartRules.isEmpty,
+                  processedSearch.isEmpty,
+                  category == .all || category == .movie || category == .tvShow else { return false }
+            return true
+        }()
 
-        var descriptor: FetchDescriptor<MediaItem>
-        if canUseIndexedFacetFetch, let indexedFacetIDs {
-            let itemIDs = Array(indexedFacetIDs)
-            descriptor = FetchDescriptor(
-                predicate: #Predicate {
-                    $0.isSoftDeleted == false && itemIDs.contains($0.id)
-                }
-            )
-        } else {
-            descriptor = FetchDescriptor(predicate: basePredicate)
-        }
-        descriptor.propertiesToFetch = MediaItem.thumbnailPropertiesWithCast + [\.overview]
-        applySortOrder(to: &descriptor, category: category, sortOrder: sortOrder, badge: badge)
-
-        // Optimization: Only use SQLite pagination when no Swift-level refinement is needed.
-        // Swift-level refinement is now only needed for network (array of strings), genre (transformable array), stalled/quickBites/releaseRadar category date limits, or custom smart rules.
+        // Fetch only fields needed for refinement/scoring; visible pages are
+        // hydrated with the full thumbnail projection afterward.
         let needsSwiftRefinement = !network.isEmpty ||
                                    !language.isEmpty ||
                                    !genre.isEmpty ||
@@ -250,6 +266,60 @@ actor MediaFilterActor {
                                    !smartRules.isEmpty ||
                                    !processedSearch.isEmpty
 
+        let searchCandidateIDs = try searchCandidateIDs(
+            category: category,
+            tokens: searchTokens,
+            badge: badge,
+            language: language,
+            collectionID: collectionID,
+            basePredicate: basePredicate,
+            libraryVersion: libraryVersion
+        )
+
+        var descriptor: FetchDescriptor<MediaItem>
+        if let searchCandidateIDs {
+            let candidateIDs = Array(searchCandidateIDs)
+            descriptor = FetchDescriptor(
+                predicate: #Predicate {
+                    $0.isSoftDeleted == false && candidateIDs.contains($0.id)
+                }
+            )
+        } else if canUseIndexedFacetFetch, let indexedFacetIDs {
+            let itemIDs = Array(indexedFacetIDs)
+            let languageValues = language.map { $0.lowercased() }
+            descriptor = FetchDescriptor(
+                predicate: #Predicate {
+                    $0.isSoftDeleted == false &&
+                    itemIDs.contains($0.id) &&
+                    (languageValues.isEmpty ||
+                     ($0.cachedLanguage != nil && languageValues.contains($0.cachedLanguage!))) &&
+                    (stateValues.isEmpty || stateValues.contains($0.stateValue))
+                }
+            )
+        } else {
+            descriptor = FetchDescriptor(predicate: basePredicate)
+        }
+        if !processedSearch.isEmpty {
+            descriptor.propertiesToFetch = MediaItem.searchRefinementProperties
+        } else if needsSwiftRefinement {
+            descriptor.propertiesToFetch = refinementProperties(
+                category: category,
+                network: network,
+                language: language,
+                genre: genre,
+                year: year,
+                stateValues: stateValues,
+                badge: badge,
+                provider: provider,
+                groupBy: groupBy,
+                hasSmartRules: !smartRules.isEmpty,
+                sortOrder: sortOrder
+            )
+        } else {
+            descriptor.propertiesToFetch = MediaItem.thumbnailProperties
+        }
+        applySortOrder(to: &descriptor, category: category, sortOrder: sortOrder, badge: badge)
+
         if !needsSwiftRefinement && groupBy == .none {
             descriptor.fetchLimit = limit
             descriptor.fetchOffset = offset
@@ -257,35 +327,21 @@ actor MediaFilterActor {
 
         try Task.checkCancellation()
         var results: [MediaItem] = []
-        var hitScanCap = false
-        do {
-            if !needsSwiftRefinement && groupBy == .none {
-                results = try modelContext.fetch(descriptor)
-            } else {
-                // Swift-level refinement requires materializing candidates in memory.
-                // Cap the scan (LibraryScanLimits, documented ceiling in ARCHITECTURE.md)
-                // so network/genre/year filters or smart collections can't load the whole
-                // library per keystroke; totalCount is derived from what was scanned.
-                let scanCap = LibraryScanLimits.refinementCandidateCap
-                let batchSize = LibraryScanLimits.refinementBatchSize
-                var fetchOffset = 0
-                while results.count < scanCap {
-                    try Task.checkCancellation()
-                    var batchDescriptor = descriptor
-                    batchDescriptor.fetchLimit = batchSize
-                    batchDescriptor.fetchOffset = fetchOffset
-                    let batch = try modelContext.fetch(batchDescriptor)
-                    results.append(contentsOf: batch)
-                    fetchOffset += batch.count
-                    if batch.count < batchSize { break }
-                }
-                // Only a scan that exhausted the cap (loop exited via condition,
-                // not via short batch) truncates the candidate set.
-                hitScanCap = results.count >= scanCap
-            }
-        } catch {
-            AppLogger.warning("Fetch failed: \(error)", logger: AppLogger.data)
-            results = []
+        if canUseIndexedFacetFetch, let indexedFacetIDs {
+            results = try fetchIndexedFacetItems(
+                ids: indexedFacetIDs,
+                language: language,
+                stateValues: stateValues,
+                properties: descriptor.propertiesToFetch
+            )
+        } else if !needsSwiftRefinement && groupBy == .none {
+            results = try modelContext.fetch(descriptor)
+        } else {
+            // Swift-level refinement must inspect the complete candidate set. A fixed
+            // cap silently changed search results and totals, so drain bounded batches
+            // until the store is exhausted while retaining cancellation between batches.
+            let batchSize = LibraryScanLimits.refinementBatchSize
+            results = try fetchAllBatches(descriptor, batchSize: batchSize)
         }
 
         try Task.checkCancellation()
@@ -309,6 +365,9 @@ actor MediaFilterActor {
             libraryVersion: libraryVersion,
             payloadVersion: payloadVersion
         )
+        if canUseIndexedFacetFetch {
+            results = sortIndexedFacetResults(results, sortOrder: sortOrder, badge: badge)
+        }
 
         let totalCount: Int
         if needsSwiftRefinement || groupBy != .none {
@@ -318,8 +377,7 @@ actor MediaFilterActor {
                 refinedOrderCacheByKey[cacheKey] = (
                     version: libraryVersion,
                     ids: results.map(\.id),
-                    totalCount: totalCount,
-                    hitScanCap: hitScanCap
+                    totalCount: totalCount
                 )
                 evictRefinedOrderCacheIfNeeded()
             }
@@ -336,10 +394,15 @@ actor MediaFilterActor {
             }
         }
 
+        if needsSwiftRefinement && groupBy != .none {
+            results = try fetchItemsPreservingOrder(results.map(\.id))
+        }
+
         if needsSwiftRefinement && groupBy == .none {
             let start = min(offset, results.count)
             let end = min(start + limit, results.count)
-            results = Array(results[start..<end])
+            let pageIDs = results[start..<end].map(\.id)
+            results = try fetchItemsPreservingOrder(pageIDs)
         }
 
         var featuredUpcoming: [MediaThumbnailMetadata] = []
@@ -373,23 +436,257 @@ actor MediaFilterActor {
             grouped: finalGroupedItems,
             pickOfTheDay: [],
             recommendations: [],
-            totalCount: totalCount,
-            hitScanCap: hitScanCap
+            totalCount: totalCount
         )
-        if hitScanCap {
-            AppLogger.warning(
-                "Refinement scan hit candidate cap (\(LibraryScanLimits.refinementCandidateCap)) for category=\(category.rawValue) — results and totalCount are truncated",
+        if let startedAt {
+            let elapsedMilliseconds = Int(Date().timeIntervalSince(startedAt) * 1_000)
+            AppLogger.debug(
+                "Filter query category=\(category.rawValue) refined=\(needsSwiftRefinement) candidates=\(candidateCount) displayed=\(paginatedResult.displayed.count) total=\(totalCount) duration=\(elapsedMilliseconds)ms",
                 logger: AppLogger.performance
             )
         }
-#if DEBUG
-        let elapsedMilliseconds = Int(Date().timeIntervalSince(startedAt) * 1_000)
-        AppLogger.debug(
-            "Filter query category=\(category.rawValue) refined=\(needsSwiftRefinement) candidates=\(candidateCount) displayed=\(paginatedResult.displayed.count) total=\(totalCount) duration=\(elapsedMilliseconds)ms",
-            logger: AppLogger.performance
-        )
-#endif
         return paginatedResult
+    }
+
+    private func refinementProperties(
+        category: NavigationCategory,
+        network: [String],
+        language: [String],
+        genre: [String],
+        year: [String],
+        stateValues: [String],
+        badge: String?,
+        provider: [String],
+        groupBy: GroupBy,
+        hasSmartRules: Bool,
+        sortOrder: SortOrder
+    ) -> [PartialKeyPath<MediaItem>] {
+        if hasSmartRules || (category != .all && category != .movie && category != .tvShow) {
+            return MediaItem.refinementProperties
+        }
+
+        var paths: [PartialKeyPath<MediaItem>] = [\.id, \.typeValue, \.isSoftDeleted]
+        if !network.isEmpty { paths.append(\.cachedNetwork) }
+        if !language.isEmpty { paths.append(\.cachedLanguage) }
+        if !genre.isEmpty { paths.append(\.cachedGenres) }
+        if !year.isEmpty { paths.append(\.releaseDate) }
+        if !stateValues.isEmpty { paths.append(\.stateValue) }
+        if badge != nil { paths.append(\.storedSmartBadgeLabel) }
+        if !provider.isEmpty { paths.append(\.cachedWatchProviders) }
+        if badge == SmartBadge.premiere.rawValue {
+            paths.append(\.cachedNextAiringDate)
+        } else {
+            switch sortOrder {
+            case .alphabetical: break
+            case .newestRelease: paths.append(\.releaseDate)
+            case .recentlyAdded: paths.append(\.dateAdded)
+            case .recentInteraction: paths.append(\.lastInteractionDate)
+            }
+        }
+
+        switch groupBy {
+        case .genre: paths.append(\.cachedGenres)
+        case .language: paths.append(\.cachedLanguage)
+        case .network: paths.append(\.cachedNetwork)
+        case .year, .dayOfWeek: paths.append(\.releaseDate)
+        case .category: paths.append(\.stateValue)
+        case .watchProvider: paths.append(\.cachedWatchProviders)
+        case .none: break
+        }
+        return paths
+    }
+
+    private func fetchIndexedFacetItems(
+        ids: Set<String>,
+        language: [String],
+        stateValues: [String],
+        properties: [PartialKeyPath<MediaItem>]
+    ) throws -> [MediaItem] {
+        let allIDs = Array(ids)
+        let languageValues = language.map { $0.lowercased() }
+        let chunkSize = LibraryScanLimits.refinementBatchSize
+        var items: [MediaItem] = []
+        for start in stride(from: 0, to: allIDs.count, by: chunkSize) {
+            let slice = Array(allIDs[start..<min(start + chunkSize, allIDs.count)])
+            let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate {
+                $0.isSoftDeleted == false &&
+                slice.contains($0.id) &&
+                (languageValues.isEmpty ||
+                 ($0.cachedLanguage != nil && languageValues.contains($0.cachedLanguage!))) &&
+                (stateValues.isEmpty || stateValues.contains($0.stateValue))
+            })
+            var fetched = descriptor
+            fetched.propertiesToFetch = properties
+            items.append(contentsOf: try modelContext.fetch(fetched))
+        }
+        return items
+    }
+
+    private func sortIndexedFacetResults(
+        _ items: [MediaItem],
+        sortOrder: SortOrder,
+        badge: String?
+    ) -> [MediaItem] {
+        func descending<T: Comparable>(_ lhs: T?, _ rhs: T?) -> Bool {
+            switch (lhs, rhs) {
+            case (let l?, let r?): return l > r
+            case (nil, nil): return false
+            case (nil, _): return false
+            case (_, nil): return true
+            }
+        }
+        func forward<T: Comparable>(_ lhs: T?, _ rhs: T?) -> Bool {
+            switch (lhs, rhs) {
+            case (let l?, let r?): return l < r
+            case (nil, nil): return false
+            case (nil, _): return true
+            case (_, nil): return false
+            }
+        }
+
+        return items.sorted { lhs, rhs in
+            if badge == SmartBadge.premiere.rawValue {
+                if forward(lhs.cachedNextAiringDate, rhs.cachedNextAiringDate) { return true }
+                if forward(rhs.cachedNextAiringDate, lhs.cachedNextAiringDate) { return false }
+            } else {
+                switch sortOrder {
+                case .alphabetical: break
+                case .newestRelease:
+                    if descending(lhs.releaseDate, rhs.releaseDate) { return true }
+                    if descending(rhs.releaseDate, lhs.releaseDate) { return false }
+                case .recentlyAdded:
+                    if descending(lhs.dateAdded, rhs.dateAdded) { return true }
+                    if descending(rhs.dateAdded, lhs.dateAdded) { return false }
+                case .recentInteraction:
+                    if descending(lhs.lastInteractionDate, rhs.lastInteractionDate) { return true }
+                    if descending(rhs.lastInteractionDate, lhs.lastInteractionDate) { return false }
+                }
+            }
+            if forward(lhs.title, rhs.title) { return true }
+            if forward(rhs.title, lhs.title) { return false }
+            return forward(lhs.id, rhs.id)
+        }
+    }
+
+    /// Drains a query completely in bounded batches. Used wherever a fixed candidate
+    /// cap would silently change visible results or totals.
+    func fetchAllBatches(
+        _ descriptor: FetchDescriptor<MediaItem>,
+        batchSize: Int = LibraryScanLimits.refinementBatchSize
+    ) throws -> [MediaItem] {
+        var items: [MediaItem] = []
+        var fetchOffset = 0
+        while true {
+            try Task.checkCancellation()
+            var batchDescriptor = descriptor
+            batchDescriptor.fetchLimit = batchSize
+            batchDescriptor.fetchOffset = fetchOffset
+            let batch = try modelContext.fetch(batchDescriptor)
+            items.append(contentsOf: batch)
+            if batch.count < batchSize { break }
+            fetchOffset += batch.count
+        }
+        return items
+    }
+
+    /// Returns a complete candidate superset for search. SQLite covers direct
+    /// field substring matches; a lightweight title pass preserves fuzzy trigram
+    /// matches. Collections keep the established full-refinement path because
+    /// their membership predicate cannot be combined with search here.
+    private func searchCandidateIDs(
+        category: NavigationCategory,
+        tokens: [String],
+        badge: String?,
+        language: [String],
+        collectionID: UUID?,
+        basePredicate: Predicate<MediaItem>,
+        libraryVersion: Int?
+    ) throws -> Set<String>? {
+        guard !tokens.isEmpty, collectionID == nil else { return nil }
+        var ids: Set<String> = []
+        let languageFilter = language.count == 1 ? language.first : nil
+
+        for token in tokens {
+            let predicate = MediaFilterPredicates.buildFilteredPredicate(
+                category: category,
+                searchToken: token,
+                stateValue: nil,
+                badge: badge,
+                language: languageFilter
+            )
+            var descriptor = FetchDescriptor<MediaItem>(predicate: predicate)
+            descriptor.propertiesToFetch = [\.id]
+            for item in try modelContext.fetch(descriptor) { ids.insert(item.id) }
+        }
+
+        let cacheKey: TitleCandidateCacheKey?
+        if let libraryVersion {
+            cacheKey = TitleCandidateCacheKey(
+                category: category,
+                badge: badge,
+                language: language,
+                version: libraryVersion
+            )
+        } else {
+            cacheKey = nil
+        }
+        let scorer = SearchScorer(tokens: tokens)
+        if let cacheKey, let cached = titleCandidateCache[cacheKey] {
+            for entry in cached where scorer.hasTitleMatch(
+                entry.title,
+                words: entry.words,
+                titleTrigrams: entry.trigrams
+            ) {
+                ids.insert(entry.id)
+            }
+        } else {
+            var descriptor = FetchDescriptor<MediaItem>(predicate: basePredicate)
+            descriptor.propertiesToFetch = [\.id, \.title]
+            descriptor.sortBy = [SortDescriptor<MediaItem>(\.id, order: .forward)]
+            let batchSize = LibraryScanLimits.refinementBatchSize
+            var offset = 0
+            var cacheableEntries: [TitleCandidateEntry] = []
+            var canCache = true
+
+            while true {
+                try Task.checkCancellation()
+                var batchDescriptor = descriptor
+                batchDescriptor.fetchLimit = batchSize
+                batchDescriptor.fetchOffset = offset
+                let batch = try modelContext.fetch(batchDescriptor)
+                for item in batch {
+                    let title = item.title.lowercased()
+                    let entry = (
+                        id: item.id,
+                        title: title,
+                        words: title.split(separator: " ").map(String.init),
+                        trigrams: SearchPayload.trigrams(of: title)
+                    )
+                    if canCache {
+                        cacheableEntries.append(entry)
+                        if cacheableEntries.count > maxCachedTitleCandidates {
+                            canCache = false
+                            cacheableEntries.removeAll()
+                        }
+                    }
+                    if scorer.hasTitleMatch(
+                        entry.title,
+                        words: entry.words,
+                        titleTrigrams: entry.trigrams
+                    ) {
+                        ids.insert(entry.id)
+                    }
+                }
+                if batch.count < batchSize { break }
+                offset += batch.count
+            }
+
+            if canCache, let cacheKey {
+                titleCandidateCache.removeAll()
+                titleCandidateCache[cacheKey] = cacheableEntries
+            }
+        }
+        return ids
     }
 
     private func refineResults(_ results: [MediaItem], network: [String], language: [String], genre: [String], year: [String], state: [MediaState], badge: String?, provider: [String] = [], searchText: String, category: NavigationCategory? = nil, smartRules: [SmartRule] = [], smartMatchAny: Bool = false, appliesCategoryFilter: Bool = false, libraryVersion: Int? = nil, payloadVersion: Int? = nil) throws -> [MediaItem] {
@@ -551,9 +848,17 @@ actor MediaFilterActor {
             guard !filter.keys.isEmpty else { return [] }
             let kind = filter.kind.rawValue
             let keys = filter.keys
-            let descriptor = FetchDescriptor<MediaFacetIndex>(
+            let countDescriptor = FetchDescriptor<MediaFacetIndex>(
                 predicate: #Predicate { $0.kind == kind && keys.contains($0.key) }
             )
+            if let count = try? modelContext.fetchCount(countDescriptor),
+               count > LibraryScanLimits.indexedFacetCandidateLimit {
+                return nil
+            }
+            var descriptor = FetchDescriptor<MediaFacetIndex>(
+                predicate: #Predicate { $0.kind == kind && keys.contains($0.key) }
+            )
+            descriptor.propertiesToFetch = [\.mediaItemID]
             guard let entries = try? modelContext.fetch(descriptor) else {
                 // Some lightweight test containers intentionally omit the index model.
                 // Fall back to the established in-memory filtering path in that case.

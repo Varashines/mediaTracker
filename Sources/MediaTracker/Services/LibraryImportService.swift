@@ -33,6 +33,19 @@ struct ImportProgress: Sendable {
     let isCancelled: Bool
     let isFinished: Bool
 }
+
+private struct LibraryImportBatchResult {
+    let imported: Int
+    let merged: Int
+    let skipped: Int
+    let itemsNeedingBackfill: [String]
+    let failure: (any Error)?
+
+    var tuple: (imported: Int, merged: Int, skipped: Int, itemsNeedingBackfill: [String]) {
+        (imported, merged, skipped, itemsNeedingBackfill)
+    }
+}
+
 extension BackgroundDataService {
     func importLibraryData(
         backup: LibraryBackup,
@@ -40,6 +53,51 @@ extension BackgroundDataService {
         triggerPostImportBackfill: Bool = true,
         onProgress: (@Sendable (ImportProgress) -> Void)? = nil
     ) async -> (imported: Int, merged: Int, skipped: Int, itemsNeedingBackfill: [String]) {
+        let result = await importLibraryItems(
+            totalCount: backup.items.count,
+            strategy: strategy,
+            triggerPostImportBackfill: triggerPostImportBackfill,
+            onProgress: onProgress
+        ) { processItem in
+            for itemData in backup.items {
+                try processItem(itemData)
+            }
+        }
+        // An in-memory array has no decoding failures; cancellation is handled
+        // by the shared importer and returned as partial counts.
+        if let failure = result.failure {
+            AppLogger.warning("In-memory library import failed: \(failure)", logger: AppLogger.sync)
+        }
+        return result.tuple
+    }
+
+    /// Streams a validated backup directly into SwiftData. No `[MediaItemData]`
+    /// is built, and the actor retains the ModelContainer for the whole restore.
+    func importLibraryData(
+        source: LibraryBackupSource,
+        strategy: ImportConflictStrategy = .skip,
+        triggerPostImportBackfill: Bool = true,
+        onProgress: (@Sendable (ImportProgress) -> Void)? = nil
+    ) async throws -> (imported: Int, merged: Int, skipped: Int, itemsNeedingBackfill: [String]) {
+        let result = await importLibraryItems(
+            totalCount: source.itemCount,
+            strategy: strategy,
+            triggerPostImportBackfill: triggerPostImportBackfill,
+            onProgress: onProgress
+        ) { processItem in
+            try source.forEachItem(processItem)
+        }
+        if let failure = result.failure { throw failure }
+        return result.tuple
+    }
+
+    private func importLibraryItems(
+        totalCount: Int,
+        strategy: ImportConflictStrategy,
+        triggerPostImportBackfill: Bool,
+        onProgress: (@Sendable (ImportProgress) -> Void)?,
+        readItems: (_ processItem: (MediaItemData) throws -> Void) throws -> Void
+    ) async -> LibraryImportBatchResult {
         let context = modelContext
         var descriptor = FetchDescriptor<MediaItem>()
         descriptor.propertiesToFetch = [\.id, \.typeValue]
@@ -69,24 +127,12 @@ extension BackgroundDataService {
         var skippedCount = 0
         var processedCount = 0
         var itemsNeedingBackfill: [String] = []
-        
-        let totalCount = backup.items.count
-        
-        for itemData in backup.items {
-            if Task.isCancelled {
-                onProgress?(ImportProgress(
-                    processedCount: processedCount,
-                    totalCount: totalCount,
-                    importedCount: importedCount,
-                    mergedCount: mergedCount,
-                    skippedCount: skippedCount,
-                    currentTitle: itemData.title,
-                    isCancelled: true,
-                    isFinished: false
-                ))
-                return (importedCount, mergedCount, skippedCount, itemsNeedingBackfill)
-            }
-            
+        var currentTitle = ""
+
+        func processItem(_ itemData: MediaItemData) throws {
+            currentTitle = itemData.title
+            try Task.checkCancellation()
+
             let mediaType = MediaItemData.canonicalMediaType(for: itemData.type, id: itemData.id)
             let uniqueID = MediaItemData.canonicalID(itemData.id, type: mediaType)
             let tmdbIDPart = uniqueID.split(separator: "_").last ?? uniqueID[...]
@@ -233,7 +279,37 @@ extension BackgroundDataService {
                 ))
             }
         }
-        
+
+        do {
+            try readItems(processItem)
+        } catch is CancellationError {
+            onProgress?(ImportProgress(
+                processedCount: processedCount,
+                totalCount: totalCount,
+                importedCount: importedCount,
+                mergedCount: mergedCount,
+                skippedCount: skippedCount,
+                currentTitle: currentTitle,
+                isCancelled: true,
+                isFinished: false
+            ))
+            return LibraryImportBatchResult(
+                imported: importedCount,
+                merged: mergedCount,
+                skipped: skippedCount,
+                itemsNeedingBackfill: itemsNeedingBackfill,
+                failure: nil
+            )
+        } catch {
+            return LibraryImportBatchResult(
+                imported: importedCount,
+                merged: mergedCount,
+                skipped: skippedCount,
+                itemsNeedingBackfill: itemsNeedingBackfill,
+                failure: error
+            )
+        }
+
         // Intentional final batch save — import must be durable before backfill Tasks.
         do { try context.save() } catch {
             AppLogger.warning("Import final save failed: \(error)", logger: AppLogger.sync)
@@ -258,7 +334,13 @@ extension BackgroundDataService {
             isCancelled: false,
             isFinished: true
         ))
-        return (importedCount, mergedCount, skippedCount, itemsNeedingBackfill)
+        return LibraryImportBatchResult(
+            imported: importedCount,
+            merged: mergedCount,
+            skipped: skippedCount,
+            itemsNeedingBackfill: itemsNeedingBackfill,
+            failure: nil
+        )
     }
 
     /// Restores per-episode watch state from a backup onto `item`.
@@ -349,35 +431,42 @@ extension BackgroundDataService {
 
     func importCollections(backup: LibraryBackup) async {
         guard let collectionData = backup.collections, !collectionData.isEmpty else { return }
+        do {
+            try await importCollections { processCollection in
+                for collection in collectionData {
+                    processCollection(collection)
+                }
+            }
+        } catch {
+            AppLogger.warning("In-memory collection import failed: \(error)", logger: AppLogger.sync)
+        }
+    }
 
+    func importCollections(source: LibraryBackupSource) async throws {
+        guard source.collectionCount > 0 else { return }
+        try await importCollections { processCollection in
+            try source.forEachCollection { collection in
+                try Task.checkCancellation()
+                processCollection(collection)
+            }
+        }
+    }
+
+    private func importCollections(
+        readCollections: (_ processCollection: (CollectionBackupData) -> Void) throws -> Void
+    ) async throws {
         let context = modelContext
         let existingDescriptor = FetchDescriptor<MediaCollection>()
         let existingCollections = (try? context.fetch(existingDescriptor)) ?? []
-        let existingIDs = Set(existingCollections.map { $0.id })
-
+        var existingIDs = Set(existingCollections.map { $0.id })
         var importedCount = 0
 
-        for colData in collectionData where !existingIDs.contains(colData.id) {
-            let collection = MediaCollection(name: colData.name, systemImage: colData.systemImage, isSmart: colData.smartRulesData != nil)
-            collection.id = colData.id
-            collection.notes = colData.notes
-            collection.isPinned = colData.isPinned
-            collection.completedItemIDs = colData.completedItemIDs
-            collection.smartRulesData = colData.smartRulesData
-            context.insert(collection)
-
-            if colData.smartRulesData == nil, let itemIDs = colData.itemIDs, !itemIDs.isEmpty {
-                let idSet = Set(itemIDs)
-                let batchDescriptor = FetchDescriptor<MediaItem>(predicate: #Predicate<MediaItem> { idSet.contains($0.id) })
-                let fetchedItems = (try? context.fetch(batchDescriptor)) ?? []
-                let itemsByID = Dictionary<String, MediaItem>(uniqueKeysWithValues: fetchedItems.map { ($0.id, $0) })
-                for itemID in itemIDs {
-                    if let item = itemsByID[itemID], item.modelContext != nil {
-                        collection.items.append(item)
-                    }
-                }
-            }
-
+        try readCollections { colData in
+            guard restoreCollection(
+                colData,
+                context: context,
+                existingIDs: &existingIDs
+            ) else { return }
             importedCount += 1
         }
 
@@ -388,6 +477,37 @@ extension BackgroundDataService {
                 AppLogger.info("📦 Restored \(importedCount) collections from backup.", logger: AppLogger.data)
             }
         }
+    }
+
+    @discardableResult
+    private func restoreCollection(
+        _ colData: CollectionBackupData,
+        context: ModelContext,
+        existingIDs: inout Set<UUID>
+    ) -> Bool {
+        guard !existingIDs.contains(colData.id) else { return false }
+
+        let collection = MediaCollection(name: colData.name, systemImage: colData.systemImage, isSmart: colData.smartRulesData != nil)
+        collection.id = colData.id
+        collection.notes = colData.notes
+        collection.isPinned = colData.isPinned
+        collection.completedItemIDs = colData.completedItemIDs
+        collection.smartRulesData = colData.smartRulesData
+        context.insert(collection)
+        existingIDs.insert(colData.id)
+
+        if colData.smartRulesData == nil, let itemIDs = colData.itemIDs, !itemIDs.isEmpty {
+            let idSet = Set(itemIDs)
+            let batchDescriptor = FetchDescriptor<MediaItem>(predicate: #Predicate<MediaItem> { idSet.contains($0.id) })
+            let fetchedItems = (try? context.fetch(batchDescriptor)) ?? []
+            let itemsByID = Dictionary<String, MediaItem>(uniqueKeysWithValues: fetchedItems.map { ($0.id, $0) })
+            for itemID in itemIDs {
+                if let item = itemsByID[itemID], item.modelContext != nil {
+                    collection.items.append(item)
+                }
+            }
+        }
+        return true
     }
 
 }

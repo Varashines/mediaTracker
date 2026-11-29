@@ -1,10 +1,88 @@
 # MediaTracker — Architecture & Design Document
 
-> **Status: historical.** This document describes an earlier generation of the app and its
-> counts (file totals, LOC, test totals, component lists) are roughly 2× out of date. Treat
-> `Sources/` as the source of truth and see [`AUDIT-2026-10-25.md`](AUDIT-2026-10-25.md) §11
-> for the current state, the verifiable metrics, and the subsystems added since
-> (`CloudSyncService`, `DatabaseMigrations`, `WatchHistoryCoordinator`, Year in Review).
+> **Current overview — 2026-11-28.** The sections below the divider are historical.
+> Use this overview and `Sources/` as the source of truth.
+
+## Current shape
+
+MediaTracker is a native macOS 15+ SwiftUI/SwiftData app with one executable target and a separate native Android companion. Swift 6 strict concurrency is enabled; the Mac target has no external package dependencies.
+
+```text
+Sources/MediaTracker/
+├── App.swift                    # Composition, scenes, lifecycle
+├── App/StoreFactory.swift       # SwiftData construction and fail-safe recovery
+├── Configuration/               # Typed preferences, developer flags, reset policy
+├── Models/                      # SwiftData entities, DTOs, domain enums
+├── Services/                    # Shared domain commands and infrastructure
+├── ViewModels/                  # Cross-feature observable presentation state
+├── Features/
+│   ├── Library/                 # ContentView, MainLibraryView, filtered grids
+│   ├── Detail/                  # Detail screen and DetailViewModel
+│   ├── Tracking/                # TV tracking screen
+│   ├── Search/                  # Search screen and SearchViewModel
+│   ├── Discovery/               # Discovery screens
+│   ├── Insights/                # Insights and Year in Review
+│   ├── Settings/                # Settings screens/sections
+│   ├── Home/                    # Home sections
+│   └── Calendar/                # Release calendar screen
+└── Views/                       # Shared cards, carousels, controls, overlays
+```
+
+## Dependency direction
+
+`Features` may use shared `Models`, `Services`, `ViewModels`, `Configuration`, and `Views`. Shared code must not depend on a feature. Platform/persistence adapters stay at the shared edges. Do not move a shared actor into a feature merely because one screen calls it.
+
+- **Views** render and own local visual state.
+- **View models** own presentation state, command coordination, and task lifetime.
+- **Services/commands** own domain operations and infrastructure orchestration.
+- **Models** own persistence, value objects, and centralized invariants.
+- **App** owns composition, store startup, and lifecycle.
+
+`MediaViewModel` remains a cross-feature coordinator with `FilterState`, `PaginationState`, `CollectionState`, `DisplayCache`, and `DiscoveryCache`. `LibraryRefreshCoordinator` owns refresh/load-more tasks. `TrackingCommands`, `LibraryCommands`, and `EpisodeCatalogService` own mutation sequences so views do not duplicate them.
+
+## Data and query flow
+
+1. SwiftUI calls a view model or command service.
+2. Heavy reads/writes run in `@ModelActor` services such as `MediaFilterActor`, `BackgroundDataService`, and `CloudSyncService`.
+3. Queries use lean `propertiesToFetch` projections. Search/filter candidates are refined before the visible page is hydrated with `MediaItem.thumbnailProperties`.
+4. Correctness-sensitive scans drain complete batches; they must not silently truncate results or totals.
+5. `SaveCoordinator` debounces persistence. `MediaItem.commitChange()` is the standard sync/save/broadcast path for interactive mutations.
+6. `MediaStateService` invalidates versioned caches and updates presentation snapshots.
+
+Search uses a candidate superset built from SQLite field matches plus a cached lightweight title pass, preserving fuzzy and multi-token OR fallback behavior. Facet indexes are used for selective sets; broad sets use the lean sequential path.
+
+## Configuration
+
+- `Configuration/PreferenceKey.swift` is the catalog for user preferences, defaults, and reset behavior.
+- `Configuration/AppFeature.swift` contains developer-only opt-in flags. Correctness fixes and ordinary settings are not feature flags.
+- Credentials live only in `Secrets`/`CredentialVault`, never in preferences, flags, or bundle settings.
+- Migration markers, cache state, and sync watermarks are operational state, not resettable preferences.
+
+## Resource budgets
+
+- Decoded image memory is adaptive: 64 MB on machines below 16 GB RAM, 256 MB on larger Macs. In-flight image requests are bounded independently of the decode-worker count.
+- Shared URL cache: 32 MB memory / 256 MB disk. API session: 8 MB memory / 128 MB disk.
+- The app-owned API response cache is pruned by age and total size (30 days / 128 MB).
+- Search payload/title caches and refined-order caches have explicit entry limits and are purged on sleep.
+- Automated backups retain five files; recovery backups retain three; legacy root backups retain two.
+- Release packaging strips local symbols before signing and keeps dSYMs outside the app bundle.
+
+## Testing and benchmarks
+
+The XCTest suite uses in-memory SwiftData containers and `MockURLProtocol`; no test should make real network calls. Containers must outlive deferred work. `MTTestCase` cancels pending saves and resets shared test state.
+
+`LibraryBenchmarkTests` is opt-in and uses disposable on-disk stores:
+
+```bash
+MEDIATRACKER_BENCH=1 swift test -c release --filter LibraryBenchmarkTests
+MEDIATRACKER_BENCH=1 MEDIATRACKER_BENCH_STRESS=1 swift test -c release --filter LibraryBenchmarkTests
+```
+
+See `Dev/README.md` for the benchmark runbook and interpretation.
+
+---
+
+## Historical architecture (kept for context)
 
 
 > Native macOS media tracking app built with SwiftUI + SwiftData.  

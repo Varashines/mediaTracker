@@ -1,6 +1,24 @@
 import SwiftUI
 import SwiftData
 
+/// Solid matte accent capsule with a guaranteed contrasting foreground.
+private struct UpcomingEpisodePillSurface: View {
+    let color: Color
+
+    var body: some View {
+        let shape = Capsule()
+        shape
+            .fill(color)
+            .overlay(
+                shape.stroke(
+                    color.readableForeground.opacity(0.18),
+                    lineWidth: 0.8
+                )
+            )
+            .shadow(color: color.opacity(0.24), radius: 5, x: 0, y: 2)
+    }
+}
+
 struct TitleSection: View {
     let item: MediaItem
     let themeColor: Color
@@ -19,7 +37,7 @@ struct TitleSection: View {
     @Environment(\.colorScheme) var colorScheme
 
 
-    @AppStorage("use_title_logos") private var useTitleLogos = true
+    @AppStorage(AppPreference.useTitleLogos.rawValue) private var useTitleLogos = true
     @State private var isLogoLight = false
     @State private var isLogosHovering = false
     @State private var showLogoPicker = false
@@ -172,6 +190,7 @@ struct TitleSection: View {
                 HStack(spacing: AppTheme.Spacing.small) {
                     let accent = accentColor ?? themeColor.highContrastAccent(colorScheme: colorScheme)
                     let bgAccent = bgAccentColor ?? themeColor.luminousAccent(colorScheme: colorScheme)
+                    let upcomingAccent = AppTheme.Colors.accent
                     Text(item.type?.rawValue.uppercased() ?? "")
                         .font(AppTheme.Font.caption2)
                         .kerning(AppTheme.Kerning.wide)
@@ -187,37 +206,57 @@ struct TitleSection: View {
                             Capsule().stroke(accent.opacity(0.1), lineWidth: 0.5)
                         }
 
-                    // Upcoming pill (TV shows and movies)
-                    let upcomingDate: Date? = {
-                        if item.type == .tvShow { return item.cachedNextAiringDate }
-                        if item.type == .movie { return item.releaseDate }
-                        return nil
-                    }()
-                    if let nextDate = upcomingDate, nextDate > Date() {
+                    // TV uses the real local next unwatched episode. Its air date
+                    // and time remain in the same pill when that episode is upcoming.
+                    if item.type == .tvShow, let episode = item.tvShowDetails?.nextUnwatchedEpisode() {
                         HStack(spacing: 4) {
                             Image(systemName: "play.fill")
                                 .font(AppTheme.Font.tiny)
-                            if let epLabel = item.storedNextEpisodeLabel {
-                                Text(epLabel.uppercased())
-                                    .font(AppTheme.Font.caption2)
-                                    .kerning(AppTheme.Kerning.wide)
-                                Text("·")
-                                    .foregroundStyle(.secondary)
-                            }
-                            Text(formatUpcomingDate(nextDate, isMovie: item.type == .movie).uppercased())
-                                .font(AppTheme.Font.caption2)
+                            Text("UP NEXT: S\(episode.seasonNumber) E\(episode.episodeNumber)")
+                                .font(AppTheme.Font.caption2.weight(.semibold))
                                 .kerning(AppTheme.Kerning.wide)
+                            if let nextDate = episode.airDateAsDate, nextDate > Date() {
+                                Text("·")
+                                    .foregroundStyle(upcomingAccent.readableForeground.opacity(0.6))
+                                Text(formatUpcomingDate(nextDate, isMovie: false).uppercased())
+                                    .font(AppTheme.Font.caption2.weight(.semibold))
+                                    .kerning(AppTheme.Kerning.wide)
+                            }
                         }
-                        .padding(.horizontal, AppTheme.Spacing.compact)
-                        .padding(.vertical, AppTheme.Spacing.micro)
-                        .foregroundStyle(accent)
+                        .padding(.horizontal, AppTheme.Spacing.small)
+                        .padding(.vertical, AppTheme.Spacing.mini)
+                        .foregroundStyle(upcomingAccent.readableForeground)
                         .background {
-                            Capsule()
-                                .fill(accent.opacity(colorScheme == .dark ? 0.15 : 0.10))
+                            UpcomingEpisodePillSurface(color: upcomingAccent)
                         }
-                        .clipShape(Capsule())
-                        .overlay {
-                            Capsule().stroke(accent.opacity(0.1), lineWidth: 0.5)
+                    } else {
+                        // Fallback for movies or TV shows whose episodes have not loaded yet.
+                        let upcomingDate: Date? = {
+                            if item.type == .tvShow { return item.cachedNextAiringDate }
+                            if item.type == .movie { return item.releaseDate }
+                            return nil
+                        }()
+                        if let nextDate = upcomingDate, nextDate > Date() {
+                            HStack(spacing: 4) {
+                                Image(systemName: "play.fill")
+                                    .font(AppTheme.Font.tiny)
+                                if let epLabel = item.storedNextEpisodeLabel {
+                                    Text(epLabel.uppercased())
+                                        .font(AppTheme.Font.caption2.weight(.semibold))
+                                        .kerning(AppTheme.Kerning.wide)
+                                    Text("·")
+                                        .foregroundStyle(upcomingAccent.readableForeground.opacity(0.6))
+                                }
+                                Text(formatUpcomingDate(nextDate, isMovie: item.type == .movie).uppercased())
+                                    .font(AppTheme.Font.caption2.weight(.semibold))
+                                    .kerning(AppTheme.Kerning.wide)
+                            }
+                            .padding(.horizontal, AppTheme.Spacing.small)
+                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .foregroundStyle(upcomingAccent.readableForeground)
+                            .background {
+                                UpcomingEpisodePillSurface(color: upcomingAccent)
+                            }
                         }
                     }
 
@@ -501,9 +540,10 @@ private struct LogoPickerGrid: View {
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
-                    ForEach(options, id: \.self) { urlString in
+                    ForEach(Array(options.enumerated()), id: \.element) { index, urlString in
                         LogoThumbnail(
                             urlString: urlString,
+                            optionNumber: index + 1,
                             isSelected: urlString == currentURL,
                             onSelect: { onSelect(urlString) }
                         )
@@ -547,6 +587,7 @@ private struct LogoPickerGrid: View {
 
 private struct LogoThumbnail: View {
     let urlString: String
+    let optionNumber: Int
     let isSelected: Bool
     let onSelect: () -> Void
     @State private var isHovered = false
@@ -555,43 +596,52 @@ private struct LogoThumbnail: View {
 
     var body: some View {
         if let url = URL(string: urlString) {
-            CachedImage(url: url, targetSize: .titleLogoLarge, priority: .low) { _ in
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.secondary.opacity(0.06))
-            }
-            .aspectRatio(contentMode: .fit)
-            .frame(maxWidth: .infinity)
-            .frame(height: 52)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .shadow(color: .black.opacity(isHovered ? 0.12 : 0), radius: isHovered ? 6 : 0, y: isHovered ? 3 : 0)
-            .overlay(alignment: .trailing) {
-                if isSelected {
-                    ZStack {
-                        Circle()
-                            .fill(AppThemeCoordinator.isReducingVisualEffects
-                                ? AnyShapeStyle(AppThemeCoordinator.shared.background(for: colorScheme))
-                                : AnyShapeStyle(.ultraThinMaterial))
-                            .frame(width: 20, height: 20)
-                        Image(systemName: "checkmark")
-                            .font(AppTheme.Font.caption2.weight(.bold))
-                            .foregroundStyle(.primary)
-                    }
-                    .padding(.trailing, 8)
-                    .transition(.scale.combined(with: .opacity))
+            Button {
+                onSelect()
+            } label: {
+                CachedImage(url: url, targetSize: .titleLogoLarge, priority: .low) { _ in
+                } placeholder: {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.secondary.opacity(0.06))
                 }
+                .aspectRatio(contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .frame(height: 52)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .shadow(color: .black.opacity(isHovered ? 0.12 : 0), radius: isHovered ? 6 : 0, y: isHovered ? 3 : 0)
+                .overlay(alignment: .trailing) {
+                    if isSelected {
+                        ZStack {
+                            Circle()
+                                .fill(AppThemeCoordinator.isReducingVisualEffects
+                                    ? AnyShapeStyle(AppThemeCoordinator.shared.background(for: colorScheme))
+                                    : AnyShapeStyle(.ultraThinMaterial))
+                                .frame(width: 20, height: 20)
+                            Image(systemName: "checkmark")
+                                .font(AppTheme.Font.caption2.weight(.bold))
+                                .foregroundStyle(.primary)
+                        }
+                        .padding(.trailing, 8)
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(isSelected ? Color.primary.opacity(0.25) : (isHovered ? Color.secondary.opacity(0.2) : .clear), lineWidth: isSelected ? 1.5 : 1)
+                )
+                .scaleEffect(isHovered ? 1.02 : 1.0)
+                .scaleEffect(selectionPulse ? 0.95 : 1.0)
+                .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                .contentShape(RoundedRectangle(cornerRadius: 8))
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(isSelected ? Color.primary.opacity(0.25) : (isHovered ? Color.secondary.opacity(0.2) : .clear), lineWidth: isSelected ? 1.5 : 1)
-            )
-            .scaleEffect(isHovered ? 1.02 : 1.0)
-            .scaleEffect(selectionPulse ? 0.95 : 1.0)
-            .animation(AppTheme.Animation.springSnappy, value: isHovered)
+            .buttonStyle(.plain)
             .onHover { hovering in
                 isHovered = hovering
             }
-            .onTapGesture {
+            .accessibilityLabel("Logo option \(optionNumber)")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .onChange(of: isSelected) { _, selected in
+                guard selected else { return }
                 AppTheme.Animation.with(AppTheme.Animation.press) {
                     selectionPulse = true
                 }
@@ -602,7 +652,6 @@ private struct LogoThumbnail: View {
                         selectionPulse = false
                     }
                 }
-                onSelect()
             }
         }
     }

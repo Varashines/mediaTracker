@@ -178,7 +178,7 @@ class BackgroundTaskManager {
         guard !isScheduled else { return }
         isScheduled = true
         
-        if !UserDefaults.standard.bool(forKey: UserDefaultsKeys.skipStartupTasks.rawValue) {
+        if !PreferenceStore.shared.bool(AppPreference.skipStartupTasks) {
             Task.detached(priority: .background) {
                 await self.refreshStaleBadges()
                 await DatabaseMigrations.runAllIfNeeded(container: container)
@@ -748,46 +748,22 @@ class BackgroundTaskManager {
         }
 
         guard let container else { return }
-        let context = ModelContext(container)
-        // Map MediaItem (non-Sendable) → LibraryBackup (Sendable) on a background
-        // context BEFORE crossing into the @MainActor LibraryImportExportService boundary.
-        var descriptor = FetchDescriptor<MediaItem>()
-        descriptor.propertiesToFetch = [
-            \.id, \.title, \.typeValue, \.stateValue, \.dateAdded, \.tasteValue, \.lastInteractionDate,
-            \.posterURL, \.overview, \.backdropURL, \.releaseDate, \.lastUpdated, \.titleLogoURL,
-            \.themeColorHex, \.cachedRuntime, \.cachedEpisodeRuntime, \.cachedWatchedEpisodeCount,
-            \.remainingEpisodesCount, \.cachedLanguage, \.cachedNetwork, \.cachedNetworkLogoPath, \.mood
-        ]
-        let items = (try? context.fetch(descriptor)) ?? []
-        guard !items.isEmpty else { return }
+        let backup: LibraryBackup? = await Task.detached(priority: .utility) { [container] in
+            let context = ModelContext(container)
+            var descriptor = FetchDescriptor<MediaItem>()
+            descriptor.propertiesToFetch = [
+                \.id, \.title, \.typeValue, \.stateValue, \.dateAdded, \.tasteValue, \.lastInteractionDate,
+                \.posterURL, \.overview, \.backdropURL, \.releaseDate, \.lastUpdated, \.titleLogoURL,
+                \.themeColorHex, \.cachedRuntime, \.cachedEpisodeRuntime, \.cachedWatchedEpisodeCount,
+                \.remainingEpisodesCount, \.cachedLanguage, \.cachedNetwork, \.cachedNetworkLogoPath, \.mood
+            ]
+            let items = (try? context.fetch(descriptor)) ?? []
+            guard !items.isEmpty else { return nil }
 
-        let exportItems = items.map { item -> MediaItemData in
-            var watchedIDs: [String]? = nil
-            var watchedDates: [String: Date]? = nil
-            if item.type == .tvShow, let tv = item.tvShowDetails {
-                let watchedEps = tv.seasons.liveModels.flatMap { $0.episodes.liveModels }.filter { $0.isWatched }
-                watchedIDs = watchedEps.map { $0.uniqueID ?? "" }
-                watchedDates = Dictionary(uniqueKeysWithValues: watchedEps.compactMap { ep in
-                    ep.uniqueID.flatMap { ($0, ep.lastWatchedDate ?? Date()) }
-                })
-            }
-            return MediaItemData(item: item, watchedIDs: watchedIDs, watchedDates: watchedDates)
-        }
+            return LibraryBackupBuilder.build(items: items, context: context)
+        }.value
 
-        var collectionBackup: [CollectionBackupData]? = nil
-        let collectionsDescriptor = FetchDescriptor<MediaCollection>()
-        if let collections = try? context.fetch(collectionsDescriptor) {
-            collectionBackup = collections.map { col in
-                CollectionBackupData(
-                    id: col.id, name: col.name, systemImage: col.systemImage,
-                    notes: col.notes, isPinned: col.isPinned,
-                    completedItemIDs: col.completedItemIDs, smartRulesData: col.smartRulesData,
-                    itemIDs: col.isSmart ? nil : col.items.compactMap { $0.modelContext != nil ? $0.id : nil }
-                )
-            }
-        }
-
-        let backup = LibraryBackup(items: exportItems, collections: collectionBackup)
+        guard let backup else { return }
         await LibraryImportExportService.shared.automatedBackup(backup: backup)
         UserDefaults.standard.set(Date(), forKey: lastBackupKey)
     }

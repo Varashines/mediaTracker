@@ -8,6 +8,9 @@ struct MainMediaGrid: View {
     let disableHover: Bool
     let selectedCollectionID: UUID?
     let onLoadMore: () -> Void
+    let onLoadPrevious: () -> Void
+    let droppedItemCount: Int
+    let isLoadingPrevious: Bool
     let columns: [GridItem]
     let isLoadingMore: Bool
 
@@ -15,7 +18,13 @@ struct MainMediaGrid: View {
 
     var body: some View {
         LazyVGrid(columns: columns, alignment: .leading, spacing: AppTheme.Spacing.grid) {
-            ForEach(Array(items.enumerated()), id: \.element.id) { idx, metadata in
+                if isLoadingPrevious {
+                    ProgressView()
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 16)
+                }
+
+                ForEach(Array(items.enumerated()), id: \.element.id) { idx, metadata in
                     NavigationLink(value: metadata.id) {
                         gridCell(for: metadata, at: idx)
                     }
@@ -48,6 +57,9 @@ struct MainMediaGrid: View {
         )
         .equatable()
         .onAppear {
+            if idx == 0, droppedItemCount > 0 {
+                onLoadPrevious()
+            }
             if metadata.id == items.last?.id {
                 onLoadMore()
             }

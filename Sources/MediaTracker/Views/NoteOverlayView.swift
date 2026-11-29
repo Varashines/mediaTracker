@@ -31,7 +31,9 @@ struct NoteOverlayView: View {
                                 .foregroundStyle(.secondary)
                         }
                         .buttonStyle(.plain)
-                        .contentShape(Circle())
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -AppTheme.Spacing.medium)
                         .accessibilityLabel("Close notes")
                     }
                     

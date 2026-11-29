@@ -61,6 +61,7 @@ class MTTestCase: XCTestCase {
     /// holds when a new suite forgets.
     private static func resetSharedTestState() {
         CloudSyncService.session = .shared
+        CloudSyncService.failSaveForTesting = false
         MockURLProtocol.requestHandler = nil
         for key in [
             UserDefaultsKeys.cloudSyncURL.rawValue,

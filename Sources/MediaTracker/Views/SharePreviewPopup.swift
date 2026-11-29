@@ -235,6 +235,7 @@ struct SharePreviewPopup: View {
                                         RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                                             .stroke(isSelected ? AppTheme.Colors.accent.opacity(0.6) : .clear, lineWidth: 2)
                                     )
+                                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                                 }
                             }
                             .padding(.vertical, 2)
@@ -303,8 +304,10 @@ struct SharePreviewPopup: View {
                     .foregroundStyle(.secondary, Color.primary.opacity(0.12))
             }
             .buttonStyle(.plain)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.medium)
             .accessibilityLabel("Close")
-            .contentShape(Circle())
             .focused($closeButtonFocused)
             .help("Close")
         }

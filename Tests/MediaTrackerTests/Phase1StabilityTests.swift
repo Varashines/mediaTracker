@@ -13,6 +13,28 @@ final class Phase1StabilityTests: MTTestCase {
         return try! ModelContainer(for: schema, configurations: [config])
     }
 
+    func testLibraryTasteCommandSetsAndRemovesCanonicalValue() async throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let item = MediaItem(id: "taste-command", title: "Test", overview: "", type: .movie)
+        context.insert(item)
+        try context.save()
+        XCTAssertNotNil(item.modelContext)
+
+        let selected = LibraryCommands.setTaste(.love, on: item)
+        XCTAssertEqual(selected?.storedValue, TasteValue.love)
+        XCTAssertEqual(item.taste, TasteValue.love)
+
+        let removed = LibraryCommands.setTaste(.love, on: item)
+        XCTAssertEqual(removed?.storedValue, TasteValue.none)
+        XCTAssertEqual(item.taste, TasteValue.none)
+
+        // Let the deferred cache/save/broadcast task finish before the local
+        // in-memory container leaves this test's scope.
+        try await Task.sleep(nanoseconds: 100_000_000)
+        withExtendedLifetime(container) {}
+    }
+
     // MARK: - state setter / applyTasteChange
 
     func testStateSetterPersistsAndUpdatesTimestamps() throws {
