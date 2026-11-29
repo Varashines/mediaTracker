@@ -33,6 +33,7 @@ actor CloudSyncService {
 
     /// Test-only failure injection for checkpoint ordering. Production never sets this.
     nonisolated(unsafe) static var failSaveForTesting = false
+    private var syncStage = "start"
 
     private func saveBeforeCheckpoint() throws {
         if Self.failSaveForTesting {
@@ -467,6 +468,7 @@ actor CloudSyncService {
                 \.isSoftDeleted, \.lastInteractionDate, \.lastStateChangeDate, \.lastUpdated,
                 \.dateAdded, \.themeColorHex, \.themeMutedColorHex, \.themeSecondaryColorHex
             ]
+            syncStage = "fetch local media"
             let localItems = try modelContext.fetch(descriptor)
             // `date_added` is immutable, so a cloud row without one is a gap to fill rather
             // than a change to review — and a title that already exists remotely is never in
@@ -493,13 +495,16 @@ actor CloudSyncService {
 
             // 3. Episodes sync
             if syncEpisodes {
+                syncStage = "push episodes"
                 summary.episodesPushed = try await pushEpisodes(syncKey: syncKey, since: lastSyncTimestamp)
+                syncStage = "pull episodes"
                 summary.episodesPulled = try await pullEpisodes(syncKey: syncKey, since: watermark)
             }
 
             // 4. Collections (rows + membership). The sheet has no per-collection approval —
             //    they're few and low-risk, so reconcile wholesale (newest wins). Without this
             //    the normal "Sync Now" flow never pushed collections at all.
+            syncStage = "collections"
             let remoteCollections = try await fetchRemoteCollections(syncKey: syncKey, since: watermark)
             let remoteCollectionItems = try await fetchRemoteCollectionItems(syncKey: syncKey, since: watermark)
             summary.collectionsPushed = try await pushCollections(
@@ -512,20 +517,24 @@ actor CloudSyncService {
 
             // 5. Watch history: the cycles that group a viewing plus the events that are the
             //    actual timeline, so rewatches and "when did I watch this" survive the trip.
+            syncStage = "fetch watch history"
             let remoteCycles = try await fetchRemoteWatchCycles(syncKey: syncKey, since: watermark)
             let remoteEvents = try await fetchRemoteWatchEvents(syncKey: syncKey, since: watermark)
+            syncStage = "push cycles"
             summary.cyclesPushed = try await pushWatchCycles(
                 syncKey: syncKey,
                 remoteById: Dictionary(remoteCycles.map { ($0.cycle_id, $0) }, uniquingKeysWith: { first, _ in first }),
                 watermark: watermark
             )
             summary.cyclesPulled = try await applyRemoteWatchCycles(remoteCycles)
+            syncStage = "push events"
             summary.eventsPushed = try await pushWatchEvents(
                 syncKey: syncKey,
                 remoteById: Dictionary(remoteEvents.map { ($0.event_id, $0) }, uniquingKeysWith: { first, _ in first }),
                 watermark: watermark
             )
             summary.eventsPulled = try await applyRemoteWatchEvents(remoteEvents)
+            syncStage = "save"
 
             // Persist the pulled rows FIRST. The watermark is the only record of how
             // far the next pull should look; advancing it past rows that were never
@@ -545,8 +554,8 @@ actor CloudSyncService {
                 UserDefaults.standard.set(advanced, forKey: UserDefaultsKeys.cloudSyncWatermark.rawValue)
             }
         } catch {
-            summary.errorDescription = error.localizedDescription
-            AppLogger.error("performSelectiveSync failed: \(error.localizedDescription)", logger: AppLogger.sync)
+            summary.errorDescription = "\(syncStage): \(error.localizedDescription)"
+            AppLogger.error("performSelectiveSync failed at \(syncStage): \(error.localizedDescription)", logger: AppLogger.sync)
         }
 
         return summary
@@ -995,13 +1004,7 @@ actor CloudSyncService {
         remoteById: [String: RemoteEpisode]? = nil
     ) async throws -> Int {
         let descriptor = FetchDescriptor<TVEpisode>()
-        let episodes: [TVEpisode]
-        do {
-            episodes = try modelContext.fetch(descriptor)
-        } catch {
-            print("CloudSync pushEpisodes fetch failed: \(error), \((error as NSError).userInfo)")
-            throw error
-        }
+        let episodes = try modelContext.fetch(descriptor)
 
         let dirtyEpisodes = episodes.filter { ep in
             if let remoteById {
@@ -1537,13 +1540,7 @@ actor CloudSyncService {
 
     private func pushWatchCycles(syncKey: String, remoteById: [String: RemoteWatchCycle], watermark: String? = nil) async throws -> Int {
         let remoteByID = lowercaseKeyed(remoteById)
-        let local: [WatchCycle]
-        do {
-            local = try modelContext.fetch(FetchDescriptor<WatchCycle>())
-        } catch {
-            print("CloudSync pushWatchCycles fetch failed: \(error), \((error as NSError).userInfo)")
-            throw error
-        }
+        let local = try modelContext.fetch(FetchDescriptor<WatchCycle>())
         let dirty = local.filter { cycle in
             // A watermarked fetch omits unchanged rows, so "absent" means "unchanged", not
             // "never pushed" — only send one this device actually moved since the last sync.
@@ -1586,13 +1583,7 @@ actor CloudSyncService {
 
     private func pushWatchEvents(syncKey: String, remoteById: [String: RemoteWatchEvent], watermark: String? = nil) async throws -> Int {
         let remoteByID = lowercaseKeyed(remoteById)
-        let local: [WatchEvent]
-        do {
-            local = try modelContext.fetch(FetchDescriptor<WatchEvent>())
-        } catch {
-            print("CloudSync pushWatchEvents fetch failed: \(error), \((error as NSError).userInfo)")
-            throw error
-        }
+        let local = try modelContext.fetch(FetchDescriptor<WatchEvent>())
         let dirty = local.filter { event in
             // Same watermark subtlety as cycles.
             guard let remote = remoteByID[event.id.uuidString.lowercased()] else {
