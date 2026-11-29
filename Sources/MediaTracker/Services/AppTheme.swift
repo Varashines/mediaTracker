@@ -131,6 +131,10 @@ struct AppTheme {
         static let microInteraction: SwiftUI.Animation = .spring(response: 0.2, dampingFraction: 0.65)
         static let gridSettle: SwiftUI.Animation = .spring(response: 0.28, dampingFraction: 0.86)
         static let sleepTransition: SwiftUI.Animation = .easeInOut(duration: 0.6)
+        /// Wake is deliberately quicker than sleep. Falling asleep is a mood; coming
+        /// back should feel immediate, and a long reverse fade read as the app waking
+        /// up slowly rather than responding to the click.
+        static let wakeTransition: SwiftUI.Animation = .easeOut(duration: 0.24)
         static let chartReveal: SwiftUI.Animation = .easeOut(duration: 0.8)
 
         /// Opacity-only crossfades. Cheap, non-vestibular, safe to run even when

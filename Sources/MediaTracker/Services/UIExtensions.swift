@@ -430,7 +430,12 @@ extension View {
         self
             .toolbar(isSleeping ? .hidden : .visible, for: .windowToolbar)
             .toolbarBackgroundVisibility(.automatic, for: .windowToolbar)
-            .animation(AppTheme.Animation.sleepTransition, value: isSleeping)
+            .animation(
+                isSleeping
+                    ? AppTheme.Animation.sleepTransition
+                    : AppTheme.Animation.wakeTransition,
+                value: isSleeping
+            )
     }
 }
 struct AdaptiveBackgroundModifier: ViewModifier {

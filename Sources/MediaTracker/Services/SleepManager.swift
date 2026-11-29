@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 @MainActor
@@ -11,6 +12,7 @@ class SleepManager {
     private var lastInteractionDate: Date = Date()
     private var idleWorkItem: DispatchWorkItem?
     private var sleepWorkItem: DispatchWorkItem?
+    private var purgeWorkItem: DispatchWorkItem?
     private let sleepThreshold: TimeInterval = 120 // 2 minutes
     private let idleThreshold: TimeInterval = 60 // 1 minute for silent syncs
     private var activeSleepAssertions: [UUID: (reason: String, activity: NSObjectProtocol?)] = [:]
@@ -92,7 +94,9 @@ class SleepManager {
         lastInteractionDate = Date()
         if isIdle { isIdle = false }
         if isAsleep {
-            AppTheme.Animation.with(AppTheme.Animation.sleepTransition) {
+            purgeWorkItem?.cancel()
+            purgeWorkItem = nil
+            AppTheme.Animation.with(AppTheme.Animation.wakeTransition) {
                 isAsleep = false
             }
             // Reschedule idle/sleep checks
@@ -112,14 +116,22 @@ class SleepManager {
     
     private func enterSleepMode() {
         guard !isAsleep && !isSleepBlocked else { return }
-        withAnimation(.easeIn(duration: 0.6)) {
+        withAnimation(AppTheme.Animation.sleepTransition) {
             isAsleep = true
         }
         // Cancel pending checks — no need while asleep
         idleWorkItem?.cancel()
         sleepWorkItem?.cancel()
-        purgeDataCache?()
         updateWindowChrome()
+        // Purge after the overlay has covered the window. Running it on the same
+        // frame as the fade cleared images that were still visibly on screen.
+        let purge = DispatchWorkItem { [weak self] in
+            guard let self, self.isAsleep else { return }
+            self.purgeDataCache?()
+            self.purgeWorkItem = nil
+        }
+        purgeWorkItem = purge
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7, execute: purge)
         AppLogger.info("💤 App entered sleep mode due to inactivity. UI interactions throttled.", logger: AppLogger.background)
     }
     
@@ -189,14 +201,16 @@ class SleepManager {
     private func updateWindowChrome() {
         #if os(macOS)
         guard let window = NSApp?.mainWindow else { return }
-        if isAsleep {
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.toolbar?.isVisible = false
-        } else {
-            window.titlebarAppearsTransparent = false
-            window.titleVisibility = .visible
-            window.toolbar?.isVisible = true
+        // Match the SwiftUI fade instead of snapping chrome in during it. The
+        // toolbar was appearing at full opacity over a content view that was still
+        // transparent, which read as a flash rather than part of the wake.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = isAsleep
+                ? 0.6
+                : 0.24
+            window.titlebarAppearsTransparent = isAsleep
+            window.titleVisibility = isAsleep ? .hidden : .visible
+            window.toolbar?.isVisible = !isAsleep
         }
         #endif
     }
@@ -224,9 +238,17 @@ struct SleepOverlayModifier: ViewModifier {
         ZStack {
             content
                 .disabled(sleepManager.isAsleep)
-                .opacity(sleepManager.isAsleep ? 0 : 1)
-                .scaleEffect(sleepManager.isAsleep ? 0.98 : 1.0)
-                .animation(AppTheme.Animation.sleepTransition, value: sleepManager.isAsleep)
+                // Keep the page rendered. Fading it to zero and scaling it down
+                // meant wake had to rebuild a screen that had been invisible for
+                // minutes; the blur is the distraction-free part, not the teardown.
+                .blur(radius: sleepManager.isAsleep && !AppThemeCoordinator.isReducingVisualEffects ? 18 : 0)
+                .opacity(sleepManager.isAsleep ? 0.22 : 1)
+                .animation(
+                    sleepManager.isAsleep
+                        ? AppTheme.Animation.sleepTransition
+                        : AppTheme.Animation.wakeTransition,
+                    value: sleepManager.isAsleep
+                )
 
             if sleepManager.isAsleep {
                 ZStack {
