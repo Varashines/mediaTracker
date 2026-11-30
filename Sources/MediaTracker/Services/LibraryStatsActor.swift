@@ -264,13 +264,16 @@ actor LibraryStatsActor {
         cachedFullStats = nil
         cachedContainers = nil
         lastCalculation = nil
-        deletePersistentStats()
+        // File removal does not need the main actor. Keep it off the UI thread so
+        // a media-state tick cannot stall the frame while deleting two cache files.
+        Task.detached(priority: .utility) {
+            deletePersistentStats()
+        }
     }
 
     @MainActor
     static func clearCache() {
         invalidateMemoryCache()
-        deletePersistentStats()
     }
 
     func fetchStats(includeCinephileData: Bool = true, force: Bool = false) async throws -> LibraryStats {

@@ -261,7 +261,6 @@ struct InsightsView: View {
             isLoading = true
         }
         isRefreshing = hadStats
-        let startedAt = Date()
 
         statsTask = Task {
             let actor = LibraryStatsActor(modelContainer: modelContext.container)
@@ -269,18 +268,9 @@ struct InsightsView: View {
                 let result = try await actor.fetchStats(includeCinephileData: true, force: force)
                 guard !Task.isCancelled else { return }
 
-                if !hadStats {
-                    // A warm cache can return in a frame or two, which made the
-                    // skeleton flash during the navigation push. Give the opening
-                    // transition a minimum beat before swapping in content.
-                    let elapsed = Date().timeIntervalSince(startedAt)
-                    let remaining = max(0, 0.35 - elapsed)
-                    if remaining > 0 {
-                        try? await Task.sleep(nanoseconds: UInt64(remaining * 1_000_000_000))
-                    }
-                    guard !Task.isCancelled else { return }
-                }
-
+                // Do not impose a fixed delay here. A warm cache is supposed to
+                // make a revisit fast; the navigation transition already hides
+                // the first skeleton frame.
                 await MainActor.run {
                     guard self.refreshGeneration == generation else { return }
                     AppTheme.Animation.with(AppTheme.Animation.easeInOut) {

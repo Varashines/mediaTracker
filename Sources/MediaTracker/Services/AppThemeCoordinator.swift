@@ -177,7 +177,7 @@ class AppThemeCoordinator {
         lastUpdate = Date()
 
         guard !colors.isEmpty else {
-            self.categoryMoodColor = .clear
+            if categoryMoodColor != .clear { self.categoryMoodColor = .clear }
             return
         }
 
@@ -212,8 +212,12 @@ class AppThemeCoordinator {
 
             await MainActor.run {
                 // No withAnimation: animating the full-window MeshGradient on every
-                // single-item update is wasteful. The throttle above already paces this.
-                self.categoryMoodColor = finalColor
+                // single-item update is wasteful. The throttle above already paces
+                // this; skip the write entirely when the thumbnail palette did not
+                // change, since the root library body reads this value.
+                if self.categoryMoodColor != finalColor {
+                    self.categoryMoodColor = finalColor
+                }
             }
         }
     }

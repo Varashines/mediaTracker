@@ -392,7 +392,9 @@ struct MediaThumbnailView: View, Equatable {
                 // precision (hover keeps 0.9s for crossfade). Without this gate
                 // every upcoming card runs a 900ms timer forever.
                 TimelineView(.animation(
-                    minimumInterval: effectiveHover ? 0.9 : 60,
+                    // No-poster cells keep their metadata visible, but they do
+                    // not need the hover countdown cadence forever.
+                    minimumInterval: isHovered ? 0.9 : 60,
                     paused: effectiveFastScrolling
                 )) { context in
                     let now = context.date

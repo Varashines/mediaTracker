@@ -6,8 +6,7 @@ struct ScrollingHStack<Content: View>: View {
     var state: CarouselScrollState
     @ViewBuilder let content: () -> Content
 
-    @State private var lastMinX: CGFloat = 0
-    @State private var lastTimestamp: Date = .distantPast
+    @State private var tracker = ScrollTracker()
     @State private var scrollTask: Task<Void, Never>?
 
     private let velocityThreshold: CGFloat = 30
@@ -62,21 +61,24 @@ struct ScrollingHStack<Content: View>: View {
         } action: { _, geo in
             let contentWidth = geo.contentSize.width - geo.containerSize.width
             let maxScroll = max(1, contentWidth)
-            isScrollable = contentWidth > 1
+            let scrollable = contentWidth > 1
+            // A per-frame State write would invalidate the whole row even when
+            // the value did not change.
+            if isScrollable != scrollable { isScrollable = scrollable }
             // contentOffset.x grows from 0 → positive as you scroll right.
             // (The old minX preference went negative — do not negate here.)
             let offsetX = geo.contentOffset.x
-            currentOffsetX = offsetX
+            tracker.currentOffsetX = offsetX
             let newProgress = min(1.0, Double(max(0, offsetX) / maxScroll))
             if newProgress == 0.0 || newProgress == 1.0 || abs(state.progress - newProgress) > progressDeltaThreshold {
                 state.progress = newProgress
             }
 
             let now = Date()
-            let dt = max(now.timeIntervalSince(lastTimestamp), 1.0 / 120.0)
-            let velocity = abs(offsetX - lastMinX) / CGFloat(dt)
-            lastMinX = offsetX
-            lastTimestamp = now
+            let dt = max(now.timeIntervalSince(tracker.lastTimestamp), 1.0 / 120.0)
+            let velocity = abs(offsetX - tracker.lastOffsetX) / CGFloat(dt)
+            tracker.lastOffsetX = offsetX
+            tracker.lastTimestamp = now
 
             if velocity > velocityThreshold && !state.isFastScrolling {
                 state.isFastScrolling = true
@@ -90,7 +92,7 @@ struct ScrollingHStack<Content: View>: View {
                     while !Task.isCancelled {
                         try? await Task.sleep(nanoseconds: 150_000_000)
                         guard !Task.isCancelled else { return }
-                        if Date().timeIntervalSince(lastTimestamp) >= 0.15 {
+                        if Date().timeIntervalSince(tracker.lastTimestamp) >= 0.15 {
                             state.isFastScrolling = false
                             scrollTask = nil
                             return
@@ -101,10 +103,8 @@ struct ScrollingHStack<Content: View>: View {
         }
     }
 
-    @State private var currentOffsetX: CGFloat = 0
-
     private func scrollBy(delta: CGFloat) {
-        let newX = max(0, currentOffsetX + delta)
+        let newX = max(0, tracker.currentOffsetX + delta)
         scrollPosition.scrollTo(point: CGPoint(x: newX, y: 0))
     }
 
@@ -134,4 +134,15 @@ struct ScrollingHStack<Content: View>: View {
         .padding(-AppTheme.Spacing.mini)
         .accessibilityLabel(direction == .left ? "Scroll left" : "Scroll right")
     }
+}
+
+/// Non-observed scroll bookkeeping.
+///
+/// These values change on every scroll frame; keeping them in `@State` invalidated
+/// the whole card row even though the body never renders them. Only threshold
+/// crossings are published through `CarouselScrollState`.
+final class ScrollTracker {
+    var currentOffsetX: CGFloat = 0
+    var lastOffsetX: CGFloat = 0
+    var lastTimestamp: Date = .distantPast
 }

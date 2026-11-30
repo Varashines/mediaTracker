@@ -167,7 +167,11 @@ struct TitleSection: View {
                             if hovering { onRequestLogoOptions?() }
                             isLogosHovering = hovering
                         }
-                        .onAppear { onRequestLogoOptions?() }
+                        .task {
+                            try? await Task.sleep(nanoseconds: 750_000_000)
+                            guard !Task.isCancelled else { return }
+                            onRequestLogoOptions?()
+                        }
                     } else {
                         Text(item.title)
                             .font(AppTheme.Font.largeTitle)

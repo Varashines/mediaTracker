@@ -133,9 +133,14 @@ struct PosterView: View {
                 }
             }
             // Hover is an accelerant, not the only way to discover that artwork can
-            // be changed. Load the options when the detail opens so the control can
-            // appear for keyboard and VoiceOver users too.
-            .onAppear { onRequestPosterOptions?() }
+            // be changed. Prefetch after the detail content has settled so the
+            // first paint is not competing with the /images request, while still
+            // making the control available to keyboard and VoiceOver users.
+            .task {
+                try? await Task.sleep(nanoseconds: 750_000_000)
+                guard !Task.isCancelled else { return }
+                onRequestPosterOptions?()
+            }
         }
     }
 }

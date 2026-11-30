@@ -238,11 +238,11 @@ struct SleepOverlayModifier: ViewModifier {
         ZStack {
             content
                 .disabled(sleepManager.isAsleep)
-                // Keep the page rendered. Fading it to zero and scaling it down
-                // meant wake had to rebuild a screen that had been invisible for
-                // minutes; the blur is the distraction-free part, not the teardown.
-                .blur(radius: sleepManager.isAsleep && !AppThemeCoordinator.isReducingVisualEffects ? 18 : 0)
-                .opacity(sleepManager.isAsleep ? 0.22 : 1)
+                // A full-window blur was installed permanently at the root: it
+                // forced an offscreen pass even at radius zero and kept the live
+                // page rendering while asleep. Hide the page behind the sleep
+                // surface instead; the snapshot and caches remain in memory.
+                .opacity(sleepManager.isAsleep ? 0 : 1)
                 .animation(
                     sleepManager.isAsleep
                         ? AppTheme.Animation.adaptive(AppTheme.Animation.sleepTransition)
