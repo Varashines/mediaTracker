@@ -111,6 +111,20 @@ struct TMDBSeasonBrief: Codable { let season_number: Int, name: String?, episode
 struct TMDBSeasonResponse: Codable { let episodes: [TMDBEpisodeBrief] }
 struct TMDBEpisodeBrief: Codable { let episode_number: Int, name: String?, overview: String?, air_date: String?, runtime: Int? }
 
+/// Full episode payload from `/tv/{id}/season/{n}/episode/{e}`. Season lists
+/// only return the brief fields, so the still image is fetched on demand when
+/// an episode is shared rather than stored on `TVEpisode`.
+struct TMDBEpisodeDetails: Codable, Sendable {
+    let episode_number: Int?
+    let season_number: Int?
+    let name: String?
+    let overview: String?
+    let air_date: String?
+    let runtime: Int?
+    let still_path: String?
+    let vote_average: Double?
+}
+
 struct TMDBCreditsResponse: Codable {
     let cast: [TMDBMovieCastMember]
     let crew: [TMDBMovieCrewMember]?

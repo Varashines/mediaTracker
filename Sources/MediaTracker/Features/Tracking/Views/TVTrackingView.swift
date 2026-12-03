@@ -890,6 +890,7 @@ private struct EpisodeCube: View {
     @State private var showingOverview = false
     @State private var isHovering = false
     @State private var showingDatePicker = false
+    @State private var showingShareSheet = false
     @State private var customWatchDate: Date = Date()
     private let cachedDateString: String
 
@@ -917,6 +918,15 @@ private struct EpisodeCube: View {
 
     private func saveWatchDate(_ date: Date) {
         TrackingCommands.updateWatchDate(date, for: episode)
+    }
+
+    /// Close the info popover first; presenting a sheet while a popover is
+    /// still dismissing on macOS leaves the sheet detached from its window.
+    private func prepareShare() {
+        showingOverview = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            showingShareSheet = true
+        }
     }
 
     var body: some View {
@@ -1035,6 +1045,14 @@ private struct EpisodeCube: View {
                         Label("Edit Watch Date...", systemImage: "calendar")
                     }
                 }
+
+                Divider()
+
+                Button {
+                    prepareShare()
+                } label: {
+                    Label("Share Episode…", systemImage: "square.and.arrow.up")
+                }
             }
             .popover(isPresented: $showingDatePicker) {
                 datePickerPopover
@@ -1063,6 +1081,12 @@ private struct EpisodeCube: View {
         }
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: episode.isWatched)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovering)
+        .sheet(isPresented: $showingShareSheet) {
+            EpisodeSharePopup(
+                episode: episode,
+                onDismiss: { showingShareSheet = false }
+            )
+        }
     }
 
     // MARK: - Popover
@@ -1161,10 +1185,29 @@ private struct EpisodeCube: View {
                 }
                 .padding(.top, 4)
             }
+
+            HStack {
+                Spacer()
+                Button {
+                    prepareShare()
+                } label: {
+                    Label("Share Episode", systemImage: "square.and.arrow.up")
+                        .font(AppTheme.Font.caption2)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(accent))
+                }
+                .buttonStyle(.plain)
+                .contentShape(Capsule())
+                .help("Share this episode")
+                .accessibilityLabel("Share episode")
+            }
+            .padding(.top, 2)
         }
         .padding(14)
         .frame(width: 280)
-        .frame(maxHeight: 180)
+        .frame(maxHeight: 220)
     }
 
     @ViewBuilder

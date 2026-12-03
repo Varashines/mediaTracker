@@ -652,6 +652,33 @@ actor APIClient {
         return try await task.value
     }
 
+    /// Full episode details, fetched on demand for share cards. The season
+    /// endpoint only returns the brief fields, so the still image is not
+    /// otherwise available without persisting it on `TVEpisode`.
+    func fetchEpisodeDetails(
+        tmdbID: Int,
+        seasonNumber: Int,
+        episodeNumber: Int,
+        force: Bool = false
+    ) async throws -> TMDBEpisodeDetails {
+        let cacheKey = "episode_details_\(tmdbID)_\(seasonNumber)_\(episodeNumber).json"
+        if !force,
+           let cachedData = await getCachedData(forKey: cacheKey, ttl: .days7),
+           let decoded = try? decoder.decode(TMDBEpisodeDetails.self, from: cachedData) {
+            return decoded
+        }
+
+        return try await executeWithRetry {
+            let (data, response) = try await self.dataFromTMDB(
+                path: "/tv/\(tmdbID)/season/\(seasonNumber)/episode/\(episodeNumber)",
+                force: force
+            )
+            try self.validateResponse(response)
+            self.saveToCache(data: data, forKey: cacheKey)
+            return try self.decoder.decode(TMDBEpisodeDetails.self, from: data)
+        }
+    }
+
     /// Fetches per-season aggregate credits (regulars + supporting cast with
     /// per-season episode counts) from /tv/{id}/season/{n}/aggregate_credits.
     func fetchSeasonAggregateCredits(tmdbID: Int, seasonNumber: Int, force: Bool = false) async throws -> [SeasonAggregateCastResult] {
