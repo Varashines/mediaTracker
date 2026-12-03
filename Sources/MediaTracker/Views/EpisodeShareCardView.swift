@@ -12,6 +12,9 @@ struct EpisodeShareMetadata {
     let absoluteEpisodeNumber: Int?
     let episodeName: String
     let overview: String
+    /// Series title logo (custom pick preferred by `effectiveLogoURL`). Nil when
+    /// the show has no logo, in which case the card shows the title text.
+    let logoURL: URL?
     let airDateText: String?
     let runtimeText: String?
     let fallbackArtworkURL: URL?
@@ -33,22 +36,18 @@ struct EpisodeShareCardView: View {
     var artworkURL: URL? = nil
     /// When true the badge reads `100TH EPISODE` instead of `S6 · E7`.
     var showAbsoluteNumber = false
-    /// The overview is optional so the card can stay compact for quick shares.
+    /// The overview is optional so quick shares can stay uncluttered.
     var showsOverview = true
+    /// Prefer the series title logo over its name. Falls back to text when the
+    /// show has no logo.
+    var showsLogo = true
 
-    private static let width: CGFloat = 400
-    private static let compactHeight: CGFloat = 480
-    private static let expandedHeight: CGFloat = 560
+    /// 16:10 landscape. A full-bleed still means hiding the overview never
+    /// leaves an empty block the way the old portrait card did.
+    static let cardSize = CGSize(width: 640, height: 400)
 
-    /// 4:5 without the overview, slightly taller when the blurb is shown. The
-    /// old fixed 700pt card looked empty once the overview was removed.
-    static func cardSize(showsOverview: Bool, hasOverview: Bool) -> CGSize {
-        CGSize(width: width, height: (showsOverview && hasOverview) ? expandedHeight : compactHeight)
-    }
-
-    var cardSize: CGSize {
-        Self.cardSize(showsOverview: showsOverview, hasOverview: !metadata.overview.isEmpty)
-    }
+    private var themeColor: Color { metadata.themeColor }
+    private var secondaryColor: Color { metadata.secondaryColor ?? metadata.themeColor }
 
     private var resolvedArtworkURL: URL? {
         artworkURL ?? metadata.fallbackArtworkURL
@@ -74,65 +73,26 @@ struct EpisodeShareCardView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            headerBar
+        ZStack(alignment: .bottomLeading) {
+            backdrop
 
-            VStack(alignment: .leading, spacing: 12) {
-                Text(metadata.seriesTitle.uppercased())
-                    .font(.system(size: 11, weight: .black, design: .monospaced))
-                    .kerning(1.6)
-                    .foregroundStyle(metadata.themeColor.highContrastAccent(colorScheme: .dark))
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-
-                artwork
-
-                Text(metadata.episodeName)
-                    .font(.system(size: metadata.episodeName.count > 42 ? 20 : 24, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-                    .lineLimit(3)
-                    .minimumScaleFactor(0.8)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .multilineTextAlignment(.leading)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-
-                metadataRow
-
-                if showsOverview, !metadata.overview.isEmpty {
-                    Text(metadata.overview)
-                        .font(.system(size: 12, weight: .medium, design: .rounded))
-                        .foregroundStyle(.white.opacity(0.72))
-                        .lineSpacing(3)
-                        .lineLimit(4)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                }
+            VStack(alignment: .leading, spacing: 0) {
+                headerBar
+                Spacer(minLength: 12)
+                textBlock
             }
-            .padding(.top, 16)
-
-            Spacer(minLength: 8)
-
-            footer
+            .padding(20)
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 16)
-        .frame(width: cardSize.width, height: cardSize.height)
-        .background {
-            ShareCardBackdrop(
-                style: .recap,
-                accent: metadata.themeColor,
-                secondary: metadata.secondaryColor ?? metadata.themeColor
-            )
-        }
+        .frame(width: Self.cardSize.width, height: Self.cardSize.height)
         .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
         .overlay(
             RoundedRectangle(cornerRadius: 28, style: .continuous)
                 .stroke(
                     LinearGradient(
                         colors: [
-                            metadata.themeColor.opacity(0.80),
+                            themeColor.opacity(0.80),
                             Color.white.opacity(0.40),
-                            (metadata.secondaryColor ?? metadata.themeColor).opacity(0.60),
+                            secondaryColor.opacity(0.60),
                             Color.white.opacity(0.15)
                         ],
                         startPoint: .topLeading,
@@ -142,6 +102,30 @@ struct EpisodeShareCardView: View {
                 )
         )
         .environment(\.colorScheme, .dark)
+    }
+
+    // MARK: - Backdrop
+
+    private var backdrop: some View {
+        CachedImage(url: resolvedArtworkURL, targetSize: nil) { _ in
+        } placeholder: {
+            ShareCardBackdrop(style: .recap, accent: themeColor, secondary: secondaryColor)
+        }
+        .aspectRatio(contentMode: .fill)
+        .frame(width: Self.cardSize.width, height: Self.cardSize.height)
+        .clipped()
+        .overlay(
+            LinearGradient(
+                stops: [
+                    .init(color: .black.opacity(0.55), location: 0.0),
+                    .init(color: .black.opacity(0.06), location: 0.28),
+                    .init(color: .black.opacity(0.18), location: 0.55),
+                    .init(color: .black.opacity(0.92), location: 1.0)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        )
     }
 
     // MARK: - Header
@@ -155,15 +139,15 @@ struct EpisodeShareCardView: View {
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 24, height: 24)
                         .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
-                        .shadow(color: metadata.themeColor.opacity(0.4), radius: 4, x: 0, y: 2)
+                        .shadow(color: themeColor.opacity(0.4), radius: 4, x: 0, y: 2)
                 } else {
                     ZStack {
                         RoundedRectangle(cornerRadius: 6, style: .continuous)
-                            .fill(metadata.themeColor.opacity(0.18))
+                            .fill(themeColor.opacity(0.22))
                             .frame(width: 24, height: 24)
                         Image(systemName: "sparkles.tv")
                             .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(metadata.themeColor)
+                            .foregroundStyle(.white)
                     }
                 }
 
@@ -184,54 +168,75 @@ struct EpisodeShareCardView: View {
                     .font(.system(size: 10, weight: .black, design: .monospaced))
                     .kerning(0.8)
             }
-            .foregroundStyle(.white.opacity(0.95))
+            .foregroundStyle(.white)
             .padding(.horizontal, 10)
             .padding(.vertical, 4)
             .background(
                 Capsule()
-                    .fill(metadata.themeColor.opacity(0.32))
-                    .overlay(Capsule().stroke(metadata.themeColor.opacity(0.65), lineWidth: 0.8))
+                    .fill(themeColor.opacity(0.38))
+                    .overlay(Capsule().stroke(.white.opacity(0.28), lineWidth: 0.8))
             )
+        }
+        .shadow(color: .black.opacity(0.45), radius: 4, x: 0, y: 1)
+    }
+
+    // MARK: - Text
+
+    private var textBlock: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            seriesTitleView
+
+            Text(metadata.episodeName)
+                .font(.system(size: metadata.episodeName.count > 42 ? 22 : 26, weight: .bold, design: .rounded))
+                .foregroundStyle(.white)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+            metadataRow
+
+            if showsOverview, !metadata.overview.isEmpty {
+                Text(metadata.overview)
+                    .font(.system(size: 12, weight: .medium, design: .rounded))
+                    .foregroundStyle(.white.opacity(0.78))
+                    .lineSpacing(3)
+                    .lineLimit(3)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 2)
+            }
+
+            footer
+                .padding(.top, 8)
+        }
+        .shadow(color: .black.opacity(0.5), radius: 5, x: 0, y: 1)
+    }
+
+    @ViewBuilder
+    private var seriesTitleView: some View {
+        if showsLogo, let logoURL = metadata.logoURL {
+            CachedImage(url: logoURL, targetSize: .titleLogoLarge, priority: .critical) { _ in
+            } placeholder: {
+                seriesTitleText
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            }
+            .aspectRatio(contentMode: .fit)
+            .frame(maxWidth: 320, maxHeight: 64, alignment: .leading)
+            .shadow(color: .black.opacity(0.55), radius: 5, x: 0, y: 1)
+            .accessibilityLabel(metadata.seriesTitle)
+        } else {
+            seriesTitleText
         }
     }
 
-    // MARK: - Artwork
-
-    private var artwork: some View {
-        CachedImage(url: resolvedArtworkURL, targetSize: nil) { _ in
-        } placeholder: {
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(metadata.themeColor.opacity(0.15))
-                .overlay(
-                    Image(systemName: "sparkles.tv")
-                        .font(.system(size: 40))
-                        .foregroundStyle(metadata.themeColor.opacity(0.4))
-                )
-        }
-        .aspectRatio(contentMode: .fill)
-        .frame(width: cardSize.width - 32, height: 207)
-        .clipped()
-        .overlay(alignment: .bottom) {
-            LinearGradient(
-                colors: [.clear, .black.opacity(0.35)],
-                startPoint: .center,
-                endPoint: .bottom
-            )
-        }
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
-        .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .stroke(
-                    LinearGradient(
-                        colors: [Color.white.opacity(0.40), metadata.themeColor.opacity(0.30), Color.white.opacity(0.15)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    ),
-                    lineWidth: 1
-                )
-        )
-        .shadow(color: metadata.themeColor.opacity(0.55), radius: 24, x: 0, y: 12)
-        .shadow(color: .black.opacity(0.65), radius: 12, x: 0, y: 6)
+    private var seriesTitleText: some View {
+        Text(metadata.seriesTitle.uppercased())
+            .font(.system(size: 11, weight: .black, design: .monospaced))
+            .kerning(1.6)
+            .foregroundStyle(themeColor.highContrastAccent(colorScheme: .dark))
+            .lineLimit(1)
+            .truncationMode(.tail)
     }
 
     // MARK: - Metadata
@@ -242,20 +247,20 @@ struct EpisodeShareCardView: View {
                 Text(airDate.uppercased())
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .kerning(0.8)
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(.white.opacity(0.86))
             }
 
             if metadata.airDateText != nil && metadata.runtimeText != nil {
                 Text("·")
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
-                    .foregroundStyle(.white.opacity(0.45))
+                    .foregroundStyle(.white.opacity(0.5))
             }
 
             if let runtime = metadata.runtimeText {
                 Text(runtime.uppercased())
                     .font(.system(size: 10, weight: .bold, design: .monospaced))
                     .kerning(0.8)
-                    .foregroundStyle(.white.opacity(0.82))
+                    .foregroundStyle(.white.opacity(0.86))
             }
         }
     }
@@ -275,17 +280,17 @@ struct EpisodeShareCardView: View {
                 .foregroundStyle(.white)
                 .padding(.horizontal, 12)
                 .padding(.vertical, 6)
-                .background(Capsule().fill(Color.semanticGreen(for: .dark).opacity(0.35)))
-                .overlay(Capsule().stroke(Color.semanticGreen(for: .dark).opacity(0.65), lineWidth: 1))
+                .background(Capsule().fill(Color.semanticGreen(for: .dark).opacity(0.40)))
+                .overlay(Capsule().stroke(Color.semanticGreen(for: .dark).opacity(0.70), lineWidth: 1))
             } else {
                 Text("NOT WATCHED YET")
                     .font(.system(size: 9.5, weight: .black, design: .monospaced))
                     .kerning(1.0)
-                    .foregroundStyle(.white.opacity(0.65))
+                    .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(.white.opacity(0.10)))
-                    .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 1))
+                    .background(Capsule().fill(.black.opacity(0.28)))
+                    .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
             }
 
             Spacer()
@@ -294,7 +299,7 @@ struct EpisodeShareCardView: View {
                 Text(network.uppercased())
                     .font(.system(size: 9.5, weight: .black, design: .monospaced))
                     .kerning(1.1)
-                    .foregroundStyle(.white.opacity(0.75))
+                    .foregroundStyle(.white.opacity(0.82))
                     .lineLimit(1)
             }
         }
@@ -307,6 +312,6 @@ struct EpisodeShareCardView: View {
 
     @MainActor
     func renderToImage() -> NSImage? {
-        renderToNSImage(width: cardSize.width, height: cardSize.height)
+        renderToNSImage(width: Self.cardSize.width, height: Self.cardSize.height)
     }
 }

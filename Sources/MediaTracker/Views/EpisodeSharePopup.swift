@@ -23,6 +23,7 @@ struct EpisodeSharePopup: View {
     @State private var selectedArtworkID: String?
     @State private var showsOverview = true
     @State private var showsAbsoluteNumber = false
+    @State private var showsLogo = true
     @State private var customShareImage: NSImage?
     @State private var showCustomShareMenu = false
     @FocusState private var closeButtonFocused: Bool
@@ -31,12 +32,9 @@ struct EpisodeSharePopup: View {
         artworkOptions.first { $0.id == selectedArtworkID }?.url
     }
 
-    private func cardSize(for metadata: EpisodeShareMetadata) -> CGSize {
-        EpisodeShareCardView.cardSize(
-            showsOverview: showsOverview,
-            hasOverview: !metadata.overview.isEmpty
-        )
-    }
+    /// The card exports at 640×400; the sheet shows it at just under half size
+    /// so it fits the 360pt panel.
+    private let previewScale: CGFloat = 0.47
 
     var body: some View {
         ZStack {
@@ -87,15 +85,18 @@ struct EpisodeSharePopup: View {
             headerRow
 
             if let metadata {
-                let size = cardSize(for: metadata)
                 EpisodeShareCardView(
                     metadata: metadata,
                     artworkURL: selectedArtworkURL,
                     showAbsoluteNumber: showsAbsoluteNumber,
-                    showsOverview: showsOverview
+                    showsOverview: showsOverview,
+                    showsLogo: showsLogo
                 )
-                .scaleEffect(0.62)
-                .frame(width: size.width * 0.62, height: size.height * 0.62)
+                .scaleEffect(previewScale)
+                .frame(
+                    width: EpisodeShareCardView.cardSize.width * previewScale,
+                    height: EpisodeShareCardView.cardSize.height * previewScale
+                )
                 .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
 
                 if artworkOptions.count > 1 {
@@ -206,6 +207,13 @@ struct EpisodeSharePopup: View {
 
     private func optionsRow(_ metadata: EpisodeShareMetadata) -> some View {
         HStack(spacing: 8) {
+            if metadata.logoURL != nil {
+                optionPill("LOGO", icon: "photo", isOn: showsLogo) {
+                    showsLogo.toggle()
+                }
+                .help("Use the series title logo instead of the show name")
+            }
+
             if !metadata.overview.isEmpty {
                 optionPill("OVERVIEW", icon: "text.alignleft", isOn: showsOverview) {
                     showsOverview.toggle()
@@ -257,15 +265,17 @@ struct EpisodeSharePopup: View {
     }
 
     private var loadingState: some View {
-        let size = EpisodeShareCardView.cardSize(showsOverview: false, hasOverview: false)
-        return VStack(spacing: 14) {
+        VStack(spacing: 14) {
             ProgressView()
                 .controlSize(.regular)
             Text("Fetching episode artwork…")
                 .font(.system(size: 11, weight: .medium))
                 .foregroundStyle(.secondary)
         }
-        .frame(width: size.width * 0.62, height: size.height * 0.62)
+        .frame(
+            width: EpisodeShareCardView.cardSize.width * previewScale,
+            height: EpisodeShareCardView.cardSize.height * previewScale
+        )
     }
 
     private func shareButton(_ metadata: EpisodeShareMetadata) -> some View {
@@ -274,7 +284,8 @@ struct EpisodeSharePopup: View {
                 metadata: metadata,
                 artworkURL: selectedArtworkURL,
                 showAbsoluteNumber: showsAbsoluteNumber,
-                showsOverview: showsOverview
+                showsOverview: showsOverview,
+                showsLogo: showsLogo
             )
             if let image = card.renderToImage() {
                 customShareImage = image
@@ -336,11 +347,19 @@ struct EpisodeSharePopup: View {
         selectedArtworkID = options.first?.id
 
         let fallbackURL = (item?.backdropURL ?? item?.effectivePosterURL).flatMap(URL.init(string:))
+        let logoURL = item?.effectiveLogoURL.flatMap(URL.init(string:))
 
         // `ImageRenderer` does not run `.task`, so the card would export with a
         // placeholder unless every selectable still is already in the memory cache.
         for url in options.map(\.url) + [fallbackURL].compactMap({ $0 }) {
             _ = await ImageCache.shared.get(forKey: url.absoluteString, priority: .critical)
+        }
+        if let logoURL {
+            _ = await ImageCache.shared.get(
+                forKey: logoURL.absoluteString,
+                targetSize: .titleLogoLarge,
+                priority: .critical
+            )
         }
 
         metadata = makeMetadata(details: details, item: item, tv: tv, fallbackURL: fallbackURL)
@@ -380,6 +399,7 @@ struct EpisodeSharePopup: View {
             absoluteEpisodeNumber: absoluteEpisodeNumber(in: tv),
             episodeName: name,
             overview: overview,
+            logoURL: item?.effectiveLogoURL.flatMap(URL.init(string:)),
             airDateText: airDate?.formatted(date: .abbreviated, time: .omitted),
             runtimeText: (runtime ?? 0) > 0 ? DateUtils.formatRuntime(runtime) : nil,
             fallbackArtworkURL: fallbackURL,
