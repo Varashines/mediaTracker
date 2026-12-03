@@ -118,8 +118,8 @@ struct TastePill: View {
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { isHovered = $0 }
         // One spring drives hover + selection so enter, exit, and taste change stay in sync.
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
-        .animation(AppTheme.Animation.springSnappy, value: isSelected)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
     }
 }
 

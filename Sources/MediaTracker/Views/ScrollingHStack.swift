@@ -6,8 +6,7 @@ struct ScrollingHStack<Content: View>: View {
     var state: CarouselScrollState
     @ViewBuilder let content: () -> Content
 
-    @State private var lastMinX: CGFloat = 0
-    @State private var lastTimestamp: Date = .distantPast
+    @State private var tracker = ScrollTracker()
     @State private var scrollTask: Task<Void, Never>?
 
     private let velocityThreshold: CGFloat = 30
@@ -15,6 +14,7 @@ struct ScrollingHStack<Content: View>: View {
     private let progressDeltaThreshold: Double = 0.02
 
     @State private var isHoveringRow = false
+    @State private var isScrollable = false
     @State private var scrollPosition = ScrollPosition(edge: .leading)
 
     var body: some View {
@@ -33,11 +33,11 @@ struct ScrollingHStack<Content: View>: View {
             .scrollClipDisabled(!state.isFastScrolling)
 
             // Mouse Scroll Assist Chevrons: subtle floating arrows on hover
-            if isHoveringRow {
+            if isHoveringRow && isScrollable {
                 HStack {
                     if state.progress > 0.02 {
                         carouselScrollArrow(direction: .left) {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 scrollBy(delta: -480)
                             }
                         }
@@ -45,7 +45,7 @@ struct ScrollingHStack<Content: View>: View {
                     Spacer()
                     if state.progress < 0.98 {
                         carouselScrollArrow(direction: .right) {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 scrollBy(delta: 480)
                             }
                         }
@@ -59,41 +59,52 @@ struct ScrollingHStack<Content: View>: View {
         .onScrollGeometryChange(for: ScrollGeometry.self) { geo in
             geo
         } action: { _, geo in
-            let maxScroll = max(1, geo.contentSize.width - geo.containerSize.width)
+            let contentWidth = geo.contentSize.width - geo.containerSize.width
+            let maxScroll = max(1, contentWidth)
+            let scrollable = contentWidth > 1
+            // A per-frame State write would invalidate the whole row even when
+            // the value did not change.
+            if isScrollable != scrollable { isScrollable = scrollable }
             // contentOffset.x grows from 0 → positive as you scroll right.
             // (The old minX preference went negative — do not negate here.)
             let offsetX = geo.contentOffset.x
-            currentOffsetX = offsetX
+            tracker.currentOffsetX = offsetX
             let newProgress = min(1.0, Double(max(0, offsetX) / maxScroll))
             if newProgress == 0.0 || newProgress == 1.0 || abs(state.progress - newProgress) > progressDeltaThreshold {
                 state.progress = newProgress
             }
 
             let now = Date()
-            let dt = max(now.timeIntervalSince(lastTimestamp), 1.0 / 120.0)
-            let velocity = abs(offsetX - lastMinX) / CGFloat(dt)
-            lastMinX = offsetX
-            lastTimestamp = now
+            let dt = max(now.timeIntervalSince(tracker.lastTimestamp), 1.0 / 120.0)
+            let velocity = abs(offsetX - tracker.lastOffsetX) / CGFloat(dt)
+            tracker.lastOffsetX = offsetX
+            tracker.lastTimestamp = now
 
             if velocity > velocityThreshold && !state.isFastScrolling {
                 state.isFastScrolling = true
             }
 
-            // Coalesce clear: one Task per gesture window; no animation on clear
-            // (withAnimation on fast-scroll clear re-renders header + env children).
-            scrollTask?.cancel()
-            scrollTask = Task { @MainActor in
-                try? await Task.sleep(nanoseconds: 150_000_000)
-                guard !Task.isCancelled else { return }
-                state.isFastScrolling = false
+            // One debounce task per gesture, not one per geometry frame. The task
+            // waits until the last timestamp is quiet, then clears the fast-scroll
+            // state; a new frame only refreshes `lastTimestamp`.
+            if scrollTask == nil {
+                scrollTask = Task { @MainActor in
+                    while !Task.isCancelled {
+                        try? await Task.sleep(nanoseconds: 150_000_000)
+                        guard !Task.isCancelled else { return }
+                        if Date().timeIntervalSince(tracker.lastTimestamp) >= 0.15 {
+                            state.isFastScrolling = false
+                            scrollTask = nil
+                            return
+                        }
+                    }
+                }
             }
         }
     }
 
-    @State private var currentOffsetX: CGFloat = 0
-
     private func scrollBy(delta: CGFloat) {
-        let newX = max(0, currentOffsetX + delta)
+        let newX = max(0, tracker.currentOffsetX + delta)
         scrollPosition.scrollTo(point: CGPoint(x: newX, y: 0))
     }
 
@@ -123,4 +134,15 @@ struct ScrollingHStack<Content: View>: View {
         .padding(-AppTheme.Spacing.mini)
         .accessibilityLabel(direction == .left ? "Scroll left" : "Scroll right")
     }
+}
+
+/// Non-observed scroll bookkeeping.
+///
+/// These values change on every scroll frame; keeping them in `@State` invalidated
+/// the whole card row even though the body never renders them. Only threshold
+/// crossings are published through `CarouselScrollState`.
+final class ScrollTracker {
+    var currentOffsetX: CGFloat = 0
+    var lastOffsetX: CGFloat = 0
+    var lastTimestamp: Date = .distantPast
 }

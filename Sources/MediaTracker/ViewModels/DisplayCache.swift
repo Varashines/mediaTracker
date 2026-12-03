@@ -7,6 +7,10 @@ class DisplayCache {
     var displayedItems: [MediaThumbnailMetadata] = []
     var recentlyAddedItems: [MediaThumbnailMetadata] = []
     var homeContinueWatchingItems: [MediaThumbnailMetadata] = []
+    /// True once Home has produced a result, even if both rails are legitimately
+    /// empty. Without this, an empty-but-loaded Home looks like a first load on
+    /// every refresh and is repeatedly replaced by a skeleton.
+    var homeLoaded = false
     var groupedItems: [(String, [MediaThumbnailMetadata])] = []
     var recommendations: [MediaThumbnailMetadata] = []
     /// True once a recommendations fetch has settled (even empty), so the
@@ -22,6 +26,7 @@ class DisplayCache {
         displayedItems = []
         recentlyAddedItems = []
         homeContinueWatchingItems = []
+        homeLoaded = false
         groupedItems = []
         recommendations = []
         recommendationsFetched = false

@@ -33,7 +33,7 @@ struct HoverScaleEffect: ViewModifier {
                         radius: isHovered ? shadowRadius : 0,
                         y: isHovered ? shadowY : 0
                     )
-                    .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                    .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
             }
             .onHover { isHovered = $0 }
     }

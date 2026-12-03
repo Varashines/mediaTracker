@@ -311,7 +311,7 @@ struct SmartCollectionsHubView: View {
         await HubCountsCache.shared.save(counts: smartCounts, customCounts: customCounts, version: token)
         await MainActor.run {
             lastCountsToken = token
-            withAnimation(AppTheme.Animation.easeInOut) {
+            AppTheme.Animation.with(AppTheme.Animation.easeInOut) {
                 self.counts = smartCounts
                 self.customSmartCounts = customCounts
                 self.countsLoaded = true
@@ -362,7 +362,7 @@ private struct HoverIconButton: View {
         }
         .buttonStyle(.plain)
         .onHover { isButtonHovered = $0 }
-        .animation(AppTheme.Animation.springSnappy, value: isButtonHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isButtonHovered)
         .accessibilityLabel(label)
     }
 }
@@ -414,7 +414,7 @@ private struct SmartCollectionCard: View {
 
                         HoverIconButton(systemImage: (collection?.isPinned ?? isPinned) ? "pin.fill" : "pin", color: accentColor, label: (collection?.isPinned ?? isPinned) ? "Unpin collection" : "Pin collection") {
                             if let collection = collection {
-                                withAnimation(AppTheme.Animation.springSnappy) {
+                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                     collection.isPinned.toggle()
                                 }
                                 SaveCoordinator.shared.requestSave(modelContext)
@@ -472,7 +472,7 @@ private struct SmartCollectionCard: View {
         .scaleEffect(isHovered ? 1.04 : 1.0)
         // Shadow already conditional above; keep scale+shadow animation always
         // attached so hover interpolates instead of popping.
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous))
         .onTapGesture {
             action()
@@ -487,7 +487,7 @@ private struct SmartCollectionCard: View {
         .contextMenu {
             if let collection = collection {
                 Button {
-                    withAnimation(AppTheme.Animation.springSnappy) { collection.isPinned.toggle() }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { collection.isPinned.toggle() }
                 } label: {
                     Label(collection.isPinned ? "Unpin from Sidebar" : "Pin to Sidebar", systemImage: collection.isPinned ? "pin.slash.fill" : "pin")
                 }

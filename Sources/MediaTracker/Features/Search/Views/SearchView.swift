@@ -49,7 +49,7 @@ struct SearchView: View {
         if AppThemeCoordinator.isReducingVisualEffects {
             viewModel.filter.searchSourceFilter = target
         } else {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 viewModel.filter.searchSourceFilter = target
             }
         }
@@ -351,8 +351,8 @@ struct SearchView: View {
                 // Identity only on type change; the full-tree .id(selectedType)
                 // forced a complete recreate of every result cell on each
                 // filter tab switch.
-                .animation(AppTheme.Animation.easeInOut, value: selectedType)
-                .animation(AppTheme.Animation.easeInOut, value: isOnlineOnly)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: selectedType)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: isOnlineOnly)
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
@@ -402,7 +402,7 @@ struct SearchView: View {
             order: 0
         )
         return CastMemberCard(member: member, themeColor: AppTheme.Colors.accent) {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 searchVM.selectPerson(person)
             }
         }
@@ -452,7 +452,7 @@ struct SearchView: View {
 
                 if searchVM.castCrewResults.count > SearchViewModel.castCrewCap {
                     Button {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             searchVM.castCrewShowingAll.toggle()
                         }
                     } label: {
@@ -516,7 +516,7 @@ struct SearchView: View {
                         ForEach(recentSearches, id: \.self) { query in
                             HStack(spacing: 6) {
                                 Button {
-                                    withAnimation(AppTheme.Animation.springSnappy) {
+                                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                         searchText = query
                                         addRecentSearch(query)
                                     }
@@ -530,7 +530,7 @@ struct SearchView: View {
                                 .buttonStyle(.plain)
 
                                 Button {
-                                    withAnimation(AppTheme.Animation.springSnappy) {
+                                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                         removeRecentSearch(query)
                                     }
                                 } label: {
@@ -562,7 +562,7 @@ struct SearchView: View {
                 FlowLayout(spacing: 8) {
                     ForEach(popularSearches, id: \.self) { query in
                         Button {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 searchText = query
                                 addRecentSearch(query)
                             }

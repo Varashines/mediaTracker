@@ -37,6 +37,9 @@ struct MediaThumbnailView: View, Equatable {
         lhs.capturedWatchProgress == rhs.capturedWatchProgress &&
         lhs.capturedIsUpcoming == rhs.capturedIsUpcoming &&
         lhs.capturedGridBadgeText == rhs.capturedGridBadgeText &&
+        lhs.capturedSmartBadgeLabel == rhs.capturedSmartBadgeLabel &&
+        lhs.capturedIsSparkleBadge == rhs.capturedIsSparkleBadge &&
+        lhs.capturedRemainingCount == rhs.capturedRemainingCount &&
         lhs.capturedNextAiringDate == rhs.capturedNextAiringDate &&
         lhs.capturedDisplayYear == rhs.capturedDisplayYear &&
         lhs.mode == rhs.mode &&
@@ -64,6 +67,9 @@ struct MediaThumbnailView: View, Equatable {
     private let capturedWatchProgress: String?
     private let capturedIsUpcoming: Bool
     private let capturedGridBadgeText: String?
+    private let capturedSmartBadgeLabel: String?
+    private let capturedIsSparkleBadge: Bool
+    private let capturedRemainingCount: Int?
     private let capturedNextAiringDate: Date?
     private let capturedDisplayYear: String?
 
@@ -124,6 +130,9 @@ struct MediaThumbnailView: View, Equatable {
         self.capturedWatchProgress = item.storedWatchProgressLabel
         self.capturedIsUpcoming = item.isUpcoming
         self.capturedGridBadgeText = item.badgeText
+        self.capturedSmartBadgeLabel = item.storedSmartBadgeLabel
+        self.capturedIsSparkleBadge = item.storedSmartBadgeIsSparkle
+        self.capturedRemainingCount = item.remainingEpisodesCount
         self.capturedNextAiringDate = item.cachedNextAiringDate
         self.capturedDisplayYear = item.releaseDate.flatMap { Calendar.current.dateComponents([.year], from: $0).year.map { String($0) } }
     }
@@ -165,6 +174,9 @@ struct MediaThumbnailView: View, Equatable {
         self.capturedWatchProgress = metadata.watchProgress
         self.capturedIsUpcoming = metadata.isUpcoming
         self.capturedGridBadgeText = metadata.badgeText
+        self.capturedSmartBadgeLabel = metadata.smartBadgeLabel
+        self.capturedIsSparkleBadge = metadata.isSparkleBadge
+        self.capturedRemainingCount = metadata.remainingCount
         self.capturedNextAiringDate = metadata.nextAiringDate
         self.capturedDisplayYear = metadata.displayYear
     }
@@ -194,6 +206,9 @@ struct MediaThumbnailView: View, Equatable {
         self.capturedWatchProgress = nil
         self.capturedIsUpcoming = false
         self.capturedGridBadgeText = nil
+        self.capturedSmartBadgeLabel = nil
+        self.capturedIsSparkleBadge = false
+        self.capturedRemainingCount = nil
         self.capturedNextAiringDate = parsedReleaseDate
         self.capturedDisplayYear = parsedReleaseDate.flatMap { Calendar.current.dateComponents([.year], from: $0).year.map { String($0) } }
     }
@@ -335,8 +350,8 @@ struct MediaThumbnailView: View, Equatable {
                 }
                 .if(!AppThemeCoordinator.isReducingVisualEffects) {
                     $0.transition(.scale.combined(with: .opacity))
-                     .animation(AppTheme.Animation.springSnappy, value: capturedState)
-                     .animation(AppTheme.Animation.springSnappy, value: capturedGridBadgeText)
+                     .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: capturedState)
+                     .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: capturedGridBadgeText)
                 }
                 Spacer()
             }
@@ -377,7 +392,9 @@ struct MediaThumbnailView: View, Equatable {
                 // precision (hover keeps 0.9s for crossfade). Without this gate
                 // every upcoming card runs a 900ms timer forever.
                 TimelineView(.animation(
-                    minimumInterval: effectiveHover ? 0.9 : 60,
+                    // No-poster cells keep their metadata visible, but they do
+                    // not need the hover countdown cadence forever.
+                    minimumInterval: isHovered ? 0.9 : 60,
                     paused: effectiveFastScrolling
                 )) { context in
                     let now = context.date
@@ -417,7 +434,7 @@ struct MediaThumbnailView: View, Equatable {
                 }
                 .padding(.bottom, 12)
                 .padding(.horizontal, 8)
-                .animation(AppTheme.Animation.springSnappy, value: effectiveHover)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: effectiveHover)
             }
 
             // Continue Watching keeps one useful detail pinned below the poster:
@@ -433,7 +450,7 @@ struct MediaThumbnailView: View, Equatable {
                 }
                 .padding(.bottom, 12)
                 .padding(.horizontal, 8)
-                .animation(AppTheme.Animation.springSnappy, value: effectiveHover)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: effectiveHover)
             }
         }
 
@@ -575,7 +592,7 @@ struct MediaThumbnailView: View, Equatable {
             if state != .completed {
                 Button {
                     if let item = modelContext.model(for: itemID) as? MediaItem {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             if item.type == .tvShow {
                                 item.markLoadedEpisodesAsWatched()
                                 let container = modelContext.container
@@ -611,7 +628,7 @@ struct MediaThumbnailView: View, Equatable {
                 targetState in
                 Button(targetState.displayName) {
                     if let item = modelContext.model(for: itemID) as? MediaItem {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             // The state setter performs the badge/searchable cache sync itself.
                             item.state = targetState
                             item.lastUpdated = Date()
@@ -624,7 +641,7 @@ struct MediaThumbnailView: View, Equatable {
         }
 
         Button(role: .destructive) {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 isRemoved = true
                 FeedbackManager.shared.trigger(.removeFromLibrary)
             }

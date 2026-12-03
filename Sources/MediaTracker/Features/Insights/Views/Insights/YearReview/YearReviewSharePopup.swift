@@ -86,8 +86,8 @@ struct YearReviewSharePopup: View {
             selectedTitleIDs = automaticTitleIDs
             await loadSelectedPosters()
         }
-        .animation(AppTheme.Animation.springGentle, value: showsPicker)
-        .animation(AppTheme.Animation.springGentle, value: showsShareMenu)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springGentle), value: showsPicker)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springGentle), value: showsShareMenu)
     }
 
     private var previewPanel: some View {

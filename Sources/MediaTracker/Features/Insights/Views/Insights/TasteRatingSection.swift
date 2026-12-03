@@ -79,7 +79,7 @@ struct TasteRatingSection: View {
             }
             .chartLegend(.hidden)
             .frame(width: 185, height: 185)
-            .animation(AppTheme.Animation.chartReveal, value: distribution.map(\.count))
+            .animation(AppTheme.Animation.adaptive(AppTheme.Animation.chartReveal), value: distribution.map(\.count))
 
             if let top = topSegment {
                 VStack(spacing: 0) {

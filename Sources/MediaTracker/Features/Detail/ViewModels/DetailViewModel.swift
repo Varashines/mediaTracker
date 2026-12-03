@@ -190,9 +190,11 @@ class DetailViewModel {
         isRefreshing = true
         let rawID = item.id
 
-        Task { [weak self] in
+        refreshTask?.cancel()
+        refreshTask = Task { [weak self] in
             let backgroundService = BackgroundDataService(modelContainer: context.container)
             let success = await backgroundService.refreshSingleItem(id: rawID, force: force)
+            guard !Task.isCancelled else { return }
 
             await MainActor.run { [weak self] in
                 guard let self = self, self.item.modelContext != nil else { return }
@@ -201,6 +203,7 @@ class DetailViewModel {
                     DataService.shared.markAsRefreshedThisSession(id: rawID)
                 }
                 self.isRefreshing = false
+                self.refreshTask = nil
             }
         }
     }
@@ -316,14 +319,17 @@ class DetailViewModel {
 
         item.customPosterURL = url
 
-        // Invalidate theme color so it re-extracts from the new poster
-        if item.themeColorSourceURL == item.posterURL {
-            item.themeColorSourceURL = url
-            item.themeColorHex = nil
-        }
+        // Invalidate every palette component, not just when the source happened to
+        // be the default poster. A custom poster already in place would otherwise
+        // keep its old accent indefinitely.
+        item.themeColorSourceURL = item.effectivePosterURL
+        item.themeColorHex = nil
+        item.themeMutedColorHex = nil
+        item.themeSecondaryColorHex = nil
 
         item.commitChange(dirty: [.badge])
         updateThemeColor()
+        Task { await extractThemeColorIfNeeded() }
         AppErrorState.shared.showToast("Poster updated", style: .success)
     }
 
@@ -336,14 +342,21 @@ class DetailViewModel {
         // it back to "no custom poster" via `effectiveCustomPosterURL`.
         item.customPosterURL = ""
 
-        // Restore theme color tracking to the default poster
-        item.themeColorSourceURL = item.posterURL
+        // The default poster needs a fresh palette too. Leaving the old hex here
+        // meant "Reset to default" could keep the custom artwork's colour.
+        item.themeColorHex = nil
+        item.themeMutedColorHex = nil
+        item.themeSecondaryColorHex = nil
+        item.themeColorSourceURL = item.effectivePosterURL
 
         item.commitChange(dirty: [.badge])
         updateThemeColor()
         AppErrorState.shared.showToast("Poster reset to default", style: .success)
 
-        Task { await adoptLatestTMDPoster() }
+        Task {
+            await adoptLatestTMDPoster()
+            await extractThemeColorIfNeeded()
+        }
     }
 
     /// Clearing the custom poster only falls back to whatever TMDB poster we
@@ -382,6 +395,8 @@ class DetailViewModel {
             // The artwork changed, so the extracted palette no longer applies.
             item.themeColorSourceURL = newURL
             item.themeColorHex = nil
+            item.themeMutedColorHex = nil
+            item.themeSecondaryColorHex = nil
             item.commitChange(dirty: [.badge])
             updateThemeColor()
 
@@ -521,10 +536,13 @@ class DetailViewModel {
         let seasonID = season.persistentModelID
         
         isRefreshing = true
-        Task { [weak self] in
+        episodesTask?.cancel()
+        episodesTask = Task { [weak self] in
             await self?.fetchEpisodesIfNeeded(for: seasonID, markAsWatched: false, force: force)
+            guard !Task.isCancelled else { return }
             await MainActor.run { [weak self] in
                 self?.isRefreshing = false
+                self?.episodesTask = nil
             }
         }
     }
@@ -541,12 +559,16 @@ class DetailViewModel {
     private var logoTask: Task<Void, Never>?
     private var posterTask: Task<Void, Never>?
     private var watchProvidersTask: Task<Void, Never>?
+    private var refreshTask: Task<Void, Never>?
+    private var episodesTask: Task<Void, Never>?
 
     func cancelTasks() {
         recsTask?.cancel()
         logoTask?.cancel()
         posterTask?.cancel()
         watchProvidersTask?.cancel()
+        refreshTask?.cancel()
+        episodesTask?.cancel()
     }
 
     typealias DetailWatchResult = TrackingCommands.NextEpisodeResult
@@ -562,7 +584,7 @@ class DetailViewModel {
     }
 
     func cycleStatus() {
-        withAnimation(AppTheme.Animation.springSnappy) {
+        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
             _ = TrackingCommands.cycleStatus(item: item)
         }
     }

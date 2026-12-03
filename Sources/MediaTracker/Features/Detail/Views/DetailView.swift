@@ -36,6 +36,7 @@ struct DetailView: View {
     /// cast data changes — sorting liveModels on every body eval was wasted work.
     @State private var cachedSeasonCast: [SeasonCastMember]?
     @State private var isLoadingSeasonCast = false
+    @State private var seasonCastTask: Task<Void, Never>?
     @FocusState private var deleteCancelFocused: Bool
     @FocusState private var synopsisCloseFocused: Bool
 
@@ -145,13 +146,15 @@ struct DetailView: View {
         guard let tv = viewModel.item.tvShowDetails, let snum = selectedSeasonNumber else { return }
         let container = modelContext.container
         let tmdbID = tv.tmdbID
+        seasonCastTask?.cancel()
         isLoadingSeasonCast = true
-        Task {
+        seasonCastTask = Task {
             let service = BackgroundDataService(modelContainer: container)
             await service.refreshSeasonCast(tmdbID: tmdbID, seasonNumber: snum)
+            guard !Task.isCancelled else { return }
             await MainActor.run {
                 isLoadingSeasonCast = false
-                refreshSeasonCastCache()
+                if selectedSeasonNumber == snum { refreshSeasonCastCache() }
             }
         }
     }
@@ -259,7 +262,7 @@ struct DetailView: View {
                             mediaType: viewModel.item.type,
                             onSelectMood: { mood in
                                 // Dismiss first so the banner reacts on the click frame.
-                                withAnimation(AppTheme.Animation.springSnappy) {
+                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                     showMoodBanner = false
                                 }
                                 viewModel.item.mood = mood.rawValue
@@ -270,7 +273,7 @@ struct DetailView: View {
                                 }
                             },
                             onDismiss: {
-                                withAnimation(AppTheme.Animation.springSnappy) {
+                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                     showMoodBanner = false
                                 }
                             }
@@ -304,6 +307,9 @@ struct DetailView: View {
 
             Button("") { dismiss() }
                 .keyboardShortcut(.leftArrow, modifiers: .command)
+                // An overlay is a modal step. Leaving its page behind it with the
+                // same shortcut dismissed the detail instead of the overlay.
+                .disabled(showDeleteConfirmation || showSharePreview || showSynopsisReader)
                 .hidden()
         }
         .overlay {
@@ -314,7 +320,7 @@ struct DetailView: View {
             if showSharePreview {
                 SharePreviewPopup(
                     item: viewModel.item,
-                    onDismiss: { withAnimation(AppTheme.Animation.springSnappy) { showSharePreview = false } }
+                    onDismiss: { AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showSharePreview = false } }
                 )
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
@@ -331,7 +337,7 @@ struct DetailView: View {
         .toolbar { detailToolbar }
         .toolbarMaterial(isSleeping: sleepManager.isAsleep)
         .toolbarRole(.editor)
-        .navigationTitle(sleepManager.isAsleep ? "" : (showNavTitle ? viewModel.item.title : "Details"))
+        .navigationTitle(showNavTitle ? viewModel.item.title : "Details")
         .onAppear {
             viewModel.refreshData()
             refreshRealSeasonCount()
@@ -345,6 +351,8 @@ struct DetailView: View {
             refreshSeasonCastCache()
         }
         .onDisappear {
+            seasonCastTask?.cancel()
+            seasonCastTask = nil
             viewModel.cancelTasks()
         }
         .userActivity("com.vara.MediaTracker.viewItem") { activity in
@@ -450,14 +458,14 @@ struct DetailView: View {
             themeColor: effectiveThemeColor,
             watchProviders: viewModel.watchProviders,
             onStatusChange: { newState in
-                if newState == .completed {
-                    viewModel.markAllAsWatched()
-                } else {
-                    if let context = viewModel.item.modelContext {
-                        SaveCoordinator.shared.requestSave(context)
-                    }
-                    MediaStateService.shared.postMediaStateChanged(itemID: viewModel.item.persistentModelID)
+                // The model's state setter owns the auto-mark preference and the
+                // watch-cycle transition. Doing it again here ignored the preference
+                // when it was off and duplicated the mark-all pass when it was on.
+                guard newState != .completed else { return }
+                if let context = viewModel.item.modelContext {
+                    SaveCoordinator.shared.requestSave(context)
                 }
+                MediaStateService.shared.postMediaStateChanged(itemID: viewModel.item.persistentModelID)
             },
             posterOptions: viewModel.posterOptions,
             hasLoadedPosterOptions: viewModel.hasLoadedPosterOptions,
@@ -675,7 +683,7 @@ struct DetailView: View {
                     .padding(.horizontal, 2)
 
                 Button {
-                    withAnimation(AppTheme.Animation.springSnappy) { showSharePreview = true }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showSharePreview = true }
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                         .frame(width: 28, height: 28)
@@ -700,7 +708,7 @@ struct DetailView: View {
                     if AppThemeCoordinator.isReducingVisualEffects {
                         showDeleteConfirmation = true
                     } else {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             showDeleteConfirmation = true
                         }
                     }
@@ -739,8 +747,9 @@ struct DetailView: View {
 
     private func handleRecommendationSelection(_ recItem: MediaSearchResult, uniqueID: String, isPresent: Bool) {
         if isPresent {
-            // Title is already in library: navigate to search/detail
-            onSearchActor?(recItem.title)
+            // The title is already in the library. Search for its title was a
+            // different destination; route to the title itself.
+            NavigationRouter.shared.pendingSpotlightItemID = uniqueID
         } else {
             // Title not in library: add to library
             let container = modelContext.container
@@ -1153,9 +1162,9 @@ private struct ActionChipButton: View {
         .buttonStyle(.plain)
         .foregroundStyle(isHovered ? .primary : .secondary)
         .scaleEffect(isHovered ? 1.02 : 1.0)
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { hovering in
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 isHovered = hovering
             }
         }
@@ -1202,7 +1211,7 @@ private struct CastScopeToggle: View {
         let isSelected = scope == value
         let contrast = themeColor.readableForeground
         return Button {
-            withAnimation(AppTheme.Animation.springGentle) {
+            AppTheme.Animation.with(AppTheme.Animation.springGentle) {
                 scope = value
             }
         } label: {

@@ -96,7 +96,7 @@ struct TVTrackingView: View {
                         Text("All episodes watched")
                             .font(AppTheme.Font.bodyBold)
                         Button("Show Episodes") {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 showCompletedEpisodes = true
                             }
                         }
@@ -487,7 +487,7 @@ private struct SeasonSection: View {
                                 let isSelected = selectedRangeStart == rangeStart
 
                                 Button {
-                                    withAnimation(AppTheme.Animation.springSnappy) {
+                                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                         selectedRangeStart = rangeStart
                                     }
                                 } label: {
@@ -1010,7 +1010,7 @@ private struct EpisodeCube: View {
             .accessibilityLabel("Episode \(episode.episodeNumber), \(episode.name.isEmpty ? "Episode \(episode.episodeNumber)" : episode.name), \(episode.isWatched ? "watched" : "not watched")")
             .accessibilityHint("Double tap to toggle watched")
             .onHover { hovering in
-                withAnimation(AppTheme.Animation.easeInOut) { isHovering = hovering }
+                AppTheme.Animation.with(AppTheme.Animation.easeInOut) { isHovering = hovering }
             }
             .contextMenu {
                 Button {
@@ -1061,8 +1061,8 @@ private struct EpisodeCube: View {
                 }
             }
         }
-        .animation(AppTheme.Animation.springSnappy, value: episode.isWatched)
-        .animation(AppTheme.Animation.springSnappy, value: isHovering)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: episode.isWatched)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovering)
     }
 
     // MARK: - Popover

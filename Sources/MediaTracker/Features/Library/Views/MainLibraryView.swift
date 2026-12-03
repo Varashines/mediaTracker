@@ -4,6 +4,7 @@ import SwiftUI
 struct MainLibraryView: View {
     let items: [MediaThumbnailMetadata]
     var isLoading: Bool = false
+    var loadFailed: Bool = false
     let featuredCarouselItems: [MediaThumbnailMetadata]
     let recentlyAdded: [MediaThumbnailMetadata]
     let homeContinueWatching: [MediaThumbnailMetadata]
@@ -118,7 +119,7 @@ struct MainLibraryView: View {
                                     .lineLimit(1)
 
                                 Button {
-                                    withAnimation(AppTheme.Animation.springSnappy) {
+                                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                         clearFilterSection(entry.id)
                                     }
                                 } label: {
@@ -146,7 +147,7 @@ struct MainLibraryView: View {
                         }
 
                         Button {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 viewModel.filter.resetFilters()
                                 viewModel.filterSubject.send()
                             }
@@ -176,6 +177,12 @@ struct MainLibraryView: View {
                     if selectedCategory == .home && searchText.isEmpty && (selectedNetworks?.isEmpty ?? true) {
                         HomeViewSections(
                             homeContinueWatching: homeContinueWatching,
+                            isLoading: isLoading,
+                            loadFailed: loadFailed,
+                            onRetry: {
+                                viewModel.pagination.initialLoadFailed = false
+                                viewModel.filterSubject.send()
+                            },
                             featuredCarouselItems: featuredCarouselItems,
                             groupedItems: groupedItems,
                             recentlyAdded: recentlyAdded,

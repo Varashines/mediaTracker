@@ -232,6 +232,7 @@ actor YearInReviewService {
 
         let itemBatchSize = LibraryScanLimits.refinementBatchSize
         var itemDescriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.isSoftDeleted == false })
+        itemDescriptor.propertiesToFetch = MediaItem.thumbnailProperties
         itemDescriptor.fetchLimit = itemBatchSize
         var itemOffset = 0
         itemDescriptor.fetchOffset = itemOffset
@@ -267,9 +268,10 @@ actor YearInReviewService {
 
         // 1. TV episodes watched within the year (drives per-day activity + TV "watched" ids).
         //    Season 0 (specials) are excluded, matching the app's progress logic.
-        let episodeDescriptor = FetchDescriptor<TVEpisode>(
+        var episodeDescriptor = FetchDescriptor<TVEpisode>(
             predicate: #Predicate { $0.isWatched && $0.seasonNumber > 0 }
         )
+        episodeDescriptor.propertiesToFetch = [\.showID, \.watchedDate, \.runtime]
         let watchedEpisodes = ((try? modelContext.fetch(episodeDescriptor)) ?? []).filter { episode in
             guard let watchedDate = episode.watchedDate else { return false }
             return watchedDate >= start && watchedDate < end
@@ -295,9 +297,10 @@ actor YearInReviewService {
         }
 
         // 2. Movies completed within the year.
-        let movieDescriptor = FetchDescriptor<MediaItem>(
+        var movieDescriptor = FetchDescriptor<MediaItem>(
             predicate: #Predicate { $0.typeValue == "Movie" && $0.stateValue == "Completed" }
         )
+        movieDescriptor.propertiesToFetch = MediaItem.thumbnailProperties
         let completedMovies = ((try? modelContext.fetch(movieDescriptor)) ?? []).filter { movie in
             guard let completedDate = movie.lastStateChangeDate else { return false }
             return completedDate >= start && completedDate < end

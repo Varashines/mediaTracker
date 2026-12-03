@@ -1,5 +1,6 @@
 import Foundation
 import SwiftData
+import SwiftUI
 
 /// Owns library refresh/load-more task lifetimes and snapshots, keeping
 /// `LibraryDetailView` focused on presentation and navigation.
@@ -25,22 +26,35 @@ final class LibraryRefreshCoordinator {
         guard !SleepManager.shared.isAsleep else { return }
 
         let snapshot = FilterSnapshot(from: viewModel)
+        // Cancel before the category guard. Otherwise leaving Home/All for
+        // Insights/Discover/Upcoming lets the old whole-library filter keep
+        // running and contend with the destination screen.
+        updateTask?.cancel()
+        if snapshot.category == .discover || snapshot.category == .insights || snapshot.category == .upcoming || (snapshot.category == .smartHub && snapshot.collectionID == nil) { return }
+
+        // Set the loading state before the task starts. Leaving it to the task body
+        // let Home render its empty-state CTA for a frame on every cold load.
+        let isSoftUpdate: Bool
+        if snapshot.category == .home {
+            // A loaded Home with legitimately empty rails is still a loaded Home;
+            // do not replace it with a skeleton on every refresh.
+            isSoftUpdate = viewModel.display.homeLoaded
+                || !viewModel.display.homeContinueWatchingItems.isEmpty
+                || !viewModel.display.groupedItems.isEmpty
+        } else {
+            isSoftUpdate = !viewModel.display.displayedItems.isEmpty
+        }
+        if !isSoftUpdate {
+            viewModel.display.displayedItems = []
+            viewModel.pagination.isLoadingMore = false
+            viewModel.pagination.resetWindow()
+            viewModel.pagination.isInitialLoad = true
+            viewModel.pagination.initialLoadFailed = false
+        }
+
         updateTask?.cancel()
         updateTask = Task { [weak self] in
             guard let self else { return }
-            if snapshot.category == .discover || snapshot.category == .insights || snapshot.category == .upcoming || (snapshot.category == .smartHub && snapshot.collectionID == nil) { return }
-
-            let isSoftUpdate = !viewModel.display.displayedItems.isEmpty
-                || (snapshot.category == .home && (!viewModel.display.homeContinueWatchingItems.isEmpty || !viewModel.display.groupedItems.isEmpty))
-
-            if !isSoftUpdate {
-                await MainActor.run {
-                    viewModel.display.displayedItems = []
-                    viewModel.pagination.isLoadingMore = false
-                    viewModel.pagination.resetWindow()
-                    viewModel.pagination.isInitialLoad = true
-                }
-            }
 
             do {
                 let libraryVersion = MediaStateService.shared.libraryChangeToken
@@ -68,9 +82,13 @@ final class LibraryRefreshCoordinator {
                 await MainActor.run {
                     viewModel.pagination.totalItemCount = result.totalCount
                     viewModel.pagination.isInitialLoad = false
+                    viewModel.pagination.initialLoadFailed = false
                     viewModel.pagination.resetWindow()
                     AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
                         viewModel.display.applyFilterResult(result)
+                        if snapshot.category == .home {
+                            viewModel.display.homeLoaded = true
+                        }
                     }
                 }
             } catch is CancellationError {
@@ -79,6 +97,7 @@ final class LibraryRefreshCoordinator {
                 AppLogger.debug("Error filtering items: \(error)")
                 await MainActor.run {
                     viewModel.pagination.isInitialLoad = false
+                    viewModel.pagination.initialLoadFailed = true
                     AppErrorState.shared.surfaceError("Couldn't load your library — try refreshing")
                 }
             }
@@ -128,7 +147,12 @@ final class LibraryRefreshCoordinator {
 
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
+                    // Do not animate an append plus a prefix trim while the user is
+                    // already scrolling; the diff touches the whole lazy grid and is
+                    // a classic source of hitches.
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
                         viewModel.display.displayedItems.append(contentsOf: result.displayed)
                         trimDisplayedWindow()
                     }
@@ -198,7 +222,9 @@ final class LibraryRefreshCoordinator {
 
                 guard !Task.isCancelled else { return }
                 await MainActor.run {
-                    AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
                         viewModel.display.displayedItems.insert(contentsOf: result.displayed, at: 0)
                         viewModel.pagination.droppedItemCount = max(0, viewModel.pagination.droppedItemCount - result.displayed.count)
                     }

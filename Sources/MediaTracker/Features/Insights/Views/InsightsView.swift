@@ -17,6 +17,7 @@ struct InsightsView: View {
     @State private var customPassportImage: NSImage? = nil
     @State private var showCustomShareMenu = false
     @State private var showPassportPreview = false
+    @State private var isRenderingPassport = false
     var refreshID: Int = 0
 
     // @AppStorage gives proper observation without a UserDefaults read per body eval.
@@ -103,9 +104,9 @@ struct InsightsView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             }
         }
-        .saturation(showPassportPreview ? 0.3 : 1)
-        .blur(radius: showPassportPreview ? 5 : 0)
-        .animation(AppTheme.Animation.springSnappy, value: showPassportPreview)
+        .saturation(showPassportPreview && !AppThemeCoordinator.isReducingVisualEffects ? 0.3 : 1)
+        .blur(radius: showPassportPreview && !AppThemeCoordinator.isReducingVisualEffects ? 5 : 0)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: showPassportPreview)
         .toolbarMaterial(isSleeping: sleepManager.isAsleep)
         .onAppear(perform: { refreshData() })
         .onChange(of: refreshID) { _, _ in refreshData(force: true) }
@@ -126,7 +127,7 @@ struct InsightsView: View {
                     Color.black.opacity(0.3)
                         .ignoresSafeArea()
                         .contentShape(Rectangle())
-                        .onTapGesture { withAnimation(AppTheme.Animation.springSnappy) { showPassportPreview = false } }
+                        .onTapGesture { AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showPassportPreview = false } }
                         .transition(.opacity)
 
                     VStack(spacing: 16) {
@@ -139,7 +140,7 @@ struct InsightsView: View {
                             Spacer()
 
                             Button {
-                                withAnimation(AppTheme.Animation.springSnappy) { showPassportPreview = false }
+                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showPassportPreview = false }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
                                     .font(.system(size: 18))
@@ -160,21 +161,41 @@ struct InsightsView: View {
                             .shadow(color: .black.opacity(0.45), radius: 24, y: 12)
 
                         Button {
-                            let card = PassportCardView(stats: stats)
-                            if let image = card.renderToImage() {
+                            if customPassportImage != nil {
+                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
+                                    showCustomShareMenu = true
+                                }
+                                return
+                            }
+                            guard !isRenderingPassport else { return }
+                            isRenderingPassport = true
+                            Task { @MainActor in
+                                // Yield once so the button can paint its busy state
+                                // before ImageRenderer does the 2× export.
+                                await Task.yield()
+                                let image = PassportCardView(stats: stats).renderToImage(scale: 2)
                                 customPassportImage = image
-                                withAnimation(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
+                                isRenderingPassport = false
+                                if image != nil {
+                                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
+                                        showCustomShareMenu = true
+                                    }
+                                }
                             }
                         } label: {
-                            Label("Share Passport", systemImage: "square.and.arrow.up")
-                                .font(.system(size: 13, weight: .semibold))
-                                .foregroundStyle(.white)
-                                .padding(.horizontal, 22)
-                                .padding(.vertical, 10)
-                                .background(Capsule().fill(AppTheme.Colors.accent))
+                            Label(
+                                isRenderingPassport ? "Rendering…" : "Share Passport",
+                                systemImage: "square.and.arrow.up"
+                            )
+                            .font(.system(size: 13, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 22)
+                            .padding(.vertical, 10)
+                            .background(Capsule().fill(AppTheme.Colors.accent))
                         }
                         .buttonStyle(.plain)
                         .contentShape(Capsule())
+                        .disabled(isRenderingPassport)
                         .shadow(color: AppTheme.Colors.accent.opacity(0.35), radius: 8, y: 4)
                     }
                     .padding(20)
@@ -210,8 +231,8 @@ struct InsightsView: View {
                 .transition(.scale(scale: 0.95).combined(with: .opacity))
             }
         }
-        .animation(AppTheme.Animation.springSnappy, value: showPassportPreview)
-        .animation(AppTheme.Animation.springSnappy, value: showCustomShareMenu)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: showPassportPreview)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: showCustomShareMenu)
     }
 
     private var insightsIntroduction: some View {        VStack(alignment: .leading, spacing: AppTheme.Spacing.micro) {
@@ -233,20 +254,33 @@ struct InsightsView: View {
         statsTask?.cancel()
         refreshGeneration += 1
         let generation = refreshGeneration
-        isRefreshing = stats != nil
+        let hadStats = stats != nil
+        if !hadStats {
+            // Remove the old error view and show the skeleton while a retry runs.
+            errorMessage = nil
+            isLoading = true
+        }
+        isRefreshing = hadStats
+
         statsTask = Task {
             let actor = LibraryStatsActor(modelContainer: modelContext.container)
             do {
-                let result = try await actor.fetchStats(includeCinephileData: true)
+                let result = try await actor.fetchStats(includeCinephileData: true, force: force)
                 guard !Task.isCancelled else { return }
+
+                // Do not impose a fixed delay here. A warm cache is supposed to
+                // make a revisit fast; the navigation transition already hides
+                // the first skeleton frame.
                 await MainActor.run {
                     guard self.refreshGeneration == generation else { return }
-                    withAnimation(AppTheme.Animation.easeInOut) {
+                    AppTheme.Animation.with(AppTheme.Animation.easeInOut) {
                         if self.stats != result {
                             self.stats = result
+                            self.customPassportImage = nil
                         }
                         self.isLoading = false
                         self.isRefreshing = false
+                        self.errorMessage = nil
                     }
                     self.statsTask = nil
                 }
@@ -255,7 +289,15 @@ struct InsightsView: View {
                     AppLogger.debug("Error fetching stats: \(error)")
                     await MainActor.run {
                         guard self.refreshGeneration == generation else { return }
-                        self.errorMessage = "Something went wrong while loading your insights. Try Database Repair in Settings > Data, then retry."
+                        if hadStats {
+                            AppErrorState.shared.showToast(
+                                "Couldn't refresh insights",
+                                style: .warning
+                            )
+                            self.errorMessage = nil
+                        } else {
+                            self.errorMessage = "Something went wrong while loading your insights. Try Database Repair in Settings > Data, then retry."
+                        }
                         self.isLoading = false
                         self.isRefreshing = false
                         self.statsTask = nil
@@ -276,7 +318,7 @@ private struct InsightsToolbar: ToolbarContent {
             if hasStats {
                 Button {
                     guard !isRefreshing else { return }
-                    withAnimation(AppTheme.Animation.springSnappy) { showPassportPreview = true }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showPassportPreview = true }
                 } label: {
                     if isRefreshing {
                         ProgressView().controlSize(.small)
