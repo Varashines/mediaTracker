@@ -67,7 +67,7 @@ struct SegmentedPillControl<Option: Hashable, Label: View>: View {
                     if AppThemeCoordinator.isReducingVisualEffects {
                         selection = option
                     } else {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             selection = option
                         }
                     }
@@ -101,7 +101,7 @@ struct SegmentedPillControl<Option: Hashable, Label: View>: View {
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in
-                    withAnimation(AppTheme.Animation.microInteraction) {
+                    AppTheme.Animation.with(AppTheme.Animation.microInteraction) {
                         hoveredOption = hovering ? option : nil
                     }
                 }

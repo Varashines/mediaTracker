@@ -37,7 +37,7 @@ struct CategoryRouterView: View {
             }
         }
         .animation(AppTheme.Animation.fade, value: viewModel.filter.selectedCategory)
-        .animation(AppTheme.Animation.easeInOut, value: isSearchActive)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: isSearchActive)
     }
 
     @ViewBuilder
@@ -69,6 +69,7 @@ struct CategoryRouterView: View {
             MainLibraryView(
                 items: viewModel.display.displayedItems,
                 isLoading: viewModel.pagination.isInitialLoad,
+                loadFailed: viewModel.pagination.initialLoadFailed,
                 featuredCarouselItems: viewModel.display.featuredUpcomingItems,
                 recentlyAdded: viewModel.display.recentlyAddedItems,
                 homeContinueWatching: viewModel.display.homeContinueWatchingItems,
@@ -87,20 +88,20 @@ struct CategoryRouterView: View {
                     }
                 },
                 onNetworkSelected: { networks in
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         viewModel.filter.selectedNetworks = networks
                         viewModel.filterSubject.send()
                     }
                 },
                 onCategorySelected: { category in
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         viewModel.collection.selectedCollectionID = nil
                         viewModel.collection.selectedCollectionName = nil
                         sidebarSelection = .category(category)
                     }
                 },
                 onBack: {
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         sidebarSelection = .category(.smartHub)
                     }
                 },

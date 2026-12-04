@@ -84,7 +84,7 @@ struct CreateCollectionSheet: View {
                 
                     // Smart Playlist Toggle
                     if editingCollection == nil ? initialIsSmart : isSmart {
-                    Toggle(isOn: $isSmart.animation(AppTheme.Animation.springSnappy)) {
+                    Toggle(isOn: $isSmart.animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy))) {
                         HStack(spacing: 12) {
                             ZStack {
                                 Circle().fill(AppTheme.Colors.accent.opacity(0.12))

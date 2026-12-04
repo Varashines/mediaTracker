@@ -13,7 +13,7 @@ struct CastRevealPill: View {
 
     var body: some View {
         Button {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 action()
             }
         } label: {
@@ -32,7 +32,7 @@ struct CastRevealPill: View {
                 )
                 .frame(height: 90)
                 .scaleEffect(isHovered ? 1.04 : 1.0)
-                .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         }
         .buttonStyle(.interactive)
         .onHover { isHovered = $0 }

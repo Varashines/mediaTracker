@@ -81,7 +81,7 @@ struct SettingsView: View {
             idealHeight: AppTheme.Layout.settingsIdealHeight
         )
         .if(!AppThemeCoordinator.isReducingVisualEffects) {
-            $0.animation(AppTheme.Animation.springSnappy, value: selectedTab)
+            $0.animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: selectedTab)
         }
         .onAppear {
             if let raw = UserDefaults.standard.string(forKey: "settings_open_tab"),

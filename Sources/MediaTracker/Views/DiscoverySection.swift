@@ -40,7 +40,7 @@ struct DiscoverySection<HeaderAccessory: View>: View {
                 
                 if let limit, nodes.count > limit {
                     Button {
-                        withAnimation(AppTheme.Animation.springSnappy) { isExpanded.toggle() }
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) { isExpanded.toggle() }
                     } label: {
                         Text(isExpanded ? "Less" : "+\(nodes.count - limit)")
                             .font(AppTheme.Font.caption)

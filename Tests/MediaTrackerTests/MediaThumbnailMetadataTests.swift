@@ -81,4 +81,17 @@ final class MediaThumbnailMetadataTests: MTTestCase {
             MediaThumbnailMetadata(item: item, recommendationReason: "Because you liked B")
         )
     }
+
+    func testCardViewEqualityIncludesBadgeFields() throws {
+        let container = try makeContainer()
+        let item = makeItem(in: container)
+        let before = MediaThumbnailView(metadata: MediaThumbnailMetadata(item: item))
+
+        item.storedSmartBadgeLabel = SmartBadge.new.rawValue
+        item.storedSmartBadgeIsSparkle = true
+        item.remainingEpisodesCount = 4
+        let after = MediaThumbnailView(metadata: MediaThumbnailMetadata(item: item))
+
+        XCTAssertNotEqual(before, after, "Badge changes must invalidate the cached card view")
+    }
 }

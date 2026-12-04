@@ -170,6 +170,7 @@ struct LibraryDetailView: View {
     @State private var refreshCoordinator: LibraryRefreshCoordinator?
     @State private var homeRefreshTask: Task<Void, Never>?
     @State private var artworkRepairTask: Task<Void, Never>?
+    @State private var wakeRefreshTask: Task<Void, Never>?
 
     @AppStorage("has_seen_welcome") private var hasSeenWelcome = false
     @State private var showWelcome = false
@@ -236,7 +237,7 @@ struct LibraryDetailView: View {
                     }
                 }
                 .zIndex(100)
-                .animation(AppTheme.Animation.easeInOut, value: viewModel.collection.showingNoteOverlay)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: viewModel.collection.showingNoteOverlay)
             }
             .adaptiveBackground()
             .searchable(
@@ -288,9 +289,10 @@ struct LibraryDetailView: View {
                     viewModel.filter.selectedCategory = .tvShow
                 }
             }
+            // Keep the navigation title stable through sleep. The title bar itself
+            // is hidden, so blanking this only added a text pop on wake.
             .navigationTitle(
-                sleepManager.isAsleep ? ""
-                : viewModel.navigationTitle(for: viewModel.filter.selectedCategory)
+                viewModel.navigationTitle(for: viewModel.filter.selectedCategory)
             )
             .navigationDestination(for: MediaItem.self) { item in
                 DetailView(item: item, namespace: posterNamespace) { actorName in
@@ -340,7 +342,11 @@ struct LibraryDetailView: View {
                     },
                     onRecommendationsRefreshed: {
                         let actor = getFilterActor()
-                        viewModel.fetchRecommendationsIfNeeded(actor: actor, forceRefresh: false)
+                        viewModel.fetchRecommendationsIfNeeded(
+                            actor: actor,
+                            forceRefresh: false,
+                            reloadExisting: true
+                        )
                     }
                 )
                 GlobalKeyboardShortcuts(
@@ -416,13 +422,13 @@ struct LibraryDetailView: View {
         }
         .task(priority: .userInitiated) {
             SleepManager.shared.purgeDataCache = {
-                ImageCache.shared.clearMemoryCache()
-                ImageCache.shared.clearDiskIndex()
-                Task { await APIClient.shared.clearMemoryCaches() }
+                // In-app sleep is a presentation state, not memory pressure. Clearing
+                // decoded images and URLCache here made wake re-download every poster
+                // out from under a snapshot that had been kept on purpose. Keep the
+                // visual caches; drop only derived scans that are cheap to rebuild.
                 BadgeEngine.clearScanCache()
                 LibraryStatsActor.clearCache()
                 DataService.shared.clearSessionRefreshedItems()
-                URLCache.shared.removeAllCachedResponses()
             }
             let coordinator = LibraryRefreshCoordinator(
                 viewModel: viewModel,
@@ -437,12 +443,20 @@ struct LibraryDetailView: View {
             repairMissingArtwork()
         }
         .onChange(of: SleepManager.shared.isAsleep) { _, isAsleep in
+            wakeRefreshTask?.cancel()
+            wakeRefreshTask = nil
             if isAsleep {
                 viewModel.purgeSleepCache()
-                Task { await getFilterActor().purgeMemoryCaches() }
             } else {
-                viewModel.filterSubject.send()
-                repairMissingArtwork()
+                // Let the wake fade finish before replacing the snapshot. Firing the
+                // filter on the same frame meant the grid re-ranked and reloaded its
+                // cards while the content was still fading in.
+                wakeRefreshTask = Task {
+                    try? await Task.sleep(nanoseconds: 320_000_000)
+                    guard !Task.isCancelled, !SleepManager.shared.isAsleep else { return }
+                    viewModel.filterSubject.send()
+                    repairMissingArtwork()
+                }
             }
         }
         .onChange(of: NavigationRouter.shared.pendingSpotlightItemID) { _, newID in
@@ -453,7 +467,7 @@ struct LibraryDetailView: View {
         .onChange(of: NavigationRouter.shared.pendingCategory) { _, newCategory in
             guard let category = newCategory else { return }
             NavigationRouter.shared.pendingCategory = nil
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 sidebarSelection = .category(category)
             }
         }
@@ -463,6 +477,8 @@ struct LibraryDetailView: View {
             refreshCoordinator = nil
             homeRefreshTask?.cancel()
             homeRefreshTask = nil
+            wakeRefreshTask?.cancel()
+            wakeRefreshTask = nil
         }
     }
 

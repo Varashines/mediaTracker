@@ -97,7 +97,7 @@ struct ContinueWatchingCarousel: View {
                 isContinueWatchingSection: true,
                 namespace: namespace)
         }
-        .animation(AppTheme.Animation.springSnappy, value: filter)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: filter)
     }
 
     private var filterPills: some View {
@@ -122,7 +122,7 @@ struct ContinueWatchingCarousel: View {
         let isSelected = filter == option
         let isHovered = hoveredPill == option
         return Button {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 filter = option
             }
             FeedbackManager.shared.trigger(.click)
@@ -165,7 +165,7 @@ struct ContinueWatchingCarousel: View {
         .buttonStyle(.plain)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
         .onHover { hovering in
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 hoveredPill = hovering ? option : nil
             }
         }
@@ -214,7 +214,11 @@ struct ContinueWatchingCarousel: View {
             .padding(AppTheme.Spacing.medium)
             .background {
                 RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
-                    .fill(.thinMaterial)
+                    .fill(
+                        AppThemeCoordinator.isReducingVisualEffects
+                            ? AnyShapeStyle(AppTheme.Colors.cardFill(for: colorScheme))
+                            : AnyShapeStyle(.thinMaterial)
+                    )
             }
             .overlay {
                 RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)

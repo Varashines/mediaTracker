@@ -173,7 +173,7 @@ struct PersonRankCard: View {
             .shadow(color: .black.opacity(isHovered ? 0.08 : 0), radius: 6, y: 3)
         }
         .scaleEffect(isHovered ? 1.02 : 1.0)
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { isHovered = $0 }
     }
 }

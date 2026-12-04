@@ -23,7 +23,7 @@ struct NoteOverlayView: View {
                             .font(.headline)
                         Spacer()
                         Button {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 viewModel.collection.showingNoteOverlay = false
                             }
                         } label: {
@@ -75,7 +75,7 @@ struct NoteOverlayView: View {
         // through to the global handler (clearing the search field) instead of
         // closing the notes panel.
         .onExitCommand {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 viewModel.collection.showingNoteOverlay = false
             }
         }
