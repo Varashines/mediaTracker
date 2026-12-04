@@ -3,6 +3,9 @@ import SwiftData
 
 struct HomeViewSections: View {
     let homeContinueWatching: [MediaThumbnailMetadata]
+    var isLoading: Bool = false
+    var loadFailed: Bool = false
+    var onRetry: (() -> Void)? = nil
     let featuredCarouselItems: [MediaThumbnailMetadata]
     let groupedItems: [(String, [MediaThumbnailMetadata])]
     let recentlyAdded: [MediaThumbnailMetadata]
@@ -64,13 +67,19 @@ struct HomeViewSections: View {
             }
 
             // 1. CONTINUE WATCHING
-            ContinueWatchingCarousel(
-                items: homeContinueWatching, namespace: namespace,
-                onSelect: onSelectHero
-            ) {
-                onCategorySelected(.discover)
+            if homeContinueWatching.isEmpty && isLoading {
+                HomeRailSkeleton()
+            } else if homeContinueWatching.isEmpty && loadFailed {
+                HomeRailFailure(onRetry: onRetry)
+            } else {
+                ContinueWatchingCarousel(
+                    items: homeContinueWatching, namespace: namespace,
+                    onSelect: onSelectHero
+                ) {
+                    onCategorySelected(.discover)
+                }
+                .padding(.vertical, AppTheme.Spacing.small)
             }
-            .padding(.vertical, AppTheme.Spacing.small)
 
             // 2. COMING SOON (Limited to 20)
             let comingSoon = featuredCarouselItems.isEmpty ? (groupedItems.first(where: { $0.0 == "Coming Soon" })?.1 ?? []) : featuredCarouselItems
@@ -298,14 +307,52 @@ struct HomeViewSections: View {
             }
             .buttonStyle(.plain)
             .scaleEffect(!isActive && hoveredPill == section ? 1.03 : 1.0)
-            .animation(AppTheme.Animation.springSnappy, value: hoveredPill)
+            .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: hoveredPill)
             .onHover { hovering in
-                withAnimation(AppTheme.Animation.springSnappy) {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                     hoveredPill = hovering ? section : nil
                 }
             }
             .accessibilityLabel(label)
             .accessibilityAddTraits(isActive ? .isSelected : [])
         }
+    }
+}
+
+/// A quiet Home placeholder while the first filter result is in flight. It keeps
+/// the page from announcing an empty library and from jumping when cards arrive.
+private struct HomeRailSkeleton: View {
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AppTheme.Spacing.medium) {
+                ForEach(0..<4, id: \.self) { _ in
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
+                        .fill(Color.secondary.opacity(0.08))
+                        .frame(width: 160, height: 240)
+                }
+            }
+            .padding(.horizontal, AppTheme.Spacing.pageMargin)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .shimmering()
+        .accessibilityHidden(true)
+    }
+}
+
+private struct HomeRailFailure: View {
+    let onRetry: (() -> Void)?
+
+    var body: some View {
+        VStack(spacing: AppTheme.Spacing.small) {
+            Text("Couldn't load your Home.")
+                .font(AppTheme.Font.body)
+                .foregroundStyle(.secondary)
+            if let onRetry {
+                Button("Try again", action: onRetry)
+                    .buttonStyle(.bordered)
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, AppTheme.Spacing.large)
     }
 }

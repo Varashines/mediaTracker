@@ -4,6 +4,7 @@ struct TrendingPosterCard: View, Equatable {
     let item: MediaSearchResult
     var isInLibrary: Bool = false
     @Environment(\.isFastScrolling) private var isFastScrolling
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
 
     nonisolated static func == (lhs: TrendingPosterCard, rhs: TrendingPosterCard) -> Bool {
@@ -47,7 +48,11 @@ struct TrendingPosterCard: View, Equatable {
                     .lineLimit(1)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 5)
-                    .background(.ultraThinMaterial)
+                    .background(
+                        AppThemeCoordinator.isReducingVisualEffects
+                            ? AnyShapeStyle(Color.black.opacity(0.55))
+                            : AnyShapeStyle(.ultraThinMaterial)
+                    )
                     .clipShape(Capsule())
                     .padding(.bottom, 8)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
@@ -57,7 +62,7 @@ struct TrendingPosterCard: View, Equatable {
         .frame(width: 160, height: 240)
         .cardHoverChrome(radius: AppTheme.Radius.medium, isHovered: isHovered, suppressEffects: isFastScrolling)
         .scaleEffect(AppThemeCoordinator.isReducingVisualEffects ? 1 : (isHovered ? 1.03 : 1.0))
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { isHovered = $0 }
         .onChange(of: isFastScrolling) { _, fast in
             if fast { isHovered = false }

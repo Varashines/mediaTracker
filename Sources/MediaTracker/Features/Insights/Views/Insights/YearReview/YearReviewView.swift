@@ -33,7 +33,8 @@ struct YearReviewView: View {
         Group {
             if isLoading && review == nil {
                 YearReviewSkeleton()
-            } else if let review {
+            } else if let review,
+                      !(review.activityByDay.isEmpty && review.titlesByDay.isEmpty) {
                 mainContent(review)
             } else {
                 ContentUnavailableView(
@@ -68,7 +69,7 @@ struct YearReviewView: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.98)))
             }
         }
-        .animation(AppTheme.Animation.springGentle, value: showsSharePreview)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springGentle), value: showsSharePreview)
         .onAppear(perform: load)
         .onDisappear { loadTask?.cancel(); loadTask = nil }
     }
@@ -316,7 +317,7 @@ private struct YearMonthRail: View {
                     isAvailable: month <= currentMonth,
                     colorScheme: colorScheme
                 ) {
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         selectedMonth = month
                         selectedDay = nil
                     }
@@ -349,7 +350,7 @@ private struct YearActivityOverview: View {
                     isAvailable: month <= currentMonth,
                     colorScheme: colorScheme
                 ) {
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         selectedMonth = month
                         selectedDay = nil
                     }
@@ -494,7 +495,7 @@ private struct YearCalendarSection: View {
             }
             Spacer()
             Button("Clear") {
-                withAnimation(AppTheme.Animation.springSnappy) {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                     selectedDay = nil
                 }
             }
@@ -541,7 +542,7 @@ private struct YearCalendarSection: View {
             let isDaySelected = selectedDay != nil
 
             Button {
-                withAnimation(AppTheme.Animation.springSnappy) {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                     selectedDay = nil
                 }
             } label: {
@@ -592,7 +593,7 @@ private struct YearCalendarSection: View {
     }
 
     private func changeMonth(by value: Int) {
-        withAnimation(AppTheme.Animation.springSnappy) {
+        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
             if let newMonth = calendar.date(byAdding: .month, value: value, to: selectedMonth) {
                 guard newMonth >= firstReviewMonth, newMonth <= lastReviewMonth else { return }
                 selectedMonth = newMonth
@@ -637,7 +638,7 @@ private struct YearCalendarSection: View {
                                 colorScheme: colorScheme,
                                 accent: AppTheme.Colors.accent
                             ) {
-                                withAnimation(AppTheme.Animation.springSnappy) {
+                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                     selectedDay = isSelected ? nil : dayKey
                                 }
                             }
@@ -751,8 +752,8 @@ private struct ReviewDayCell: View {
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
         .padding(-AppTheme.Spacing.mini)
-        .animation(AppTheme.Animation.microInteraction, value: isHovered)
-        .animation(AppTheme.Animation.springSnappy, value: isSelected)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.microInteraction), value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
         .onHover { isHovered = $0 }
         .help(tooltip)
         .accessibilityLabel(accessibilityDescription)
@@ -840,8 +841,8 @@ private struct YearContextPanel: View {
                 .id("month_\(selectedMonth)")
             }
         }
-        .animation(AppTheme.Animation.springSnappy, value: selectedDay)
-        .animation(AppTheme.Animation.springSnappy, value: selectedMonth)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: selectedDay)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: selectedMonth)
     }
 }
 
@@ -928,7 +929,7 @@ private struct MonthDetailPanel: View {
                                 }
                                 if titleCount > shown {
                                     Button {
-                                        withAnimation(AppTheme.Animation.springSnappy) { scrolled = true }
+                                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) { scrolled = true }
                                     } label: {
                                         VStack(spacing: 4) {
                                             Text("+\(titleCount - shown)")
@@ -1115,7 +1116,7 @@ private struct DayDetailPanel: View {
                                 }
                                 if titles.count > shown {
                                     Button {
-                                        withAnimation(AppTheme.Animation.springSnappy) { scrolled = true }
+                                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) { scrolled = true }
                                     } label: {
                                         VStack(spacing: 4) {
                                             Text("+\(titles.count - shown)")
@@ -1223,7 +1224,7 @@ private struct PosterTile: View {
         .contentShape(Rectangle())
         .padding(.horizontal, -max(0, (44 - width) / 2))
         .padding(.vertical, -max(0, (44 - h) / 2))
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { isHovered = $0 }
         .accessibilityLabel(title.title)
     }

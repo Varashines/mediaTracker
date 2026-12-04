@@ -179,7 +179,7 @@ struct ReleaseCalendarView: View {
                 // 5A / 1A: calendar Esc only when calendar is the top context —
                 // never competes with main search Esc while search is active.
                 Button("") {
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         selectedDate = nil
                     }
                 }
@@ -215,7 +215,7 @@ struct ReleaseCalendarView: View {
             let isSelected = selectedDate == nil
             
             Button {
-                withAnimation(AppTheme.Animation.springSnappy) {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                     selectedDate = nil
                 }
             } label: {
@@ -245,7 +245,7 @@ struct ReleaseCalendarView: View {
             let isCurrentMonth = Calendar.current.isDate(currentDisplayMonth, equalTo: Date(), toGranularity: .month)
             if !isCurrentMonth {
                 Button {
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         let calendar = Calendar.current
                         currentDisplayMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: Date())) ?? Date()
                         selectedDate = Date()
@@ -286,7 +286,7 @@ struct ReleaseCalendarView: View {
             let calendar = Calendar.current
             let newMonth = calendar.date(from: calendar.dateComponents([.year, .month], from: newDate)) ?? newDate
             
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 currentDisplayMonth = newMonth
                 selectedDate = nil
             }
@@ -310,7 +310,7 @@ struct ReleaseCalendarView: View {
             ForEach(ReleaseFilter.allCases) { filter in
                 let isSelected = releaseFilter == filter
                 Button {
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         releaseFilter = filter
                     }
                 } label: {
@@ -520,7 +520,7 @@ struct ReleaseCalendarView: View {
                 removal: .move(edge: .leading).combined(with: .opacity)
             ))
         }
-        .animation(AppTheme.Animation.easeInOut, value: currentDisplayMonth)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: currentDisplayMonth)
     }
     
     @ViewBuilder
@@ -553,7 +553,7 @@ struct ReleaseCalendarView: View {
                         let itemCount = filtered(dayInfo?.items ?? []).count
 
                         Button {
-                            withAnimation(AppTheme.Animation.springSnappy) { selectedDate = date }
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) { selectedDate = date }
                         } label: {
                             VStack(spacing: 6) {
                                 Text(date.formatted(.dateTime.weekday(.abbreviated)).uppercased())
@@ -625,7 +625,7 @@ struct ReleaseCalendarView: View {
             day: day, isSelected: isSelected, isToday: isToday,
             cellColor: cellColor, accent: vibrantAccent
         ) {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 if isSelected {
                     selectedDate = nil
                 } else {
@@ -759,7 +759,7 @@ private struct ReleaseThumbnailCard: View {
         }
         .scaleEffect(isHovered ? 1.03 : 1.0)
         .shadow(color: isHovered ? accent.opacity(0.2) : .clear, radius: isHovered ? 8 : 0, y: isHovered ? 4 : 0)
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { isHovered = $0 }
         .transition(.move(edge: .bottom).combined(with: .opacity))
     }
@@ -807,7 +807,7 @@ private struct CalendarCellView: View {
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
         .padding(-AppTheme.Spacing.mini / 2)
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { isHovered = $0 }
         .accessibilityLabel("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(day.items.count) releases")
         .accessibilityAddTraits(isSelected ? .isSelected : [])

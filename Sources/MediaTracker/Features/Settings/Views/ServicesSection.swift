@@ -538,7 +538,7 @@ struct ServicesSection: View {
 
     private func channelChip(_ title: String, isOn: Binding<Bool>) -> some View {
         Button {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 isOn.wrappedValue.toggle()
             }
         } label: {

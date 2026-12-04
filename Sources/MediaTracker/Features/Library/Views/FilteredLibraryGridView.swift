@@ -482,7 +482,7 @@ struct FilteredLibraryGridView: View {
                 if Task.isCancelled { return }
                 
                 await MainActor.run {
-                    withAnimation(AppTheme.Animation.easeInOut) {
+                    AppTheme.Animation.with(AppTheme.Animation.easeInOut) {
                         if let index = items.firstIndex(where: { $0.id == id }) {
                             if let updated = updatedMetadata {
                                 items[index] = updated

@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 import Observation
 
@@ -15,8 +16,15 @@ class AppThemeCoordinator {
     var themePreference: Int = 0
     var themePreset: Int = 0
     var reduceVisualEffects: Bool = false
-    
-    static var isReducingVisualEffects: Bool { shared.reduceVisualEffects }
+    var reduceMotion: Bool = false
+    var reduceTransparency: Bool = false
+
+    /// The app's own toggle is only one input. macOS Reduce Motion and Reduce
+    /// Transparency are accessibility settings the app must honor without asking
+    /// the user to find a second switch in Settings.
+    static var isReducingVisualEffects: Bool {
+        shared.reduceVisualEffects || shared.reduceMotion || shared.reduceTransparency
+    }
 
     private var lastReload: Date = .distantPast
     private let reloadDebounce: TimeInterval = 0.1
@@ -64,6 +72,14 @@ class AppThemeCoordinator {
                 self.reloadSettings()
             }
         }
+
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in self?.reloadSettings() }
+        }
     }
 
     // MARK: - Settings
@@ -72,11 +88,18 @@ class AppThemeCoordinator {
         let newPref = preferences.int(AppPreference.themePreference)
         let newPreset = preferences.int(AppPreference.themePreset)
         let newReduceEffects = preferences.bool(AppPreference.reduceVisualEffects)
+        let newReduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        let newReduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
 
-        if themePreference != newPref || themePreset != newPreset || reduceVisualEffects != newReduceEffects {
+        if themePreference != newPref || themePreset != newPreset ||
+            reduceVisualEffects != newReduceEffects ||
+            reduceMotion != newReduceMotion ||
+            reduceTransparency != newReduceTransparency {
             themePreference = newPref
             themePreset = newPreset
             reduceVisualEffects = newReduceEffects
+            reduceMotion = newReduceMotion
+            reduceTransparency = newReduceTransparency
             updateThemeColors()
         }
     }
@@ -154,7 +177,7 @@ class AppThemeCoordinator {
         lastUpdate = Date()
 
         guard !colors.isEmpty else {
-            self.categoryMoodColor = .clear
+            if categoryMoodColor != .clear { self.categoryMoodColor = .clear }
             return
         }
 
@@ -189,8 +212,12 @@ class AppThemeCoordinator {
 
             await MainActor.run {
                 // No withAnimation: animating the full-window MeshGradient on every
-                // single-item update is wasteful. The throttle above already paces this.
-                self.categoryMoodColor = finalColor
+                // single-item update is wasteful. The throttle above already paces
+                // this; skip the write entirely when the thumbnail palette did not
+                // change, since the root library body reads this value.
+                if self.categoryMoodColor != finalColor {
+                    self.categoryMoodColor = finalColor
+                }
             }
         }
     }

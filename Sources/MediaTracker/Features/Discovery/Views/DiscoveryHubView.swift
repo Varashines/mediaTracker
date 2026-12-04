@@ -203,7 +203,7 @@ struct DiscoveryHubView: View {
 
             await MainActor.run {
                 guard !Task.isCancelled else { return }
-                withAnimation(AppTheme.Animation.springGentle) {
+                AppTheme.Animation.with(AppTheme.Animation.springGentle) {
                     self.viewModel.discovery.lastDiscoveryRefresh = Date()
                     self.viewModel.discovery.cachedNetworks = hubData.networks
                     self.viewModel.discovery.cachedStudios = hubData.studios
@@ -264,7 +264,7 @@ private struct NetworkTabPill: View {
                 )
                 .foregroundStyle(isSelected ? .primary : .secondary)
                 .scaleEffect(isHovered ? 1.04 : 1.0)
-                .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
                 .frame(minWidth: 44, minHeight: 44)
                 .contentShape(Rectangle())
                 .padding(.vertical, -AppTheme.Spacing.small)

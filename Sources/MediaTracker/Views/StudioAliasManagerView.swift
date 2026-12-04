@@ -209,7 +209,7 @@ struct StudioAliasManagerView: View {
             .transition(.move(edge: .top).combined(with: .opacity))
         } else {
             Button {
-                withAnimation(AppTheme.Animation.springSnappy) { showingAddGroup = true }
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showingAddGroup = true }
             } label: {
                 Label("Add New Group", systemImage: "plus.circle.fill")
                     .font(AppTheme.Font.body)

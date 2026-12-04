@@ -4,8 +4,7 @@ import SwiftUI
 struct ScrollVelocityTracker: View {
     @Binding var isFastScrolling: Bool
     @Binding var scrollTask: Task<Void, Never>?
-    @State private var lastOffset: CGFloat = 0
-    @State private var lastTimestamp: Date = .distantPast
+    @State private var tracker = ScrollTracker()
 
     private let velocityThreshold: CGFloat = 40
 
@@ -13,25 +12,30 @@ struct ScrollVelocityTracker: View {
         GeometryReader { geo in
             Color.clear
                 .onAppear {
-                    lastOffset = geo.frame(in: .global).minY
+                    tracker.lastOffsetX = geo.frame(in: .global).minY
                 }
                 .onChange(of: geo.frame(in: .global).minY) { _, newValue in
                     let now = Date()
-                    let dt = max(now.timeIntervalSince(lastTimestamp), 1.0 / 120.0)
-                    let velocity = abs(newValue - lastOffset) / CGFloat(dt)
-                    lastOffset = newValue
-                    lastTimestamp = now
+                    let dt = max(now.timeIntervalSince(tracker.lastTimestamp), 1.0 / 120.0)
+                    let velocity = abs(newValue - tracker.lastOffsetX) / CGFloat(dt)
+                    tracker.lastOffsetX = newValue
+                    tracker.lastTimestamp = now
 
                     if velocity > velocityThreshold && !isFastScrolling {
                         isFastScrolling = true
                     }
 
-                    if isFastScrolling {
-                        scrollTask?.cancel()
+                    if isFastScrolling && scrollTask == nil {
                         scrollTask = Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 150_000_000)
-                            guard !Task.isCancelled else { return }
-                            isFastScrolling = false
+                            while !Task.isCancelled {
+                                try? await Task.sleep(nanoseconds: 150_000_000)
+                                guard !Task.isCancelled else { return }
+                                if Date().timeIntervalSince(tracker.lastTimestamp) >= 0.15 {
+                                    isFastScrolling = false
+                                    scrollTask = nil
+                                    return
+                                }
+                            }
                         }
                     }
                 }
@@ -45,8 +49,7 @@ struct ScrollVelocityTracker: View {
 private struct FastScrollingModifier: ViewModifier {
     @Binding var isFastScrolling: Bool
     @Binding var scrollTask: Task<Void, Never>?
-    @State private var lastOffset: CGFloat = 0
-    @State private var lastTimestamp: Date = .distantPast
+    @State private var tracker = ScrollTracker()
     private let velocityThreshold: CGFloat = 40
 
     func body(content: Content) -> some View {
@@ -56,19 +59,24 @@ private struct FastScrollingModifier: ViewModifier {
                     geo.contentOffset.y
                 } action: { _, newValue in
                     let now = Date()
-                    let dt = max(now.timeIntervalSince(lastTimestamp), 1.0 / 120.0)
-                    let velocity = abs(newValue - lastOffset) / CGFloat(dt)
-                    lastOffset = newValue
-                    lastTimestamp = now
+                    let dt = max(now.timeIntervalSince(tracker.lastTimestamp), 1.0 / 120.0)
+                    let velocity = abs(newValue - tracker.lastOffsetX) / CGFloat(dt)
+                    tracker.lastOffsetX = newValue
+                    tracker.lastTimestamp = now
                     if velocity > velocityThreshold && !isFastScrolling {
                         isFastScrolling = true
                     }
-                    if isFastScrolling {
-                        scrollTask?.cancel()
+                    if isFastScrolling && scrollTask == nil {
                         scrollTask = Task { @MainActor in
-                            try? await Task.sleep(nanoseconds: 150_000_000)
-                            guard !Task.isCancelled else { return }
-                            isFastScrolling = false
+                            while !Task.isCancelled {
+                                try? await Task.sleep(nanoseconds: 150_000_000)
+                                guard !Task.isCancelled else { return }
+                                if Date().timeIntervalSince(tracker.lastTimestamp) >= 0.15 {
+                                    isFastScrolling = false
+                                    scrollTask = nil
+                                    return
+                                }
+                            }
                         }
                     }
                 }

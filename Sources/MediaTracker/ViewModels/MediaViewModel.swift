@@ -91,8 +91,16 @@ class MediaViewModel {
         }
     }
 
-    func fetchRecommendationsIfNeeded(actor: MediaFilterActor, forceRefresh: Bool = false) {
-        if !forceRefresh {
+    func fetchRecommendationsIfNeeded(
+        actor: MediaFilterActor,
+        forceRefresh: Bool = false,
+        reloadExisting: Bool = false
+    ) {
+        if reloadExisting {
+            // A background recompute has just refreshed the in-memory picks.
+            // Re-read them even though the visible row is already populated.
+            guard recommendationsTask == nil else { return }
+        } else if !forceRefresh {
             guard display.recommendations.isEmpty else {
                 display.recommendationsFetched = true
                 return
@@ -125,7 +133,7 @@ class MediaViewModel {
     func fetchPickOfTheDayIfNeeded(actor: MediaFilterActor) {
         guard display.pickOfTheDay.isEmpty, pickOfTheDayTask == nil else { return }
         pickOfTheDayTask = Task { [weak self] in
-            let picks = await actor.fetchPickOfTheDay()
+            let picks = (try? await actor.fetchPickOfTheDay()) ?? []
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 self?.display.pickOfTheDay = picks

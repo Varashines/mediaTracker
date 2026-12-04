@@ -96,7 +96,7 @@ struct TVTrackingView: View {
                         Text("All episodes watched")
                             .font(AppTheme.Font.bodyBold)
                         Button("Show Episodes") {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 showCompletedEpisodes = true
                             }
                         }
@@ -487,7 +487,7 @@ private struct SeasonSection: View {
                                 let isSelected = selectedRangeStart == rangeStart
 
                                 Button {
-                                    withAnimation(AppTheme.Animation.springSnappy) {
+                                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                         selectedRangeStart = rangeStart
                                     }
                                 } label: {
@@ -890,6 +890,7 @@ private struct EpisodeCube: View {
     @State private var showingOverview = false
     @State private var isHovering = false
     @State private var showingDatePicker = false
+    @State private var showingShareSheet = false
     @State private var customWatchDate: Date = Date()
     private let cachedDateString: String
 
@@ -919,9 +920,21 @@ private struct EpisodeCube: View {
         TrackingCommands.updateWatchDate(date, for: episode)
     }
 
+    /// Close the info popover first; presenting a sheet while a popover is
+    /// still dismissing on macOS leaves the sheet detached from its window.
+    private func prepareShare() {
+        showingOverview = false
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            showingShareSheet = true
+        }
+    }
+
     var body: some View {
         let accent = themeColor.highContrastAccent(colorScheme: colorScheme)
         let green = Color.semanticGreen(for: colorScheme)
+        // Same info glyph everywhere. Blue marks the one with no blurb: the
+        // action becomes Share instead of an info popover.
+        let shareColor = Color.blue
         ZStack(alignment: .bottomTrailing) {
             Button {
                 toggleWatched()
@@ -966,10 +979,10 @@ private struct EpisodeCube: View {
                                         .foregroundStyle(.secondary.opacity(0.4))
                                 }
 
-                                if !episode.overview.isEmpty {
-                                    Color.clear
-                                        .frame(width: 20, height: 20)
-                                }
+                                // Reserve the action button's corner for every
+                                // episode: info or share always occupies it now.
+                                Color.clear
+                                    .frame(width: 20, height: 20)
                             }
                         }
                         .font(AppTheme.Font.caption2)
@@ -1010,7 +1023,7 @@ private struct EpisodeCube: View {
             .accessibilityLabel("Episode \(episode.episodeNumber), \(episode.name.isEmpty ? "Episode \(episode.episodeNumber)" : episode.name), \(episode.isWatched ? "watched" : "not watched")")
             .accessibilityHint("Double tap to toggle watched")
             .onHover { hovering in
-                withAnimation(AppTheme.Animation.easeInOut) { isHovering = hovering }
+                AppTheme.Animation.with(AppTheme.Animation.easeInOut) { isHovering = hovering }
             }
             .contextMenu {
                 Button {
@@ -1035,34 +1048,66 @@ private struct EpisodeCube: View {
                         Label("Edit Watch Date...", systemImage: "calendar")
                     }
                 }
+
+                Divider()
+
+                Button {
+                    prepareShare()
+                } label: {
+                    Label("Share Episode…", systemImage: "square.and.arrow.up")
+                }
             }
             .popover(isPresented: $showingDatePicker) {
                 datePickerPopover
             }
 
-            if !episode.overview.isEmpty {
-                Button {
-                    showingOverview.toggle()
-                } label: {
-                    Image(systemName: "info.circle.fill")
-                        .font(AppTheme.Font.caption2)
-                        .foregroundStyle(
-                            accent.opacity(showingOverview ? 1.0 : 0.3)
-                        )
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("About this episode")
-                .padding(.trailing, 12)
-                .padding(.bottom, 16)
-                .popover(isPresented: $showingOverview) {
-                    popoverContent
+            Group {
+                if !episode.overview.isEmpty {
+                    Button {
+                        showingOverview.toggle()
+                    } label: {
+                        Image(systemName: "info.circle.fill")
+                            .font(AppTheme.Font.caption2)
+                            .foregroundStyle(
+                                accent.opacity(showingOverview ? 1.0 : 0.3)
+                            )
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("About this episode")
+                    .popover(isPresented: $showingOverview) {
+                        popoverContent
+                    }
+                } else {
+                    // Same glyph and size, different destination: the blue info
+                    // button opens the share sheet for an episode with no blurb.
+                    Button {
+                        showingShareSheet = true
+                    } label: {
+                        Image(systemName: "info.circle.fill")
+                            .font(AppTheme.Font.caption2)
+                            .foregroundStyle(shareColor)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Share episode")
+                    .accessibilityHint("Opens the share sheet")
+                    .help("Share episode")
                 }
             }
+            .padding(.trailing, 12)
+            .padding(.bottom, 16)
         }
-        .animation(AppTheme.Animation.springSnappy, value: episode.isWatched)
-        .animation(AppTheme.Animation.springSnappy, value: isHovering)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: episode.isWatched)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovering)
+        .sheet(isPresented: $showingShareSheet) {
+            EpisodeSharePopup(
+                episode: episode,
+                onDismiss: { showingShareSheet = false }
+            )
+        }
     }
 
     // MARK: - Popover
@@ -1161,10 +1206,29 @@ private struct EpisodeCube: View {
                 }
                 .padding(.top, 4)
             }
+
+            HStack {
+                Spacer()
+                Button {
+                    prepareShare()
+                } label: {
+                    Label("Share Episode", systemImage: "square.and.arrow.up")
+                        .font(AppTheme.Font.caption2)
+                        .foregroundStyle(.white)
+                        .padding(.horizontal, 12)
+                        .padding(.vertical, 6)
+                        .background(Capsule().fill(accent))
+                }
+                .buttonStyle(.plain)
+                .contentShape(Capsule())
+                .help("Share this episode")
+                .accessibilityLabel("Share episode")
+            }
+            .padding(.top, 2)
         }
         .padding(14)
         .frame(width: 280)
-        .frame(maxHeight: 180)
+        .frame(maxHeight: 220)
     }
 
     @ViewBuilder

@@ -13,8 +13,8 @@ actor MediaFilterActor {
     /// Cache for the library ID set: search re-requests it with the current
     /// MediaStateService version so keystroke bursts reuse one fetch.
     private var libraryIDCache: (version: Int, ids: Set<String>)?
-    /// Cache for Pick of the Day: keyed by dayOfYear to avoid daily re-queries.
-    var pickOfTheDayCache: (dayOfYear: Int, picks: [MediaThumbnailMetadata])?
+    /// Pick of the Day is deterministic for a day + library/taste version.
+    var pickOfTheDayCache: (dayOfYear: Int, libraryVersion: Int, tasteVersion: Int, picks: [MediaThumbnailMetadata])?
 
     /// Filter-parameter identity for count / refined-order caches.
     private struct FilterCacheKey: Hashable {
@@ -176,7 +176,7 @@ actor MediaFilterActor {
 
         // Home category uses its own queries — skip the general fetch entirely
         if category == .home {
-            return try await processHomeCategory(now: now, totalCount: 0)
+            return try await processHomeCategory(now: now, totalCount: 0, libraryVersion: libraryVersion)
         }
 
         // Page-only Load More: slice the refined order from the last full run.

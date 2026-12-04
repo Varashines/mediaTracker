@@ -55,13 +55,13 @@ struct LibraryGridSection: View {
                     LibraryEmptyStateView(
                         category: selectedCategory,
                         onResetFilters: hasFilters ? {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 viewModel.filter.resetFilters()
                                 viewModel.filter.searchText = ""
                             }
                         } : nil,
                         onExplore: {
-                            withAnimation(AppTheme.Animation.springSnappy) {
+                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                                 viewModel.filter.selectedCategory = .discover
                             }
                         }

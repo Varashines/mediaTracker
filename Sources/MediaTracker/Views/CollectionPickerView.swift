@@ -119,9 +119,9 @@ struct CollectionToggleRow: View {
         }
         .buttonStyle(.plain)
         .scaleEffect(isHovered ? 1.01 : 1.0)
-        .animation(AppTheme.Animation.springSnappy, value: isHovered)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { hovering in
-            withAnimation(AppTheme.Animation.springSnappy) { isHovered = hovering }
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) { isHovered = hovering }
         }
         .accessibilityLabel("\(collection.name), \(isInCollection ? "in collection" : "not in collection")")
         .accessibilityHint("Double tap to toggle")
