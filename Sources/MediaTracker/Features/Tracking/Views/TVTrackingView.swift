@@ -932,6 +932,9 @@ private struct EpisodeCube: View {
     var body: some View {
         let accent = themeColor.highContrastAccent(colorScheme: colorScheme)
         let green = Color.semanticGreen(for: colorScheme)
+        // Same info glyph everywhere. Blue marks the one with no blurb: the
+        // action becomes Share instead of an info popover.
+        let shareColor = Color.blue
         ZStack(alignment: .bottomTrailing) {
             Button {
                 toggleWatched()
@@ -976,10 +979,10 @@ private struct EpisodeCube: View {
                                         .foregroundStyle(.secondary.opacity(0.4))
                                 }
 
-                                if !episode.overview.isEmpty {
-                                    Color.clear
-                                        .frame(width: 20, height: 20)
-                                }
+                                // Reserve the action button's corner for every
+                                // episode: info or share always occupies it now.
+                                Color.clear
+                                    .frame(width: 20, height: 20)
                             }
                         }
                         .font(AppTheme.Font.caption2)
@@ -1058,26 +1061,44 @@ private struct EpisodeCube: View {
                 datePickerPopover
             }
 
-            if !episode.overview.isEmpty {
-                Button {
-                    showingOverview.toggle()
-                } label: {
-                    Image(systemName: "info.circle.fill")
-                        .font(AppTheme.Font.caption2)
-                        .foregroundStyle(
-                            accent.opacity(showingOverview ? 1.0 : 0.3)
-                        )
-                        .frame(width: 24, height: 24)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("About this episode")
-                .padding(.trailing, 12)
-                .padding(.bottom, 16)
-                .popover(isPresented: $showingOverview) {
-                    popoverContent
+            Group {
+                if !episode.overview.isEmpty {
+                    Button {
+                        showingOverview.toggle()
+                    } label: {
+                        Image(systemName: "info.circle.fill")
+                            .font(AppTheme.Font.caption2)
+                            .foregroundStyle(
+                                accent.opacity(showingOverview ? 1.0 : 0.3)
+                            )
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("About this episode")
+                    .popover(isPresented: $showingOverview) {
+                        popoverContent
+                    }
+                } else {
+                    // Same glyph and size, different destination: the blue info
+                    // button opens the share sheet for an episode with no blurb.
+                    Button {
+                        showingShareSheet = true
+                    } label: {
+                        Image(systemName: "info.circle.fill")
+                            .font(AppTheme.Font.caption2)
+                            .foregroundStyle(shareColor)
+                            .frame(width: 24, height: 24)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Share episode")
+                    .accessibilityHint("Opens the share sheet")
+                    .help("Share episode")
                 }
             }
+            .padding(.trailing, 12)
+            .padding(.bottom, 16)
         }
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: episode.isWatched)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovering)
