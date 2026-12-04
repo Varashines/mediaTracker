@@ -25,7 +25,15 @@ struct TVMazeNetwork: Codable { let name: String?, country: TVMazeCountry? }
 struct TVMazeWebChannel: Codable { let name: String?, country: TVMazeCountry? }
 struct TVMazeCountry: Codable { let timezone: String? }
 struct TVMazeEmbedded: Codable { let nextepisode: TVMazeEpisode? }
-struct TVMazeEpisode: Codable { let season: Int?, number: Int?, name: String?, airdate: String, airtime: String, airstamp: String?, summary: String?, runtime: Int? }
+struct TVMazeEpisodeImage: Codable, Sendable { let medium: String?, original: String? }
+
+struct TVMazeEpisode: Codable {
+    let season: Int?, number: Int?, name: String?, airdate: String, airtime: String, airstamp: String?, summary: String?, runtime: Int?
+    /// Landscape still. Not persisted — only read while building an episode share card.
+    /// `var` with a default so Codable still decodes it while existing memberwise
+    /// call sites can omit it.
+    var image: TVMazeEpisodeImage? = nil
+}
 
 extension TVMazeEpisode {
     /// Summary with HTML tags stripped and surrounding whitespace trimmed.
