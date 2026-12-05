@@ -1119,10 +1119,13 @@ extension APIClient {
             .joined(separator: " ")
     }
 
-    func fetchTVMazeSchedule(tvMazeID: Int) async throws -> (episode: TVMazeEpisode?, timezone: String?, serviceName: String?, airtime: String?, genres: [String]?, showType: String?) {
-        // Check 24h disk cache
+    func fetchTVMazeSchedule(tvMazeID: Int, force: Bool = false) async throws -> (episode: TVMazeEpisode?, timezone: String?, serviceName: String?, airtime: String?, genres: [String]?, showType: String?) {
+        // Check 24h disk cache, unless a forced refresh is asking for the live
+        // schedule so a corrected air date can replace a stale cached one.
         let cacheKey = "tvmaze_schedule_\(tvMazeID)"
-        if let cachedData = await getCachedData(forKey: cacheKey, ttl: .secondsInDay),
+        if force {
+            removeCachedResponse(forKey: cacheKey)
+        } else if let cachedData = await getCachedData(forKey: cacheKey, ttl: .secondsInDay),
            let r = try? decoder.decode(TVMazeResponse.self, from: cachedData) {
             return (r._embedded?.nextepisode, r.timezone, r.webChannel?.name ?? r.network?.name, r.schedule?.time, r.genres, r.type)
         }
