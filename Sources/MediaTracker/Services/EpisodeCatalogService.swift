@@ -82,6 +82,7 @@ struct EpisodeCatalogService {
                 guard item.modelContext != nil, !item.isDeleted else { return }
                 guard let currentSeason = item.tvShowDetails?.seasons
                     .first(where: { !$0.isDeleted && $0.modelContext != nil && $0.persistentModelID == seasonID }) else { return }
+                let now = Date()
 
                 let batchDescriptor = FetchDescriptor<TVEpisode>(predicate: #Predicate { $0.showID == tmdbID })
                 let existingEpisodes = (try? item.modelContext?.fetch(batchDescriptor)) ?? []
@@ -119,6 +120,17 @@ struct EpisodeCatalogService {
                 }
 
                 currentSeason.episodeCount = authoritativeCount
+                if let seasonAirDate = ShowDateReconciliation.earliestDayString(episodes.map(\.airDate)),
+                   currentSeason.airDate != seasonAirDate {
+                    currentSeason.airDate = seasonAirDate
+                }
+                if seasonNumber == 1,
+                   let premiereString = episodes.first(where: { $0.episodeNumber == 1 })?.airDate,
+                   let premiere = DateUtils.parseDate(premiereString),
+                   ShowDateReconciliation.shouldReplacePremiere(existing: item.releaseDate, episodeDerived: premiere) {
+                    item.releaseDate = premiere
+                }
+                item.tvShowDetails?.applyNextEpisodeFromCatalog(now: now)
                 item.tvShowDetails?.recalculateCachedProperties(triggerSync: true, force: true)
                 item.syncCachedProperties(dirty: [.progress, .badge])
                 if (needsFullLoad || isThai) && canPruneStaleEpisodes {

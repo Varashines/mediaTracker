@@ -246,29 +246,38 @@ extension BackgroundDataService {
 
         do {
             let details = try await APIClient.shared.fetchTVDetails(tmdbID: tmdbID, force: force)
+            let now = Date()
+            let latestReleaseDate = DateUtils.parseDate(details.firstAirDate)
+            let isThai = (details.originalLanguage ?? item.cachedLanguage) == "th"
             applyFetchedTitle(to: item, from: details.name)
             let tvDetails = item.tvShowDetails ?? TVShowDetails(tmdbID: tmdbID)
             tvDetails.item = item
             item.tvShowDetails = tvDetails
-            
-            if let newDate = DateUtils.parseDate(details.firstAirDate) {
-                item.releaseDate = newDate
+
+            if let latestReleaseDate {
+                item.releaseDate = latestReleaseDate
             }
             if let newOverview = details.overview {
                 item.overview = newOverview
             }
-            
+
             item.posterURL = APIClient.tmdbImageURL(path: details.posterPath) ?? item.posterURL
             item.backdropURL = APIClient.tmdbImageURL(path: details.backdropPath, size: "w1280")
-            
-            tvDetails.nextEpisodeNumber = details.nextEpisodeNumber
-            tvDetails.nextSeasonNumber = details.nextSeasonNumber
+
+            // The provider snapshot is resolved once below, after the episode
+            // catalog has had a chance to contribute a local fallback.
+            let tmdbNext: AiringEpisode? = {
+                guard let raw = details.nextEpisodeDate,
+                      let date = DateUtils.parseDate(raw) else { return nil }
+                return AiringEpisode(
+                    date: date,
+                    season: details.nextSeasonNumber,
+                    number: details.nextEpisodeNumber
+                )
+            }()
             // Stored before the TVMaze schedule parse below, which needs the studio hint
             // to pick the right drop rule for the next episode.
             tvDetails.productionCompanies = details.productionCompanies
-            if let tmdbNextDate = details.nextEpisodeDate {
-                tvDetails.nextEpisodeDate = DateUtils.parseDate(tmdbNextDate)
-            }
             
             // Parallelize OMDB + logo fetch early alongside TVMaze lookups
             let tvItemState = item.state
@@ -308,7 +317,7 @@ extension BackgroundDataService {
                 if resolved == nil {
                     resolved = try? await APIClient.shared.lookupTVMazeIDByName(
                         title: item.title,
-                        releaseDate: item.releaseDate,
+                        releaseDate: latestReleaseDate ?? item.releaseDate,
                         language: details.originalLanguage,
                         force: force
                     )
@@ -325,8 +334,9 @@ extension BackgroundDataService {
             
             var mazeEpisodes: [TVMazeEpisode] = []
             var mazeGenres: [String]?
+            var tvmazeNext: AiringEpisode?
             if let mID = tvMazeID, mID > 0 {
-                async let scheduleTask = try? APIClient.shared.fetchTVMazeSchedule(tvMazeID: mID)
+                async let scheduleTask = try? APIClient.shared.fetchTVMazeSchedule(tvMazeID: mID, force: force)
                 async let episodesTask = try? APIClient.shared.fetchTVMazeEpisodes(tvMazeID: mID, force: force)
 
                 let (scheduleResult, fetchedEpisodes) = await (scheduleTask, episodesTask)
@@ -335,15 +345,25 @@ extension BackgroundDataService {
                     tvDetails.nextEpisodeTime = airtime
                     mazeGenres = genres
                     tvDetails.showType = showType
-                    
-                    if let schedule = episode {
-                        tvDetails.nextEpisodeDate = DateUtils.parseEpisodeDate(schedule.airdate, time: schedule.airtime, airstamp: schedule.airstamp, timezone: timezone, serviceName: service, for: tvDetails)
-                        
-                        if let sNum = schedule.season { tvDetails.nextSeasonNumber = sNum }
-                        if let eNum = schedule.number { tvDetails.nextEpisodeNumber = eNum }
+
+                    if let schedule = episode,
+                       (schedule.season ?? 1) > 0,
+                       let date = DateUtils.parseEpisodeDate(
+                           schedule.airdate,
+                           time: schedule.airtime,
+                           airstamp: schedule.airstamp,
+                           timezone: timezone,
+                           serviceName: service,
+                           for: tvDetails
+                       ) {
+                        tvmazeNext = AiringEpisode(
+                            date: date,
+                            season: schedule.season,
+                            number: schedule.number
+                        )
                     }
                 }
-                
+
                 mazeEpisodes = fetchedEpisodes ?? []
             }
 
@@ -432,7 +452,6 @@ extension BackgroundDataService {
             //
             // Only the count is taken from it. Seasons and runtimes stay TMDB's, because TVMaze
             // numbers specials as season 0 and the app's season rows are TMDB's.
-            let isThai = (details.originalLanguage ?? item.cachedLanguage) == "th"
             let mazeAiredEpisodes = mazeEpisodes.filter { ($0.season ?? 0) > 0 }
             let mazeSeasonCount = Set(mazeAiredEpisodes.compactMap { $0.season }).count
             tvDetails.numberOfSeasons = (isThai && mazeSeasonCount > 0)
@@ -641,6 +660,15 @@ extension BackgroundDataService {
                     season.showID = tmdbID
                     season.episodeCount = seasonData.episodeCount
 
+                    let resolvedSeasonAirDate: String? = {
+                        let brief = seasonData.airDate?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        if let brief, !brief.isEmpty { return brief }
+                        return ShowDateReconciliation.earliestDayString(seasonData.episodes.map(\.airDate))
+                    }()
+                    if let resolvedSeasonAirDate, season.airDate != resolvedSeasonAirDate {
+                        season.airDate = resolvedSeasonAirDate
+                    }
+
                     if season.modelContext == nil {
                         modelContext.insert(season)
                     }
@@ -728,6 +756,43 @@ extension BackgroundDataService {
                     ScopedStatsActor.invalidateCache()
                 }
             }
+
+            // TMDB's season briefs are authoritative for season air dates. Update
+            // existing rows even when metadataOnly skips the episode crawl; this is
+            // what heals a season still carrying an older premiere date.
+            if !details.seasons.isEmpty {
+                let seasonBriefDesc = FetchDescriptor<TVSeason>(predicate: #Predicate { $0.showID == tmdbID })
+                if let existingSeasons = try? modelContext.fetch(seasonBriefDesc) {
+                    var seasonByNumber: [Int: TVSeason] = [:]
+                    for season in existingSeasons { seasonByNumber[season.seasonNumber] = season }
+                    for brief in details.seasons {
+                        guard let season = seasonByNumber[brief.season_number] else { continue }
+                        let briefDate = brief.air_date?.trimmingCharacters(in: .whitespacesAndNewlines)
+                        let resolvedDate = (briefDate?.isEmpty == false) ? briefDate : season.earliestEpisodeAirDateString
+                        if let resolvedDate, season.airDate != resolvedDate {
+                            season.airDate = resolvedDate
+                        }
+                    }
+                }
+            }
+
+            // One next-episode snapshot for both metadata-only and full refreshes.
+            // A past provider date is rejected; the local catalog fills the gap.
+            let localNext = tvDetails.futureAiringEpisode(now: now)
+            let resolvedNext = ShowDateReconciliation.resolveNextEpisode(
+                tmdb: tmdbNext,
+                tvmaze: tvmazeNext,
+                local: localNext,
+                preferTVMaze: isThai,
+                now: now
+            )
+            tvDetails.nextEpisodeDate = resolvedNext?.date
+            tvDetails.nextSeasonNumber = resolvedNext?.season
+            tvDetails.nextEpisodeNumber = resolvedNext?.number
+            if item.releaseDate == nil {
+                item.releaseDate = tvDetails.seriesPremiereEpisodeDate
+            }
+
             item.cachedWatchProviders = details.streamingProviders.map { $0.name }
             item.cachedWatchProviderLogoPaths = details.streamingProviders.map { $0.logoPath ?? "" }
             if let trailer = details.trailerKey {

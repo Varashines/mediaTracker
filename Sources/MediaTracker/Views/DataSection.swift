@@ -30,12 +30,12 @@ struct DataSection: View {
 
     private var dateRepairSubtitle: String {
         if backgroundManager.isRepairingMissingDates {
-            return "Checking titles and episodes for missing dates…"
+            return "Checking titles for missing or stale dates…"
         }
         if let summary = backgroundManager.lastDateRepairSummary {
             return summary
         }
-        return "Repair titles and episodes without dates"
+        return "Repair missing or stale release and episode dates"
     }
 
     private var backgroundManager: BackgroundTaskManager {

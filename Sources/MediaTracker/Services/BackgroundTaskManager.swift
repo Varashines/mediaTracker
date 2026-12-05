@@ -44,7 +44,9 @@ private actor DripSyncSelectionActor {
         }
 
         let stalePredicate = #Predicate<MediaItem> { item in
-            !item.isSoftDeleted && item.stateValue == "Active" && (item.lastUpdated == nil || item.lastUpdated! < staleThreshold)
+            !item.isSoftDeleted &&
+            (item.stateValue == "Active" || item.stateValue == "Rewatching" || item.stateValue == "Wishlist") &&
+            (item.lastUpdated == nil || item.lastUpdated! < staleThreshold)
         }
         var staleDesc = FetchDescriptor<MediaItem>(predicate: stalePredicate)
         staleDesc.propertiesToFetch = [\.id, \.typeValue, \.lastUpdated]
@@ -81,6 +83,75 @@ private actor DripSyncSelectionActor {
 
     private nonisolated static func tmdbID(from id: String) -> Int? {
         Int(id.split(separator: "_").last ?? "")
+    }
+}
+
+/// Selects shows whose show-level dates are stale enough to rewrite from the
+/// providers. Kept separate from the fetch loop so the selection rules are
+/// testable with an in-memory container.
+enum ShowDateRepairSelector {
+    static func candidateIDs(in context: ModelContext, now: Date = Date(), cap: Int) -> [String] {
+        guard cap > 0 else { return [] }
+
+        var itemDescriptor = FetchDescriptor<MediaItem>(
+            predicate: #Predicate<MediaItem> { item in
+                !item.isSoftDeleted && item.typeValue == "TV Show"
+            }
+        )
+        itemDescriptor.propertiesToFetch = [
+            \.id, \.stateValue, \.storedIsUpcoming, \.lastUpdated, \.releaseDate,
+        ]
+        guard let items = try? context.fetch(itemDescriptor) else { return [] }
+
+        var showDescriptor = FetchDescriptor<TVShowDetails>()
+        showDescriptor.propertiesToFetch = [\.tmdbID, \.status, \.nextEpisodeDate]
+        let shows = (try? context.fetch(showDescriptor)) ?? []
+        var showByTMDBID: [Int: TVShowDetails] = [:]
+        for show in shows { showByTMDBID[show.tmdbID] = show }
+
+        let today = Calendar.current.startOfDay(for: now)
+        let recentCutoff = now.addingTimeInterval(-.days7)
+
+        struct Candidate {
+            let id: String
+            let isUpcoming: Bool
+            let isWishlist: Bool
+            let isStale: Bool
+        }
+        var candidates: [Candidate] = []
+
+        for item in items {
+            guard item.stateValue != MediaState.completedRaw,
+                  item.stateValue != MediaState.droppedRaw,
+                  item.releaseDate != nil,
+                  let tmdbID = Int(item.id.split(separator: "_").last ?? ""),
+                  let show = showByTMDBID[tmdbID] else { continue }
+
+            // Ended/Canceled shows have no further dates to discover.
+            guard MediaRefreshPolicy.refreshInterval(for: show.status, type: .tvShow) != nil else { continue }
+
+            let nextHasPassed = show.nextEpisodeDate.map {
+                Calendar.current.startOfDay(for: $0) < today
+            } ?? false
+            let isWishlist = item.stateValue == MediaState.wishlistRaw
+            let isStale = item.lastUpdated == nil || item.lastUpdated! < recentCutoff
+            guard nextHasPassed || (isWishlist && isStale) else { continue }
+
+            candidates.append(Candidate(
+                id: item.id,
+                isUpcoming: item.storedIsUpcoming,
+                isWishlist: isWishlist,
+                isStale: isStale
+            ))
+        }
+
+        candidates.sort { lhs, rhs in
+            if lhs.isUpcoming != rhs.isUpcoming { return lhs.isUpcoming }
+            if lhs.isWishlist != rhs.isWishlist { return lhs.isWishlist }
+            if lhs.isStale != rhs.isStale { return lhs.isStale }
+            return lhs.id < rhs.id
+        }
+        return candidates.prefix(cap).map(\.id)
     }
 }
 
@@ -182,6 +253,7 @@ class BackgroundTaskManager {
             Task.detached(priority: .background) {
                 await self.refreshStaleBadges()
                 await DatabaseMigrations.runAllIfNeeded(container: container)
+                await self.repairStaleShowDatesIfNeeded(container: container)
                 await self.refreshStalePremiereBadges()
 
                 // Drain the poster-colour queue once, at launch.
@@ -527,13 +599,69 @@ class BackgroundTaskManager {
         return result
     }
 
+    /// Rewrites show-level dates from the providers for existing rows whose
+    /// stored dates are non-nil but stale. Metadata-only keeps this cheap: it
+    /// does not crawl every season's episodes. If the provider fetch fails, the
+    /// already-correct episode rows still heal the show locally.
+    func repairStaleShowDates(cap: Int = 15, force: Bool = true) async {
+        guard let container else { return }
+        guard !SleepManager.shared.isAsleep, !isThermalThrottled else { return }
+
+        let context = ModelContext(container)
+        let ids = ShowDateRepairSelector.candidateIDs(in: context, now: Date(), cap: cap)
+        guard !ids.isEmpty else { return }
+
+        let service = BackgroundDataService(modelContainer: container)
+        var checked = 0
+        for id in ids {
+            guard let tmdbID = Int(id.split(separator: "_").last ?? "") else { continue }
+            if NetworkMonitor.shared.isConnected {
+                _ = await service.refreshTVShow(
+                    id: id,
+                    tmdbID: tmdbID,
+                    metadataOnly: true,
+                    force: force
+                )
+            }
+            // Always reconcile from the episode rows too. The provider may have
+            // no usable next date, and this keeps a partial/failed response from
+            // leaving the show-level dates untouched.
+            await service.healShowDatesFromEpisodes(id: id)
+            checked += 1
+            if ids.count > 1 {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+            }
+        }
+
+        await service.saveContext()
+        lastDateRepairSummary = "Checked \(checked) title\(checked == 1 ? "" : "s")"
+        AppLogger.info("📅 Show-date repair: checked \(checked) titles", logger: AppLogger.background)
+        MediaStateService.shared.postMediaStateChanged()
+    }
+
+    /// One-time post-upgrade pass so existing libraries get their stale show
+    /// dates rewritten without waiting for the six-hour background sync.
+    private func repairStaleShowDatesIfNeeded(container: ModelContainer) async {
+        let key = "staleShowDateRepairVersion"
+        guard UserDefaults.standard.integer(forKey: key) < 1 else { return }
+
+        await repairStaleShowDates(cap: 25, force: true)
+        // Offline launches still heal from local episodes; leave the flag unset so
+        // the next online launch can also refresh the provider dates.
+        if NetworkMonitor.shared.isConnected {
+            UserDefaults.standard.set(1, forKey: key)
+        }
+    }
+
     func repairMissingDates(force: Bool = true, cap: Int = 50) async {
         guard let container = container else { return }
         guard !isRepairingMissingDates else { return }
         guard !SleepManager.shared.isAsleep else { return }
         guard !isThermalThrottled else { return }
-        guard NetworkMonitor.shared.isConnected else {
-            lastDateRepairSummary = "Skipped — no network connection"
+        if !NetworkMonitor.shared.isConnected {
+            // The episode rows are already local; rewrite the show-level dates
+            // from them rather than leaving the library stale until it is online.
+            await repairStaleShowDates(cap: min(cap, 15), force: force)
             return
         }
 
@@ -588,6 +716,7 @@ class BackgroundTaskManager {
         let selectedIDs = Array(candidates.prefix(cap).map(\.id))
         guard !selectedIDs.isEmpty else {
             lastDateRepairSummary = "No titles missing dates"
+            await repairStaleShowDates(cap: min(cap, 15), force: true)
             return
         }
 
@@ -595,6 +724,7 @@ class BackgroundTaskManager {
         let service = BackgroundDataService(modelContainer: container)
         await service.refreshMetadata(for: selectedIDs, metadataOnly: false, force: force)
         lastDateRepairSummary = "Checked \(selectedIDs.count) title\(selectedIDs.count == 1 ? "" : "s")"
+        await repairStaleShowDates(cap: min(cap, 15), force: true)
     }
 
     func refreshMissingAirDates(cap: Int = 25, force: Bool = false, includeTerminated: Bool = true) async {
@@ -636,12 +766,13 @@ class BackgroundTaskManager {
         }
         guard !candidates.isEmpty else { return }
         AppLogger.info("📅 Air-date heal: \(candidates.count) shows with missing episode air dates", logger: AppLogger.background)
+        let service = BackgroundDataService(modelContainer: container)
         for item in candidates {
             guard let tmdbIDString = item.id.split(separator: "_").last, let tmdbID = Int(tmdbIDString) else { continue }
-            let service = BackgroundDataService(modelContainer: container)
             _ = await service.refreshTVShow(id: item.id, tmdbID: tmdbID, metadataOnly: false, force: force)
             try? await Task.sleep(nanoseconds: 400_000_000)
         }
+        await service.saveContext()
         await MainActor.run { MediaStateService.shared.postMediaStateChanged() }
     }
 
