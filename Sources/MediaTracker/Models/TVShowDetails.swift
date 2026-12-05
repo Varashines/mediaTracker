@@ -251,6 +251,73 @@ final class TVShowDetails {
         return upcoming.min { $0.air < $1.air }?.episode
     }
 
+    /// Earliest episode airing today or later across regular seasons. Used by the
+    /// refresh/repair paths to rebuild the show-level next snapshot from the
+    /// episode catalog when a provider has no usable date.
+    func futureAiringEpisode(now: Date = Date(), calendar: Calendar = .current) -> AiringEpisode? {
+        let start = calendar.startOfDay(for: now)
+        var earliest: AiringEpisode?
+        for season in seasons.liveModels where season.seasonNumber > 0 {
+            for episode in season.episodes.liveModels {
+                guard let air = episode.airDateAsDate, air >= start else { continue }
+                if let current = earliest, current.date <= air { continue }
+                earliest = AiringEpisode(
+                    date: air,
+                    season: season.seasonNumber,
+                    number: episode.episodeNumber
+                )
+            }
+        }
+        return earliest
+    }
+
+    /// Season 1, episode 1 only. This is the series premiere, not the earliest
+    /// episode currently loaded for a returning show.
+    var seriesPremiereEpisodeDate: Date? {
+        seasons.liveModels
+            .first { $0.seasonNumber == 1 }?
+            .episodes.liveModels
+            .first { $0.episodeNumber == 1 }?
+            .airDateAsDate
+    }
+
+    /// Rebuild the show-level next snapshot from the local episode catalog.
+    /// `clearOnlyIfPast` preserves a still-future provider date when the local
+    /// catalog is incomplete or has not loaded the next season yet.
+    @discardableResult
+    func applyNextEpisodeFromCatalog(
+        now: Date = Date(),
+        clearOnlyIfPast: Bool = true,
+        calendar: Calendar = .current
+    ) -> Bool {
+        if let next = futureAiringEpisode(now: now, calendar: calendar) {
+            var changed = false
+            if nextEpisodeDate != next.date {
+                nextEpisodeDate = next.date
+                changed = true
+            }
+            if nextSeasonNumber != next.season {
+                nextSeasonNumber = next.season
+                changed = true
+            }
+            if nextEpisodeNumber != next.number {
+                nextEpisodeNumber = next.number
+                changed = true
+            }
+            return changed
+        }
+
+        guard let existing = nextEpisodeDate else { return false }
+        let existingDay = calendar.startOfDay(for: existing)
+        let today = calendar.startOfDay(for: now)
+        guard !clearOnlyIfPast || existingDay < today else { return false }
+
+        nextEpisodeDate = nil
+        nextSeasonNumber = nil
+        nextEpisodeNumber = nil
+        return true
+    }
+
     /// The next episode to mark watched, in season/episode order, regardless of
     /// whether it has aired. This is the in-app rule (detail-view spacebar and
     /// context menu), exposed so notification actions resolve their target the

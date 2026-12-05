@@ -215,6 +215,26 @@ final class TVSeason {
         return total > 0 && watchedEpisodesCount >= total
     }
 
+    /// Earliest provider air-date string in the season, falling back to a UTC
+    /// `yyyy-MM-dd` rendering of the stored date value. Used to heal a season's
+    /// air date from its episode rows.
+    var earliestEpisodeAirDateString: String? {
+        let strings = episodes.liveModels.compactMap { episode -> String? in
+            guard let raw = episode.airDate?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  !raw.isEmpty else { return nil }
+            return raw
+        }
+        if let earliest = strings.min() { return earliest }
+
+        guard let earliest = episodes.liveModels.compactMap(\.airDateValue).min() else { return nil }
+        let formatter = DateFormatter()
+        formatter.calendar = Calendar(identifier: .gregorian)
+        formatter.locale = Locale(identifier: "en_US_POSIX")
+        formatter.timeZone = TimeZone(secondsFromGMT: 0)
+        formatter.dateFormat = "yyyy-MM-dd"
+        return formatter.string(from: earliest)
+    }
+
 
     init(seasonNumber: Int, name: String, episodeCount: Int, airDate: String? = nil, showID: Int? = nil) {
         self.seasonNumber = seasonNumber
