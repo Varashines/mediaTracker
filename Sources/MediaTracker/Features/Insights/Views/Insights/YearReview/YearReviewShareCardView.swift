@@ -2,6 +2,38 @@ import SwiftUI
 import AppKit
 import SwiftData
 
+enum YearReviewShareScope: String, CaseIterable, Identifiable {
+    case all
+    case series
+    case films
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .all: "All"
+        case .series: "TV Shows"
+        case .films: "Films"
+        }
+    }
+
+    var cardTitle: String {
+        switch self {
+        case .all: "MY YEAR IN MEDIA"
+        case .series: "MY YEAR IN TV"
+        case .films: "MY YEAR IN FILM"
+        }
+    }
+
+    var shareTitle: String {
+        switch self {
+        case .all: "Year in Review"
+        case .series: "TV Shows"
+        case .films: "Films"
+        }
+    }
+}
+
 /// Export-only representation of a featured title. Poster pixels are resolved
 /// before this view is rendered so a synchronous `ImageRenderer` never exports
 /// an asynchronous image placeholder.
@@ -19,13 +51,48 @@ struct YearReviewShareCardView: View {
 
     let review: YearInReview
     let highlights: [YearReviewShareHighlight]
+    var scope: YearReviewShareScope = .all
 
     private var accent: Color { AppTheme.Colors.accent }
 
+    private var scopeMinutes: Int {
+        switch scope {
+        case .all: review.totalMinutes
+        case .series: review.totalSeriesMinutes
+        case .films: review.totalMovieMinutes
+        }
+    }
+
+    private var scopeDays: Int {
+        switch scope {
+        case .all:
+            return review.totalDaysWatched
+        case .series:
+            return review.titlesByDay.values.filter { titles in
+                titles.contains { $0.type == .tvShow }
+            }.count
+        case .films:
+            return review.titlesByDay.values.filter { titles in
+                titles.contains { $0.type == .movie }
+            }.count
+        }
+    }
+
+    private var scopeRewatchCount: Int {
+        switch scope {
+        case .all:
+            return review.titlesRewatched
+        case .series:
+            return review.rewatchedTitles.filter { $0.type == .tvShow }.count
+        case .films:
+            return review.rewatchedTitles.filter { $0.type == .movie }.count
+        }
+    }
+
     private var watchTime: String {
-        let hours = review.totalMinutes / 60
+        let hours = scopeMinutes / 60
         if hours > 0 { return "\(hours) hours" }
-        return "\(review.totalMinutes) min"
+        return "\(scopeMinutes) min"
     }
 
     var body: some View {
@@ -68,7 +135,7 @@ struct YearReviewShareCardView: View {
 
     private var watchTimeHeadline: some View {
         VStack(spacing: AppTheme.Spacing.micro) {
-            Text("MY YEAR IN MEDIA")
+            Text(scope.cardTitle)
                 .font(.system(size: 11, weight: .bold, design: .rounded))
                 .kerning(AppTheme.Kerning.wide)
                 .foregroundStyle(.white.opacity(0.65))
@@ -89,9 +156,20 @@ struct YearReviewShareCardView: View {
 
     private var supportStats: some View {
         HStack(spacing: AppTheme.Spacing.small) {
-            supportStat(value: "\(review.totalSeries)", label: "Series", icon: "tv.fill")
-            supportStat(value: "\(review.totalMovies)", label: "Movies", icon: "film.fill")
-            supportStat(value: review.totalEpisodes.formatted(), label: "Episodes", icon: "rectangle.stack.fill")
+            switch scope {
+            case .all:
+                supportStat(value: "\(review.totalSeries)", label: "Series", icon: "tv.fill")
+                supportStat(value: "\(review.totalMovies)", label: "Movies", icon: "film.fill")
+                supportStat(value: review.totalEpisodes.formatted(), label: "Episodes", icon: "rectangle.stack.fill")
+            case .series:
+                supportStat(value: "\(review.totalSeries)", label: "Series", icon: "tv.fill")
+                supportStat(value: review.totalEpisodes.formatted(), label: "Episodes", icon: "rectangle.stack.fill")
+                supportStat(value: "\(scopeDays)", label: "Active Days", icon: "calendar")
+            case .films:
+                supportStat(value: "\(review.totalMovies)", label: "Movies", icon: "film.fill")
+                supportStat(value: "\(scopeDays)", label: "Active Days", icon: "calendar")
+                supportStat(value: "\(scopeRewatchCount)", label: "Rewatches", icon: "arrow.counterclockwise")
+            }
         }
     }
 
@@ -190,7 +268,7 @@ struct YearReviewShareCardView: View {
 
     private var footer: some View {
         HStack {
-            Text("\(review.totalDaysWatched) ACTIVE DAYS")
+            Text("\(scopeDays) ACTIVE DAYS")
             Spacer()
             Text("TRACKED WITH MEDIATRACKER")
         }
