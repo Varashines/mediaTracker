@@ -148,6 +148,10 @@ final class YearInReviewTests: MTTestCase {
         defer { try? FileManager.default.removeItem(at: fixture.directory) }
         let context = container.mainContext
 
+        let show5 = makeItem(id: "tv_5", title: "Show 5", type: .tvShow, releaseDate: date(2026, 1, 1), state: "Active")
+        let show6 = makeItem(id: "tv_6", title: "Show 6", type: .tvShow, releaseDate: date(2026, 1, 1), state: "Active")
+        context.insert(show5)
+        context.insert(show6)
         context.insert(makeEpisode(showID: 5, watchedAt: date(2026, 3, 3), runtime: 45))
         context.insert(makeEpisode(showID: 5, watchedAt: date(2026, 3, 3), runtime: 45, episodeNumber: 2))
         context.insert(makeEpisode(showID: 6, watchedAt: date(2026, 3, 5), runtime: 60))
@@ -170,10 +174,97 @@ final class YearInReviewTests: MTTestCase {
         XCTAssertEqual(day5?.episodes, 1)
 
         XCTAssertEqual(review.totalMinutes, 270)
+        XCTAssertEqual(review.totalSeriesMinutes, 150)
+        XCTAssertEqual(review.totalMovieMinutes, 120)
         XCTAssertEqual(review.totalEpisodes, 3)
         XCTAssertEqual(review.totalMovies, 1)
         XCTAssertEqual(review.totalDaysWatched, 2)
         XCTAssertEqual(review.busiestDay?.minutes, 210)
+
+        let pattern5 = review.titleWatchPatterns["tv_5"]
+        XCTAssertEqual(pattern5?.episodeCount, 2)
+        XCTAssertEqual(pattern5?.distinctDays, 1)
+        XCTAssertEqual(pattern5?.maxEpisodesInDay, 2)
+        XCTAssertEqual(pattern5?.immediateCount, 2)
+        XCTAssertEqual(pattern5?.withinWeekCount, 2)
+        XCTAssertEqual(pattern5?.distinctWeeks, 1)
+    }
+
+    @MainActor
+    func testSeasonTasteOverridesSeriesTasteAndDrivesLovedCandidates() async throws {
+        let fixture = try makeContainer()
+        let container = fixture.container
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = container.mainContext
+
+        let show = makeItem(
+            id: "tv_777", title: "Season Taste Show", type: .tvShow,
+            releaseDate: date(2026, 1, 1), state: "Active"
+        )
+        show.tasteValue = "Like"
+        context.insert(show)
+
+        let season1 = TVSeason(seasonNumber: 1, name: "Season 1", episodeCount: 1, showID: 777)
+        let season2 = TVSeason(seasonNumber: 2, name: "Season 2", episodeCount: 1, showID: 777)
+        season2.tasteOverrideRaw = "Love"
+        context.insert(season1)
+        context.insert(season2)
+
+        let first = TVEpisode(
+            episodeNumber: 1, seasonNumber: 1, name: "S1E1", overview: "",
+            runtime: 30, isWatched: true, showID: 777
+        )
+        first.watchedDate = date(2026, 1, 5)
+        first.airDateValue = date(2026, 1, 5)
+        let second = TVEpisode(
+            episodeNumber: 1, seasonNumber: 2, name: "S2E1", overview: "",
+            runtime: 30, isWatched: true, showID: 777
+        )
+        second.watchedDate = date(2026, 2, 5)
+        second.airDateValue = date(2026, 2, 5)
+        context.insert(first)
+        context.insert(second)
+        try context.save()
+
+        let review = await YearInReviewService(modelContainer: container).compute(year: 2026)
+        let january = review.titlesByDay[Calendar.current.startOfDay(for: date(2026, 1, 5))]?.first { $0.mediaID == "tv_777" }
+        let february = review.titlesByDay[Calendar.current.startOfDay(for: date(2026, 2, 5))]?.first { $0.mediaID == "tv_777" }
+
+        XCTAssertEqual(january?.tasteValue, "Like")
+        XCTAssertEqual(february?.tasteValue, "Love")
+        XCTAssertEqual(review.allWatchedTitles().first { $0.mediaID == "tv_777" }?.tasteValue, "Love")
+        XCTAssertTrue(review.lovedCandidates().contains { $0.mediaID == "tv_777" })
+
+        let pattern = review.titleWatchPatterns["tv_777"]
+        XCTAssertEqual(pattern?.episodeCount, 2)
+        XCTAssertEqual(pattern?.immediateCount, 2)
+        XCTAssertEqual(pattern?.withinWeekCount, 2)
+        XCTAssertEqual(pattern?.distinctWeeks, 2)
+    }
+
+    @MainActor
+    func testThreeDayLagCountsAsImmediate() async throws {
+        let fixture = try makeContainer()
+        let container = fixture.container
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = container.mainContext
+
+        let show = makeItem(id: "tv_888", title: "Three Day Show", type: .tvShow, releaseDate: date(2026, 1, 1), state: "Active")
+        show.tasteValue = "Love"
+        context.insert(show)
+        context.insert(makeEpisode(
+            showID: 888,
+            watchedAt: date(2026, 1, 10),
+            runtime: 30,
+            airDate: date(2026, 1, 7)
+        ))
+        try context.save()
+
+        let review = await YearInReviewService(modelContainer: container).compute(year: 2026)
+        let pattern = review.titleWatchPatterns["tv_888"]
+        XCTAssertEqual(pattern?.immediateCount, 1)
+        XCTAssertEqual(pattern?.withinWeekCount, 1)
+        XCTAssertEqual(pattern?.distinctWeeks, 1)
     }
 
     @MainActor
@@ -453,6 +544,90 @@ final class YearInReviewTests: MTTestCase {
 
         XCTAssertEqual(review.totalMinutes, 0)
         XCTAssertEqual(review.activityByDay[Calendar.current.startOfDay(for: watchedAt)]?.minutes ?? 0, 0)
+    }
+
+    @MainActor
+    func testCurrentSeasonCompletionCountsAiredEpisodesOnly() async throws {
+        let fixture = try makeContainer()
+        let container = fixture.container
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = container.mainContext
+
+        let show = makeItem(id: "tv_901", title: "Completion Show", type: .tvShow, releaseDate: date(2026, 1, 1), state: "Active")
+        show.tasteValue = TasteValue.love.rawValue
+        context.insert(show)
+
+        let watched = TVEpisode(
+            episodeNumber: 1, seasonNumber: 1, name: "E1", overview: "",
+            runtime: 30, isWatched: true, showID: 901
+        )
+        watched.airDateValue = date(2026, 1, 1)
+        watched.watchedDate = date(2026, 1, 2)
+
+        let airedUnwatched = TVEpisode(
+            episodeNumber: 2, seasonNumber: 1, name: "E2", overview: "",
+            runtime: 30, isWatched: false, showID: 901
+        )
+        airedUnwatched.airDateValue = date(2026, 1, 8)
+
+        let unaired = TVEpisode(
+            episodeNumber: 3, seasonNumber: 1, name: "E3", overview: "",
+            runtime: 30, isWatched: false, showID: 901
+        )
+        unaired.airDateValue = date(2027, 2, 1)
+
+        context.insert(watched)
+        context.insert(airedUnwatched)
+        context.insert(unaired)
+        try context.save()
+
+        let review = await YearInReviewService(modelContainer: container).compute(year: 2026)
+        let pattern = review.titleWatchPatterns["tv_901"]
+
+        XCTAssertEqual(pattern?.completion, 0.5)
+        XCTAssertEqual(pattern?.airedEpisodeCount, 2)
+        XCTAssertEqual(pattern?.watchedAiredEpisodeCount, 1)
+    }
+
+    @MainActor
+    func testDuplicateEpisodeEventsCountOnceForPattern() async throws {
+        let fixture = try makeContainer()
+        let container = fixture.container
+        defer { try? FileManager.default.removeItem(at: fixture.directory) }
+        let context = container.mainContext
+
+        let show = makeItem(id: "tv_902", title: "Duplicate Event Show", type: .tvShow, releaseDate: date(2026, 1, 1), state: "Active")
+        show.tasteValue = TasteValue.love.rawValue
+        context.insert(show)
+
+        let episode = TVEpisode(
+            episodeNumber: 1, seasonNumber: 1, name: "E1", overview: "",
+            runtime: 30, isWatched: true, showID: 902
+        )
+        episode.airDateValue = date(2026, 1, 1)
+        episode.watchedDate = date(2026, 1, 2)
+        context.insert(episode)
+
+        let cycleID = UUID()
+        for offset in [0, 60] {
+            context.insert(WatchEvent(
+                cycleID: cycleID,
+                mediaID: show.id,
+                episodeID: episode.uniqueID,
+                watchedAt: date(2026, 1, 2).addingTimeInterval(TimeInterval(offset)),
+                source: .imported,
+                runtimeMinutes: 30,
+                deduplicationKey: "duplicate-\(offset)"
+            ))
+        }
+        try context.save()
+
+        let review = await YearInReviewService(modelContainer: container).compute(year: 2026)
+        let pattern = review.titleWatchPatterns["tv_902"]
+
+        XCTAssertEqual(pattern?.episodeCount, 1)
+        XCTAssertEqual(pattern?.maxEpisodesInDay, 1)
+        XCTAssertEqual(pattern?.immediateCount, 1)
     }
 
     @MainActor
