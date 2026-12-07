@@ -16,6 +16,10 @@ extension MediaItem {
 
         if (dirty.contains(.metadata) || dirty.contains(.progress) || fullSync) && wantsDerived {
             let skipNetwork = !fullSync && !dirty.contains(.metadata)
+            // A progress-only change is already reflected in the denormalized
+            // counters by `TVEpisode.applyWatchedState`. A full recount is only
+            // needed when metadata (or a full sync) may have changed the catalog.
+            let mayNeedRecount = fullSync || dirty.contains(.metadata)
             if type == .movie {
                 syncMovieProperties(skipNetwork: skipNetwork)
             } else if type == .tvShow {
@@ -23,16 +27,19 @@ extension MediaItem {
                     now: now,
                     currentState: currentState,
                     skipNetwork: skipNetwork,
-                    forceRecalculate: fullSync || dirty.contains(.progress),
+                    forceRecalculate: mayNeedRecount,
                     userEditedWatchState: userEditedWatchState,
                     // The episode catalog only changes when metadata is refreshed.
                     // A progress-only sync (marking an episode) used to rebuild
                     // every episode ID for the show and re-query the item, on every
                     // spacebar press.
-                    checkEpisodeCatalog: fullSync || dirty.contains(.metadata)
+                    checkEpisodeCatalog: mayNeedRecount
                 )
             }
-            if let context = modelContext {
+            // Facet keys come from cached genres/providers/network, which only a
+            // metadata refresh can change. This used to run a fetch + set diff on
+            // every spacebar press.
+            if mayNeedRecount, let context = modelContext {
                 FacetIndexMaintenance.synchronize(item: self, in: context)
             }
         }
@@ -134,7 +141,9 @@ extension MediaItem {
         // Reattach any orphaned seasons (same showID, but tvShowDetails == nil) so
         // the relationship count reflects all seasons. A season can be left detached
         // when it was created in a different ModelContext during a refresh/heal.
-        if let context = modelContext {
+        // Only worth a query when the episode catalog may have changed: a watch
+        // mark cannot detach a season.
+        if checkEpisodeCatalog, let context = modelContext {
             let showID = tv.tmdbID
             let orphanDesc = FetchDescriptor<TVSeason>(predicate: #Predicate { $0.showID == showID && $0.tvShowDetails == nil })
             if let orphans = try? context.fetch(orphanDesc), !orphans.isEmpty {
@@ -210,11 +219,31 @@ extension MediaItem {
             if stateValue == "Completed" {
                 let autoMark = PreferenceStore.shared.bool(AppPreference.autoMarkEpisodesWatched)
                 if autoMark && tv.watchedEpisodesCount < tv.totalEpisodesCount {
-                    let liveSeasons = tv.seasons.liveModels
-                    for season in liveSeasons {
-                        let liveEps = season.episodes.liveModels
-                        for ep in liveEps where !ep.isWatched && ep.isAvailable(asOf: now) {
-                            ep.markWatched(true)
+                    let mediaID = self.id
+                    var mutations: [(episodeID: String, watchedAt: Date, runtimeMinutes: Int?, isWatched: Bool)] = []
+                    for season in tv.seasons.liveModels {
+                        for ep in season.episodes.liveModels where !ep.isWatched && ep.isAvailable(asOf: now) {
+                            // recordHistory: false, then one batched ledger write
+                            // below. The default scheduled a fetch per episode, so
+                            // completing a show queued hundreds of main-actor tasks.
+                            ep.markWatched(true, recordHistory: false)
+                            let epID = ep.uniqueID ?? "\(mediaID)_\(ep.seasonNumber)_\(ep.episodeNumber)"
+                            mutations.append((episodeID: epID, watchedAt: now, runtimeMinutes: ep.runtime, isWatched: true))
+                        }
+                    }
+                    if !mutations.isEmpty {
+                        nonisolated(unsafe) let ctx = modelContext
+                        let storeContainer = ctx?.container
+                        Task { @MainActor in
+                            guard let storeContainer else { return }
+                            defer { withExtendedLifetime(storeContainer) {} }
+                            guard let ctx else { return }
+                            WatchHistoryCoordinator.batchRecordEpisodeMutations(
+                                mediaID: mediaID,
+                                mutations: mutations,
+                                context: ctx
+                            )
+                            SaveCoordinator.shared.requestSave(ctx)
                         }
                     }
                     // markWatched already increments season.watchedEpisodesCount, tv.watchedEpisodesCount,
