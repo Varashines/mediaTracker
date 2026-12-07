@@ -92,15 +92,21 @@ final class TVShowDetails {
             // TMDB announces episodes TVMaze has not scheduled yet, and the union leaves them in
             // the list while the count that aired is TVMaze's. So there the stored count wins.
             let isThai = item?.cachedLanguage == "th"
-            season.totalEpisodesCount = if isThai && season.episodeCount > 0 {
+            let seasonTotal = if isThai && season.episodeCount > 0 {
                 season.episodeCount
             } else {
                 max(season.episodeCount, seasonEpisodes.count)
             }
+            // Only touch the row when the value changed. Unconditional writes
+            // dirtied every season on every recount, so one episode mark rewrote
+            // the whole show at save time.
+            if season.totalEpisodesCount != seasonTotal {
+                season.totalEpisodesCount = seasonTotal
+            }
 
             // Standard progress calculations usually exclude Specials (Season 0)
             if season.seasonNumber > 0 {
-                total += season.totalEpisodesCount
+                total += seasonTotal
                 
                 for ep in sortedEpisodes {
                     if ep.isWatched {
@@ -126,15 +132,24 @@ final class TVShowDetails {
                     seasonWatched += 1
                 }
             }
-            season.watchedEpisodesCount = seasonWatched
+            if season.watchedEpisodesCount != seasonWatched {
+                season.watchedEpisodesCount = seasonWatched
+            }
         }
         
         let remaining = max(0, aired - watched)
         
-        // Update denormalized properties
-        self.totalEpisodesCount = total
-        self.watchedEpisodesCount = watched
-        self.remainingEpisodesCount = remaining
+        // Update denormalized properties, but only when they changed: assigning
+        // an identical value still marks the model dirty.
+        if self.totalEpisodesCount != total {
+            self.totalEpisodesCount = total
+        }
+        if self.watchedEpisodesCount != watched {
+            self.watchedEpisodesCount = watched
+        }
+        if self.remainingEpisodesCount != remaining {
+            self.remainingEpisodesCount = remaining
+        }
         
         return TVProgressResult(
             totalCount: total,

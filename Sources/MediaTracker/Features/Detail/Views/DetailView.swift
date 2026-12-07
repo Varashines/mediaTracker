@@ -453,48 +453,9 @@ struct DetailView: View {
     }
 
     private var headerSection: some View {
-        MediaHeaderView(
-            item: viewModel.item,
-            themeColor: effectiveThemeColor,
-            watchProviders: viewModel.watchProviders,
-            onStatusChange: { newState in
-                // The model's state setter owns the auto-mark preference and the
-                // watch-cycle transition. Doing it again here ignored the preference
-                // when it was off and duplicated the mark-all pass when it was on.
-                guard newState != .completed else { return }
-                if let context = viewModel.item.modelContext {
-                    SaveCoordinator.shared.requestSave(context)
-                }
-                MediaStateService.shared.postMediaStateChanged(itemID: viewModel.item.persistentModelID)
-            },
-            posterOptions: viewModel.posterOptions,
-            hasLoadedPosterOptions: viewModel.hasLoadedPosterOptions,
-            isLoadingPosterOptions: viewModel.isLoadingPosterOptions,
-            onRequestPosterOptions: { viewModel.fetchPosterOptions() },
-            isCustomPoster: viewModel.isCustomPoster,
-            onSelectPoster: { url in viewModel.selectPoster(url: url) },
-            onResetPoster: { viewModel.resetToDefaultPoster() },
-            logoOptions: viewModel.logoOptions,
-            hasLoadedLogoOptions: viewModel.hasLoadedLogoOptions,
-            isLoadingLogoOptions: viewModel.isLoadingLogoOptions,
-            onRequestLogoOptions: { viewModel.fetchTitleLogoIfNeeded() },
-            isCustomLogo: viewModel.isCustomLogo,
-            onSelectLogo: { url in viewModel.selectLogo(url: url) },
-            onResetLogo: { viewModel.resetToDefaultLogo() },
-            onMoodChanged: { mood in
-                viewModel.item.mood = mood?.rawValue
-                if let mood {
-                    FeedbackManager.shared.trigger(.moodSelected(mood))
-                } else {
-                    FeedbackManager.shared.trigger(.moodCleared)
-                }
-                Task { @MainActor in
-                    viewModel.item.commitChange(dirty: [.badge])
-                }
-            },
-            accentColor: viewModel.highContrastAccentColor,
-            bgAccentColor: viewModel.luminousAccentColor,
-            onSynopsisExpand: presentSynopsisReader,
+        DetailHeaderSection(
+            viewModel: viewModel,
+            onSynopsisExpand: presentSynopsisReader
         )
     }
 
@@ -579,74 +540,12 @@ struct DetailView: View {
             }
 
             // 3. RECOMMENDATIONS (Modular Card)
-            let recProvider = RecommendationService.currentProvider
-            let isRecAvailable = recProvider == .tmdb ? APIClient.shared.isTMDBConfigured : MooreMetricsService.shared.isConfigured
-            if isRecAvailable {
-                    let detailTraits = viewModel.debugSelectedTraits
-                    let detailTitle: String = {
-                        if recProvider == .mooremetrics && !detailTraits.isEmpty {
-                            return "You Might Also Like  ·  Top traits: \(detailTraits.joined(separator: ", "))"
-                        }
-                        return "You Might Also Like"
-                    }()
-                    ModularSection(title: detailTitle, icon: "sparkles", color: effectiveThemeColor) {
-                    if viewModel.isLoadingRecommendations {
-                        HStack {
-                            ProgressView().controlSize(.small)
-                            Text("Finding recommendations...")
-                                .font(AppTheme.Font.caption)
-                                .foregroundStyle(.secondary)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.vertical, 8)
-                    } else if (recProvider == .tmdb ? viewModel.tmdbRecommendations.isEmpty : viewModel.recommendations.isEmpty) {
-                        Button {
-                            viewModel.fetchRecommendations()
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: "rectangle.stack.badge.sparkles")
-                                    .font(.system(size: 16))
-                                Text("Discover similar shows")
-                                    .font(AppTheme.Font.caption)
-                            }
-                            .foregroundStyle(effectiveThemeColor.highContrastAccent(colorScheme: colorScheme))
-                            .padding(.horizontal, 14)
-                            .padding(.vertical, 8)
-                            .background(effectiveThemeColor.opacity(colorScheme == .dark ? 0.15 : 0.12))
-                            .clipShape(Capsule())
-                        }
-                        .buttonStyle(.plain)
-                        .contentShape(Capsule())
-                    } else if recProvider == .tmdb {
-                        ScrollView(.horizontal, showsIndicators: false) {
-                            HStack(spacing: AppTheme.Spacing.large) {
-                                ForEach(viewModel.tmdbRecommendations) { recItem in
-                                    let typePrefix = recItem.type == .movie ? "movie" : "tv"
-                                    let uniqueID = "\(typePrefix)_\(recItem.id)"
-                                    // Membership resolved once when the results land
-                                    // (DetailViewModel.resolveRecommendationPresence) —
-                                    // a fetchCount here ran per card, per body pass.
-                                    let isPresent = viewModel.inLibraryRecommendationIDs.contains(uniqueID)
-
-                                    TrendingPosterCard(item: recItem, isInLibrary: isPresent)
-                                        .equatable()
-                                        .onTapGesture {
-                                            handleRecommendationSelection(recItem, uniqueID: uniqueID, isPresent: isPresent)
-                                        }
-                                }
-                            }
-                            .padding(.vertical, 6)
-                        }
-                    } else {
-                        RecommendationSectionView(
-                            recommendations: viewModel.recommendations,
-                            themeColor: effectiveThemeColor
-                        ) { showName in
-                            onSearchActor?(showName)
-                        }
-                    }
-                }
-            }
+            DetailRecommendationsSection(
+                viewModel: viewModel,
+                colorScheme: colorScheme,
+                onSearchActor: onSearchActor,
+                onSelectRecommendation: handleRecommendationSelection
+            )
         }
     }
 
@@ -1233,5 +1132,144 @@ private struct CastScopeToggle: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+}
+
+// MARK: - Header Section
+
+/// Owns the view-model reads for the header. Kept as its own view so poster/logo
+/// option loading and watch-provider updates invalidate this section instead of
+/// the whole detail body.
+private struct DetailHeaderSection: View {
+    let viewModel: DetailViewModel
+    let onSynopsisExpand: () -> Void
+
+    var body: some View {
+        MediaHeaderView(
+            item: viewModel.item,
+            themeColor: viewModel.themeColor,
+            watchProviders: viewModel.watchProviders,
+            onStatusChange: { newState in
+                // The model's state setter owns the auto-mark preference and the
+                // watch-cycle transition. Doing it again here ignored the preference
+                // when it was off and duplicated the mark-all pass when it was on.
+                guard newState != .completed else { return }
+                if let context = viewModel.item.modelContext {
+                    SaveCoordinator.shared.requestSave(context)
+                }
+                MediaStateService.shared.postMediaStateChanged(itemID: viewModel.item.persistentModelID)
+            },
+            posterOptions: viewModel.posterOptions,
+            hasLoadedPosterOptions: viewModel.hasLoadedPosterOptions,
+            isLoadingPosterOptions: viewModel.isLoadingPosterOptions,
+            onRequestPosterOptions: { viewModel.fetchPosterOptions() },
+            isCustomPoster: viewModel.isCustomPoster,
+            onSelectPoster: { url in viewModel.selectPoster(url: url) },
+            onResetPoster: { viewModel.resetToDefaultPoster() },
+            logoOptions: viewModel.logoOptions,
+            hasLoadedLogoOptions: viewModel.hasLoadedLogoOptions,
+            isLoadingLogoOptions: viewModel.isLoadingLogoOptions,
+            onRequestLogoOptions: { viewModel.fetchTitleLogoIfNeeded() },
+            isCustomLogo: viewModel.isCustomLogo,
+            onSelectLogo: { url in viewModel.selectLogo(url: url) },
+            onResetLogo: { viewModel.resetToDefaultLogo() },
+            onMoodChanged: { mood in
+                viewModel.item.mood = mood?.rawValue
+                if let mood {
+                    FeedbackManager.shared.trigger(.moodSelected(mood))
+                } else {
+                    FeedbackManager.shared.trigger(.moodCleared)
+                }
+                Task { @MainActor in
+                    viewModel.item.commitChange(dirty: [.badge])
+                }
+            },
+            accentColor: viewModel.highContrastAccentColor,
+            bgAccentColor: viewModel.luminousAccentColor,
+            onSynopsisExpand: onSynopsisExpand,
+        )
+    }
+}
+
+// MARK: - Recommendations Section
+
+/// Owns the recommendation reads (loading flag, results, in-library set, debug
+/// traits) so a recommendation fetch landing does not re-evaluate the whole
+/// detail body.
+private struct DetailRecommendationsSection: View {
+    let viewModel: DetailViewModel
+    let colorScheme: ColorScheme
+    let onSearchActor: ((String) -> Void)?
+    let onSelectRecommendation: (MediaSearchResult, String, Bool) -> Void
+
+    var body: some View {
+        let recProvider = RecommendationService.currentProvider
+        let isRecAvailable = recProvider == .tmdb ? APIClient.shared.isTMDBConfigured : MooreMetricsService.shared.isConfigured
+        if isRecAvailable {
+            let detailTraits = viewModel.debugSelectedTraits
+            let detailTitle: String = {
+                if recProvider == .mooremetrics && !detailTraits.isEmpty {
+                    return "You Might Also Like  ·  Top traits: \(detailTraits.joined(separator: ", "))"
+                }
+                return "You Might Also Like"
+            }()
+            ModularSection(title: detailTitle, icon: "sparkles", color: viewModel.themeColor) {
+                if viewModel.isLoadingRecommendations {
+                    HStack {
+                        ProgressView().controlSize(.small)
+                        Text("Finding recommendations...")
+                            .font(AppTheme.Font.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, 8)
+                } else if (recProvider == .tmdb ? viewModel.tmdbRecommendations.isEmpty : viewModel.recommendations.isEmpty) {
+                    Button {
+                        viewModel.fetchRecommendations()
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "rectangle.stack.badge.sparkles")
+                                .font(.system(size: 16))
+                            Text("Discover similar shows")
+                                .font(AppTheme.Font.caption)
+                        }
+                        .foregroundStyle(viewModel.themeColor.highContrastAccent(colorScheme: colorScheme))
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 8)
+                        .background(viewModel.themeColor.opacity(colorScheme == .dark ? 0.15 : 0.12))
+                        .clipShape(Capsule())
+                    }
+                    .buttonStyle(.plain)
+                    .contentShape(Capsule())
+                } else if recProvider == .tmdb {
+                    ScrollView(.horizontal, showsIndicators: false) {
+                        HStack(spacing: AppTheme.Spacing.large) {
+                            ForEach(viewModel.tmdbRecommendations) { recItem in
+                                let typePrefix = recItem.type == .movie ? "movie" : "tv"
+                                let uniqueID = "\(typePrefix)_\(recItem.id)"
+                                // Membership resolved once when the results land
+                                // (DetailViewModel.resolveRecommendationPresence) —
+                                // a fetchCount here ran per card, per body pass.
+                                let isPresent = viewModel.inLibraryRecommendationIDs.contains(uniqueID)
+
+                                TrendingPosterCard(item: recItem, isInLibrary: isPresent)
+                                    .equatable()
+                                    .onTapGesture {
+                                        onSelectRecommendation(recItem, uniqueID, isPresent)
+                                    }
+                            }
+                        }
+                        .padding(.vertical, 6)
+                    }
+                } else {
+                    RecommendationSectionView(
+                        recommendations: viewModel.recommendations,
+                        themeColor: viewModel.themeColor
+                    ) { showName in
+                        onSearchActor?(showName)
+                    }
+                }
+            }
+        }
     }
 }
