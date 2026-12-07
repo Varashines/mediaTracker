@@ -34,6 +34,13 @@ struct YearReviewSharePopup: View {
     let review: YearInReview
     let onDismiss: () -> Void
 
+    /// Ranking inputs are fixed for the popup's lifetime, so they are computed
+    /// once in `init` instead of being rebuilt on every body access (the old
+    /// computed properties re-ran a full title sort and an engagement pass each
+    /// time they were read, and the body reads them many times).
+    private let candidatesByScope: [YearReviewShareScope: [YearWatchedTitle]]
+    private let candidateByID: [PersistentIdentifier: YearWatchedTitle]
+
     private let previewScale: CGFloat = 0.58
 
     @Environment(\.colorScheme) private var colorScheme
@@ -50,7 +57,45 @@ struct YearReviewSharePopup: View {
         let firstWatched: Date
     }
 
-    private var engagementByID: [PersistentIdentifier: CandidateEngagement] {
+    /// One poster load crossing the task-group boundary. `CGImage` is immutable
+    /// and only touched on the main actor; the wrapper exists because CoreGraphics
+    /// types are not annotated `Sendable`.
+    private struct LoadedPoster: @unchecked Sendable {
+        let id: PersistentIdentifier
+        let image: CGImage?
+    }
+
+    init(review: YearInReview, onDismiss: @escaping () -> Void) {
+        self.review = review
+        self.onDismiss = onDismiss
+
+        let engagement = Self.engagementByID(in: review)
+        let cutoff = Self.reviewCutoff(for: review)
+        let favorites = review.favoriteCandidates()
+
+        func score(_ title: YearWatchedTitle) -> Double {
+            Self.candidateScore(title, review: review, cutoff: cutoff, engagement: engagement[title.id])
+        }
+        func ranked(_ titles: [YearWatchedTitle]) -> [YearWatchedTitle] {
+            titles.sorted { lhs, rhs in
+                let lRank = Self.tasteRank(lhs.tasteValue)
+                let rRank = Self.tasteRank(rhs.tasteValue)
+                if lRank != rRank { return lRank < rRank }
+                let lScore = score(lhs)
+                let rScore = score(rhs)
+                if lScore != rScore { return lScore > rScore }
+                return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
+            }
+        }
+
+        let series = ranked(favorites.filter { $0.type == .tvShow })
+        let films = ranked(favorites.filter { $0.type == .movie })
+        let all = YearReviewShareScoring.merged(series: series, films: films)
+        self.candidatesByScope = [.all: all, .series: series, .films: films]
+        self.candidateByID = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+    }
+
+    private static func engagementByID(in review: YearInReview) -> [PersistentIdentifier: CandidateEngagement] {
         var result: [PersistentIdentifier: CandidateEngagement] = [:]
         for (day, titles) in review.titlesByDay {
             for title in titles {
@@ -65,45 +110,23 @@ struct YearReviewSharePopup: View {
     }
 
     private var scopeCandidates: [YearWatchedTitle] {
-        let favorites = review.favoriteCandidates()
-        let engagement = engagementByID
-
-        switch scope {
-        case .series:
-            return ranked(favorites.filter { $0.type == .tvShow }, engagement: engagement)
-        case .films:
-            return ranked(favorites.filter { $0.type == .movie }, engagement: engagement)
-        case .all:
-            let series = ranked(favorites.filter { $0.type == .tvShow }, engagement: engagement)
-            let films = ranked(favorites.filter { $0.type == .movie }, engagement: engagement)
-            return YearReviewShareScoring.merged(series: series, films: films)
-        }
-    }
-
-    private func ranked(
-        _ titles: [YearWatchedTitle],
-        engagement: [PersistentIdentifier: CandidateEngagement]
-    ) -> [YearWatchedTitle] {
-        titles.sorted { lhs, rhs in
-            let lRank = Self.tasteRank(lhs.tasteValue)
-            let rRank = Self.tasteRank(rhs.tasteValue)
-            if lRank != rRank { return lRank < rRank }
-            let lScore = candidateScore(lhs, engagement: engagement[lhs.id])
-            let rScore = candidateScore(rhs, engagement: engagement[rhs.id])
-            if lScore != rScore { return lScore > rScore }
-            return lhs.title.localizedCaseInsensitiveCompare(rhs.title) == .orderedAscending
-        }
+        candidatesByScope[scope] ?? []
     }
 
     /// Scores are normalized 0...1 and deliberately never use volume.
     /// TV and films have separate formulas; see `YearReviewShareScoring`.
-    private func candidateScore(_ title: YearWatchedTitle, engagement: CandidateEngagement?) -> Double {
+    private static func candidateScore(
+        _ title: YearWatchedTitle,
+        review: YearInReview,
+        cutoff: Date,
+        engagement: CandidateEngagement?
+    ) -> Double {
         switch title.type {
         case .tvShow:
             guard let pattern = review.titleWatchPatterns[title.mediaID], pattern.episodeCount > 0 else {
                 return 0
             }
-            return YearReviewShareScoring.tvScore(pattern: pattern, cutoff: reviewCutoff)
+            return YearReviewShareScoring.tvScore(pattern: pattern, cutoff: cutoff)
         case .movie:
             return YearReviewShareScoring.filmScore(
                 releaseDate: review.releaseDateByMediaID[title.mediaID],
@@ -113,7 +136,7 @@ struct YearReviewSharePopup: View {
         }
     }
 
-    private var reviewCutoff: Date {
+    private static func reviewCutoff(for review: YearInReview) -> Date {
         let calendar = Calendar.current
         let end = calendar.date(from: DateComponents(year: review.year + 1, month: 1, day: 1)) ?? Date()
         return min(Date(), end)
@@ -139,9 +162,7 @@ struct YearReviewSharePopup: View {
     }
 
     private var selectedTitles: [YearWatchedTitle] {
-        selectedTitleIDs.compactMap { selectedID in
-            scopeCandidates.first { $0.id == selectedID }
-        }
+        selectedTitleIDs.compactMap { candidateByID[$0] }
     }
 
     private var posterPickLimit: Int {
@@ -340,20 +361,30 @@ struct YearReviewSharePopup: View {
     @MainActor
     private func loadSelectedPosters() async {
         isPreparing = true
-        for title in selectedTitles {
-            guard posterImages[title.id] == nil,
-                  let posterURL = title.posterURL else {
-                continue
+        defer { isPreparing = false }
+        let pending = selectedTitles.filter { posterImages[$0.id] == nil && $0.posterURL != nil }
+        // Load in parallel: the old loop awaited each poster before starting
+        // the next one. ImageCache bounds its own in-flight work, so handing it
+        // several requests at once is safe.
+        await withTaskGroup(of: LoadedPoster.self) { group in
+            for title in pending {
+                guard let posterURL = title.posterURL else { continue }
+                let id = title.id
+                group.addTask {
+                    let image = await ImageCache.shared.get(
+                        forKey: posterURL,
+                        targetSize: AppTheme.Thumbnail.large,
+                        priority: .critical
+                    )?.image
+                    return LoadedPoster(id: id, image: image)
+                }
             }
-            if let image = await ImageCache.shared.get(
-                forKey: posterURL,
-                targetSize: AppTheme.Thumbnail.large,
-                priority: .critical
-            )?.image {
-                posterImages[title.id] = image
+            for await loaded in group {
+                if let image = loaded.image {
+                    posterImages[loaded.id] = image
+                }
             }
         }
-        isPreparing = false
     }
 
     private var titlePicker: some View {

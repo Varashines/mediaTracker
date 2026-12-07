@@ -856,11 +856,24 @@ private struct MonthDetailPanel: View {
 
     @State private var scrolled = false
 
-    private var stats: (movies: Int, series: Int, minutes: Int) {
-        review.monthStats(for: month)
-    }
-    private var titles: [YearWatchedTitle] {
-        review.monthTitles(for: month)
+    /// Computed once per panel: `monthTitles` runs an ICU collation sort and
+    /// `monthStats` walks every day, while the body re-evaluates on every
+    /// scroll/hover animation frame.
+    private let titles: [YearWatchedTitle]
+    private let stats: (movies: Int, series: Int, minutes: Int)
+
+    init(
+        month: Date,
+        review: YearInReview,
+        colorScheme: ColorScheme,
+        onSelectTitle: ((PersistentIdentifier) -> Void)?
+    ) {
+        self.month = month
+        self.review = review
+        self.colorScheme = colorScheme
+        self.onSelectTitle = onSelectTitle
+        self.titles = review.monthTitles(for: month)
+        self.stats = review.monthStats(for: month)
     }
 
     var body: some View {

@@ -61,7 +61,7 @@ class DetailViewModel {
         let service = BackgroundDataService(modelContainer: context.container)
         await service.extractPosterColor(id: rawID)
         guard item.modelContext != nil else { return }
-        refreshLocalItem()
+        refreshThemeAfterExtraction()
     }
     
     var needsUpdate: Bool {
@@ -206,6 +206,15 @@ class DetailViewModel {
                 self.refreshTask = nil
             }
         }
+    }
+
+    /// Cheap counterpart of `refreshLocalItem` for poster-colour extraction.
+    /// Only the theme changed, so the full cached-property sync (cast fetch,
+    /// progress, facet index, badge scan, searchable text) is wasted work on the
+    /// main actor right as the detail opens.
+    func refreshThemeAfterExtraction() {
+        updateThemeColor()
+        MediaStateService.shared.postMediaStateChanged(itemID: item.persistentModelID)
     }
 
     func refreshLocalItem() {
