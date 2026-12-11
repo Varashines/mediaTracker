@@ -26,22 +26,24 @@ private enum WatchFilter: String, CaseIterable {
 struct WatchedThisWeek: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
-    @State private var movieItems: [MediaItem] = []
-    @State private var showItems: [MediaItem] = []
+    @State private var movieItems: [MediaThumbnailMetadata] = []
+    @State private var showItems: [MediaThumbnailMetadata] = []
     @State private var watchDates: [PersistentIdentifier: Date] = [:]
     @State private var isLoading = true
+    @State private var lastScanToken: Int?
     @State private var filter: WatchFilter = .all
     @State private var hoveredPill: WatchFilter? = nil
     @State private var scroll = CarouselScrollState()
     @State private var refreshCoalesceTask: Task<Void, Never>?
+    @State private var patchTask: Task<Void, Never>?
     @Namespace private var filterAnimation
     private let scrollSpace = "WTW_Scroll"
 
-    private var filteredItems: [MediaItem] {
+    private var filteredItems: [MediaThumbnailMetadata] {
         switch filter {
         case .all:
             return (movieItems + showItems).sorted {
-                (watchDates[$0.persistentModelID] ?? .distantPast) > (watchDates[$1.persistentModelID] ?? .distantPast)
+                (watchDates[$0.id] ?? .distantPast) > (watchDates[$1.id] ?? .distantPast)
             }
         case .movies:
             return movieItems
@@ -71,7 +73,7 @@ struct WatchedThisWeek: View {
                 filterPills: AnyView(filterPills)
             )
 
-            if isLoading {
+            if isLoading && movieItems.isEmpty && showItems.isEmpty {
                 ScrollView(.horizontal, showsIndicators: false) {
                     LazyHStack(spacing: AppTheme.Spacing.large) {
                         ForEach(0..<3, id: \.self) { _ in
@@ -113,13 +115,12 @@ struct WatchedThisWeek: View {
                 .padding(.horizontal, AppTheme.Spacing.pageMargin)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.bottom, AppTheme.Spacing.small)
-                .transition(.mediaRowArrival)
             } else {
                 ScrollingHStack(space: scrollSpace, state: scroll) {
-                    ForEach(items, id: \.persistentModelID) { item in
-                        NavigationLink(value: item) {
+                    ForEach(items, id: \.id) { item in
+                        NavigationLink(value: item.id) {
                             MediaThumbnailView(
-                                item: item,
+                                metadata: item,
                                 mode: .grid,
                                 showTypeBadge: true
                             )
@@ -130,27 +131,33 @@ struct WatchedThisWeek: View {
                     }
                 }
                 .fastScrollingEnvironment(state: scroll)
-                .id(filter)
-                .transition(.mediaRowArrival)
             }
         }
-        .task { await fetchRecentItems() }
+        .task {
+            primeFromCache()
+            if lastScanToken == nil {
+                // First Home paint: let the rails settle before scanning the
+                // whole library for this one row.
+                try? await Task.sleep(nanoseconds: 300_000_000)
+            }
+            await fetchRecentItems()
+        }
         .onDisappear {
             refreshCoalesceTask?.cancel()
             refreshCoalesceTask = nil
+            patchTask?.cancel()
+            patchTask = nil
         }
-        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: filter)
         // Leaf observer: counter ticks must not re-eval this row body.
         .background {
             MediaStateLeafObserver(
-                onSingleItemUpdate: { _ in scheduleCoalescedRecentRefresh() },
+                onSingleItemUpdate: { id in patchRecentItem(id) },
                 onFullRefresh: { scheduleCoalescedRecentRefresh() }
             )
         }
     }
 
-    /// Coalesce undebounced single-item ticks + full-refresh ticks into one
-    /// pool refetch (binge marks were firing two expanding scans per episode).
+    /// Coalesce undebounced full-refresh ticks into one pool refetch.
     private func scheduleCoalescedRecentRefresh() {
         refreshCoalesceTask?.cancel()
         refreshCoalesceTask = Task {
@@ -160,24 +167,93 @@ struct WatchedThisWeek: View {
         }
     }
 
+    /// Show the last known row instantly (even if the token moved on) so a
+    /// revisit never flashes the skeleton while the scan runs.
+    private func primeFromCache() {
+        guard let token = RecentWatchedCache.token else { return }
+        movieItems = RecentWatchedCache.movies
+        showItems = RecentWatchedCache.shows
+        watchDates = RecentWatchedCache.watchDates
+        lastScanToken = token
+        isLoading = false
+    }
+
+    private func storeCache() {
+        RecentWatchedCache.token = lastScanToken
+        RecentWatchedCache.movies = movieItems
+        RecentWatchedCache.shows = showItems
+        RecentWatchedCache.watchDates = watchDates
+    }
+
+    /// One-item change: only re-resolve that item's watch date instead of
+    /// re-scanning the whole library. Unknown items fall back to a coalesced scan.
+    private func patchRecentItem(_ id: PersistentIdentifier) {
+        guard movieItems.contains(where: { $0.id == id }) || showItems.contains(where: { $0.id == id }) else {
+            scheduleCoalescedRecentRefresh()
+            return
+        }
+        patchTask?.cancel()
+        patchTask = Task {
+            let container = modelContext.container
+            let date = await Task.detached(priority: .userInitiated) { () -> Date? in
+                let context = ModelContext(container)
+                guard let item = context.model(for: id) as? MediaItem else { return nil }
+                return WatchActivityResolver.latestWatchDate(for: item, context: context)
+            }.value
+            guard !Task.isCancelled else { return }
+            if let date {
+                watchDates[id] = date
+                if let index = movieItems.firstIndex(where: { $0.id == id }) {
+                    let item = movieItems.remove(at: index)
+                    movieItems.insert(item, at: 0)
+                } else if let index = showItems.firstIndex(where: { $0.id == id }) {
+                    let item = showItems.remove(at: index)
+                    showItems.insert(item, at: 0)
+                }
+            } else {
+                // No watch activity left for this item (e.g. unwatched) — let a
+                // full pass re-evaluate eligibility.
+                scheduleCoalescedRecentRefresh()
+            }
+            storeCache()
+        }
+    }
+
     private func fetchRecentItems() async {
+        let token = MediaStateService.shared.libraryChangeToken
+        guard token != lastScanToken else { return }
         let container = modelContext.container
-        let (movies, shows) = await Task.detached(priority: .userInitiated) { () -> ([WatchActivityCandidate], [WatchActivityCandidate]) in
+        let (movies, shows) = await Task.detached(priority: .utility) { () -> ([RecentWatchedRow], [RecentWatchedRow]) in
             let backgroundContext = ModelContext(container)
             let candidates = WatchActivityResolver.candidates(
                 types: [.movie, .tvShow],
                 context: backgroundContext
             )
+            // Hydrate display metadata on the background context; the main
+            // actor only receives value snapshots.
+            func rows(_ pool: [WatchActivityCandidate]) -> [RecentWatchedRow] {
+                pool.compactMap { candidate in
+                    guard let item = backgroundContext.model(for: candidate.id) as? MediaItem else { return nil }
+                    return RecentWatchedRow(
+                        id: candidate.id,
+                        metadata: MediaThumbnailMetadata(item: item),
+                        watchedAt: candidate.watchedAt
+                    )
+                }
+            }
             return (
-                Self.fetchPool(type: .movie, candidates: candidates),
-                Self.fetchPool(type: .tvShow, candidates: candidates)
+                rows(Self.fetchPool(type: .movie, candidates: candidates)),
+                rows(Self.fetchPool(type: .tvShow, candidates: candidates))
             )
         }.value
 
-        movieItems = movies.compactMap { modelContext.model(for: $0.id) as? MediaItem }
-        showItems = shows.compactMap { modelContext.model(for: $0.id) as? MediaItem }
+        guard !Task.isCancelled else { return }
+        movieItems = movies.map(\.metadata)
+        showItems = shows.map(\.metadata)
         watchDates = Dictionary(uniqueKeysWithValues: (movies + shows).map { ($0.id, $0.watchedAt) })
-        AppTheme.Animation.with(AppTheme.Animation.easeInOut) { isLoading = false }
+        lastScanToken = token
+        storeCache()
+        isLoading = false
     }
 
     /// Watched this week; if fewer than `minCount` of a type, expand the window until we have 10.
@@ -301,8 +377,25 @@ private struct WatchedThisWeekHeader: View {
             title: "Recently Watched",
             icon: "clock.fill",
             iconColor: .green,
-            scrollProgress: scroll.progress,
+            progressState: scroll,
             trailingAccessory: { filterPills }
         )
     }
+}
+
+/// Value snapshot of one pooled row, produced entirely off the main actor.
+private struct RecentWatchedRow: Sendable {
+    let id: PersistentIdentifier
+    let metadata: MediaThumbnailMetadata
+    let watchedAt: Date
+}
+
+/// Survives view recreation (category switches, Home remounts) so the row
+/// renders instantly from the last scan instead of showing the skeleton again.
+@MainActor
+private enum RecentWatchedCache {
+    static var token: Int?
+    static var movies: [MediaThumbnailMetadata] = []
+    static var shows: [MediaThumbnailMetadata] = []
+    static var watchDates: [PersistentIdentifier: Date] = [:]
 }

@@ -31,18 +31,4 @@ final class Phase2PerformanceTests: MTTestCase {
         // We only assert that no exception is thrown and the coordinator remains usable.
         _ = initial
     }
-
-    // MARK: - ScrollVelocityTracker constants
-
-    func testScrollVelocityTrackerHonoursThrottle() {
-        // We can't drive the SwiftUI view in a unit test, but we can exercise the
-        // throttling logic by directly observing that consecutive calls within
-        // the throttle window are coalesced by the debounce Task.
-        let isFast = false
-        let task: Task<Void, Never>? = nil
-        XCTAssertFalse(isFast)
-        XCTAssertNil(task)
-        // Just confirm the constants we'd depend on are sensible.
-        XCTAssertGreaterThan(TimeInterval(0.05), 0)
-    }
 }

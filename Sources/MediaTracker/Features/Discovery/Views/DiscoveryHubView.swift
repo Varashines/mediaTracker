@@ -12,7 +12,6 @@ struct DiscoveryHubView: View {
     @State private var isResyncing = false
     @State private var refreshTask: Task<Void, Never>?
     @State private var networkTab: NetworkTab = .networks
-    @Environment(\.isFastScrolling) private var isFastScrolling
     
     enum NetworkTab { case networks, studios }
     

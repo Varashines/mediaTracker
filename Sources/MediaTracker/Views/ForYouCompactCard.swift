@@ -6,7 +6,6 @@ struct ForYouCompactCard: View, Equatable {
     @Environment(\.isFastScrolling) private var isFastScrolling
     @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
-    @State private var hasAppeared = false
 
     nonisolated static func == (lhs: ForYouCompactCard, rhs: ForYouCompactCard) -> Bool {
         lhs.metadata == rhs.metadata && lhs.staggerIndex == rhs.staggerIndex
@@ -140,12 +139,6 @@ struct ForYouCompactCard: View, Equatable {
         .frame(width: cardWidth, height: cardHeight)
         .cardHoverChrome(radius: AppTheme.Radius.appleTV, isHovered: isHovered, suppressEffects: isFastScrolling)
         .scaleEffect(AppThemeCoordinator.isReducingVisualEffects ? 1 : (isHovered ? 1.02 : 1.0))
-        .opacity(hasAppeared ? 1 : 0)
-        .offset(y: AppThemeCoordinator.isReducingVisualEffects ? 0 : (hasAppeared ? 0 : 8))
-        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: hasAppeared)
-        .onAppear {
-            hasAppeared = true
-        }
         .onHover { isHovered = $0 }
         .onChange(of: isFastScrolling) { _, fast in
             if fast { isHovered = false }

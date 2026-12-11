@@ -66,6 +66,9 @@ enum ImagePriority {
 
 enum PrewarmScope {
     case libraryViewport
+    /// Page-append warming. Kept separate from `.libraryViewport` so a load-more
+    /// does not cancel first-page warming (and vice versa).
+    case libraryPagination
     case recommendations
     case detail
 }

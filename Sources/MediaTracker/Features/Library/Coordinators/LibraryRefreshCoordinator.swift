@@ -53,42 +53,59 @@ final class LibraryRefreshCoordinator {
         }
 
         updateTask?.cancel()
+        // Background refresh while the user is deep in a trimmed window: re-fetch
+        // the same offset window instead of replacing it with page 1 (which would
+        // jump the scroll). Explicit filter changes still reset pagination.
+        let preservesWindow = isSoftUpdate
+            && snapshot.category != .home
+            && snapshot.groupBy == .none
+            && viewModel.pagination.droppedItemCount > 0
         updateTask = Task { [weak self] in
             guard let self else { return }
 
             do {
                 let libraryVersion = MediaStateService.shared.libraryChangeToken
                 let payloadVersion = MediaStateService.shared.fullRefreshToken
-                let result = try await filterActor.filterAndSort(
-                    category: snapshot.category,
-                    searchText: snapshot.searchText,
-                    sortOrder: snapshot.sortOrder,
-                    network: snapshot.networks,
-                    language: snapshot.languages,
-                    genre: snapshot.genres,
-                    year: snapshot.years,
-                    state: snapshot.states,
-                    badge: nil,
-                    provider: snapshot.providers,
-                    groupBy: snapshot.groupBy,
-                    collectionID: snapshot.collectionID,
-                    limit: viewModel.pagination.pageSize,
-                    offset: 0,
-                    libraryVersion: libraryVersion,
-                    payloadVersion: payloadVersion
-                )
+                var offset = preservesWindow ? viewModel.pagination.droppedItemCount : 0
+                var limit = preservesWindow ? viewModel.display.displayedItems.count : viewModel.pagination.pageSize
+                var keptWindow = preservesWindow
+                var result = try await fetchPage(
+                    snapshot: snapshot, offset: offset, limit: limit,
+                    libraryVersion: libraryVersion, payloadVersion: payloadVersion)
+                if keptWindow && result.displayed.isEmpty {
+                    // The window start is past the end (library shrank); fall back
+                    // to a normal page-1 reload.
+                    keptWindow = false
+                    offset = 0
+                    limit = viewModel.pagination.pageSize
+                    result = try await fetchPage(
+                        snapshot: snapshot, offset: offset, limit: limit,
+                        libraryVersion: libraryVersion, payloadVersion: payloadVersion)
+                }
 
                 if Task.isCancelled { return }
                 await MainActor.run {
                     viewModel.pagination.totalItemCount = result.totalCount
                     viewModel.pagination.isInitialLoad = false
                     viewModel.pagination.initialLoadFailed = false
-                    viewModel.pagination.resetWindow()
-                    AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
+                    if !keptWindow {
+                        viewModel.pagination.resetWindow()
+                    }
+                    // Animate updates to content already on screen; the first
+                    // paint is applied unanimated. A gridSettle spring over a
+                    // whole fresh Home while images decode is a post-load hitch.
+                    let applyResult = { [self] in
                         viewModel.display.applyFilterResult(result)
                         if snapshot.category == .home {
                             viewModel.display.homeLoaded = true
                         }
+                    }
+                    if isSoftUpdate {
+                        AppTheme.Animation.with(AppTheme.Animation.gridSettle) {
+                            applyResult()
+                        }
+                    } else {
+                        applyResult()
                     }
                 }
             } catch is CancellationError {
@@ -102,6 +119,31 @@ final class LibraryRefreshCoordinator {
                 }
             }
         }
+    }
+
+    /// One paginated read with the current filter snapshot.
+    private func fetchPage(
+        snapshot: FilterSnapshot, offset: Int, limit: Int,
+        libraryVersion: Int, payloadVersion: Int
+    ) async throws -> PaginatedResult {
+        try await filterActor.filterAndSort(
+            category: snapshot.category,
+            searchText: snapshot.searchText,
+            sortOrder: snapshot.sortOrder,
+            network: snapshot.networks,
+            language: snapshot.languages,
+            genre: snapshot.genres,
+            year: snapshot.years,
+            state: snapshot.states,
+            badge: nil,
+            provider: snapshot.providers,
+            groupBy: snapshot.groupBy,
+            collectionID: snapshot.collectionID,
+            limit: limit,
+            offset: offset,
+            libraryVersion: libraryVersion,
+            payloadVersion: payloadVersion
+        )
     }
 
     func loadMoreItems() {
@@ -159,7 +201,7 @@ final class LibraryRefreshCoordinator {
                     viewModel.pagination.isLoadingMore = false
                 }
 
-                let session = ImageCache.shared.beginPrewarmSession()
+                let session = ImageCache.shared.beginPrewarmSession(scope: .libraryPagination)
                 ImageCache.shared.prewarmImages(
                     result.displayed,
                     limit: 12,
@@ -231,7 +273,7 @@ final class LibraryRefreshCoordinator {
                     viewModel.pagination.isLoadingPrevious = false
                 }
 
-                let session = ImageCache.shared.beginPrewarmSession()
+                let session = ImageCache.shared.beginPrewarmSession(scope: .libraryPagination)
                 ImageCache.shared.prewarmImages(
                     result.displayed,
                     limit: 12,

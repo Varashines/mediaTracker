@@ -26,7 +26,6 @@ struct MainLibraryView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isFastScrolling) private var isFastScrolling
 
     var isCategoryPage: Bool {
         return selectedCategory == .movie || selectedCategory == .tvShow

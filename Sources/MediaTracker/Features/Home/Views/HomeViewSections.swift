@@ -16,7 +16,6 @@ struct HomeViewSections: View {
     let trendingMovies: [MediaSearchResult]
     let trendingShows: [MediaSearchResult]
     let namespace: Namespace.ID
-    @Environment(\.isFastScrolling) private var isFastScrolling
     let onSelectHero: (MediaThumbnailMetadata) -> Void
     let onCategorySelected: (NavigationCategory) -> Void
     let onTrendingAdd: ((MediaSearchResult) -> Void)?

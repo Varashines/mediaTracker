@@ -692,7 +692,9 @@ struct ReleaseCalendarView: View {
         }
         let sortedDays = groupedByDay.keys.sorted()
         
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
+        // Lazy: day sections are built on demand while scrolling the right pane
+        // instead of eagerly constructing every day's grid at once.
+        LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
             ForEach(sortedDays, id: \.self) { day in
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                     HStack {

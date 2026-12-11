@@ -21,6 +21,7 @@ class DisplayCache {
     var featuredUpcomingItems: [MediaThumbnailMetadata] = []
     var libraryTMDBIDs: Set<String> = []
     var calendarCache: [Date: CalendarResult] = [:]
+    @ObservationIgnored private var prewarmTask: Task<Void, Never>?
 
     func purgeAll() {
         displayedItems = []
@@ -58,9 +59,16 @@ class DisplayCache {
             recommendations = result.recommendations
         }
         
-        // Prewarm thumbnail images as soon as data arrives — before views appear
-        let session = ImageCache.shared.beginPrewarmSession()
-        prewarmCarouselImages(session: session)
+        // Prewarm after the visible content settles: decoding dozens of posters
+        // in the same turn as the content swap steals CPU from the cells that
+        // are painting right now.
+        prewarmTask?.cancel()
+        prewarmTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 500_000_000)
+            guard !Task.isCancelled else { return }
+            let session = ImageCache.shared.beginPrewarmSession()
+            prewarmCarouselImages(session: session)
+        }
     }
 
     private func prewarmCarouselImages(session: PrewarmSessionToken) {
