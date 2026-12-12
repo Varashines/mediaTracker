@@ -132,6 +132,9 @@ struct LibraryBackupSource: Sendable {
     private let watchEventsBounds: Range<Int>?
 
     init(data: Data) throws {
+        // Compressed archives are decompressed before parsing; plain JSON is
+        // passed through so older backups keep importing.
+        let data = try BackupArchive.payload(from: data)
         var parser = LibraryBackupJSONParser(data: data)
         let header = try parser.parseHeader()
         guard header.version <= LibraryBackup.currentVersion else {
@@ -795,8 +798,13 @@ struct CollectionBackupData: Codable, Sendable {
     let itemIDs: [String]?
 }
 
+extension UTType {
+    /// Compressed MediaTracker backup (`.mtbackup`).
+    static var mediaTrackerBackup: UTType { UTType(filenameExtension: "mtbackup") ?? .data }
+}
+
 struct JSONFileDocument: FileDocument {
-    static var readableContentTypes: [UTType] { [.json] }
+    static var readableContentTypes: [UTType] { [.mediaTrackerBackup] }
     var data: Data
 
     init(data: Data) {
@@ -905,6 +913,18 @@ enum LibraryBackupBuilder {
         if prettyPrinted { encoder.outputFormatting = .prettyPrinted }
         return try encoder.encode(backup)
     }
+
+    /// Compact JSON inside the checksummed LZFSE archive.
+    static func encodeArchive(_ backup: LibraryBackup) throws -> Data {
+        let payload = try encode(backup, prettyPrinted: false)
+        return try BackupArchive.encode(
+            payload: payload,
+            itemCount: backup.items.count,
+            collectionCount: backup.collections?.count ?? 0,
+            cycleCount: backup.watchCycles?.count ?? 0,
+            eventCount: backup.watchEvents?.count ?? 0
+        )
+    }
 }
 
 @MainActor
@@ -914,7 +934,7 @@ class LibraryImportExportService {
 
     func prepareExportData(items: [MediaItem], context: ModelContext) -> Data? {
         let backup = LibraryBackupBuilder.build(items: items, context: context)
-        return try? LibraryBackupBuilder.encode(backup, prettyPrinted: true)
+        return try? LibraryBackupBuilder.encodeArchive(backup)
     }
 
     func automatedBackup(backup: LibraryBackup) async {
@@ -929,17 +949,17 @@ class LibraryImportExportService {
 
                 let formatter = DateFormatter()
                 formatter.dateFormat = "yyyy-MM-dd_HH-mm-ss"
-                let fileName = "MediaTracker_Auto_\(formatter.string(from: Date())).json"
+                let fileName = "MediaTracker_Auto_\(formatter.string(from: Date())).mtbackup"
                 let fileURL = backupDir.appendingPathComponent(fileName)
 
-                let encoder = JSONEncoder()
-                let data = try encoder.encode(backup)
+                let data = try LibraryBackupBuilder.encodeArchive(backup)
                 try data.write(to: fileURL, options: .atomic)
                 AppLogger.info("✅ Automated backup saved to \(fileName)", logger: AppLogger.data)
 
                 let files = try fm.contentsOfDirectory(at: backupDir, includingPropertiesForKeys: [.creationDateKey])
                 var fileInfos = files.compactMap { url -> (URL, Date)? in
-                    guard let attrs = try? fm.attributesOfItem(atPath: url.path),
+                    guard ["json", "mtbackup"].contains(url.pathExtension),
+                          let attrs = try? fm.attributesOfItem(atPath: url.path),
                           let creationDate = attrs[.creationDate] as? Date else { return nil }
                     return (url, creationDate)
                 }
@@ -968,7 +988,7 @@ class LibraryImportExportService {
             return (0, nil)
         }
         let infos = files.compactMap { url -> (URL, Date)? in
-            guard url.pathExtension == "json",
+            guard ["json", "mtbackup"].contains(url.pathExtension),
                   let attrs = try? fm.attributesOfItem(atPath: url.path),
                   let creationDate = attrs[.creationDate] as? Date else { return nil }
             return (url, creationDate)

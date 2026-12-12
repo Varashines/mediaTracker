@@ -83,7 +83,7 @@ enum DiskCachePruner {
         ) else { return }
 
         let backups = files.compactMap { url -> (URL, Date)? in
-            guard url.pathExtension == "json",
+            guard ["json", "mtbackup"].contains(url.pathExtension),
                   let values = try? url.resourceValues(forKeys: [.contentModificationDateKey]),
                   let modified = values.contentModificationDate else { return nil }
             return (url, modified)
