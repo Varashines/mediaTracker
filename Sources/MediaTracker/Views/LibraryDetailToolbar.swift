@@ -55,7 +55,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
 
     private var canRefreshCurrentCategory: Bool {
         switch viewModel.filter.selectedCategory {
-        case .discover, .upcoming, .insights:
+        case .discover, .upcoming, .insights, .onThisWeek:
             return true
         case .smartHub:
             return viewModel.collection.selectedCollectionID == nil

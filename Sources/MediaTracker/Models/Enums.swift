@@ -81,7 +81,7 @@ enum NavigationCategory: String, CaseIterable, Identifiable, Sendable {
 
     var isSmartCategory: Bool {
         switch self {
-        case .releaseRadar, .smartUpcoming, .catchUp, .loved, .binge, .quickBites, .archive, .onThisWeek:
+        case .releaseRadar, .smartUpcoming, .catchUp, .loved, .binge, .quickBites, .archive:
             return true
         default:
             return false
