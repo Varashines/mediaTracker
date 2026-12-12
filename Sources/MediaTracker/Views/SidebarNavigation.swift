@@ -27,6 +27,9 @@ struct SidebarNavigation: View {
             sidebarRow(
                 title: NavigationCategory.upcoming.title,
                 icon: NavigationCategory.upcoming.icon, item: .category(.upcoming))
+            sidebarRow(
+                title: NavigationCategory.onThisWeek.title,
+                icon: NavigationCategory.onThisWeek.icon, item: .category(.onThisWeek))
 
             sectionHeader("LIBRARY")
             sidebarRow(
@@ -47,6 +50,7 @@ struct SidebarNavigation: View {
             let pinnedSystemList = pinnedSystemCategories.split(separator: ",")
                 .map(String.init)
                 .compactMap { NavigationCategory(rawValue: $0) }
+                .filter { $0 != .onThisWeek }
 
             ForEach(pinnedSystemList) { category in
                 sidebarRow(

@@ -30,7 +30,7 @@ final class LibraryRefreshCoordinator {
         // Insights/Discover/Upcoming lets the old whole-library filter keep
         // running and contend with the destination screen.
         updateTask?.cancel()
-        if snapshot.category == .discover || snapshot.category == .insights || snapshot.category == .upcoming || (snapshot.category == .smartHub && snapshot.collectionID == nil) { return }
+        if snapshot.category == .discover || snapshot.category == .insights || snapshot.category == .upcoming || snapshot.category == .onThisWeek || (snapshot.category == .smartHub && snapshot.collectionID == nil) { return }
 
         // Set the loading state before the task starts. Leaving it to the task body
         // let Home render its empty-state CTA for a frame on every cold load.
