@@ -73,9 +73,21 @@ struct DataSection: View {
                             showImportSheet = true
                         }
                     }
+                    SettingsRow(title: "Back Up Now", subtitle: "Create a backup immediately", showDivider: true) {
+                        SettingsButton(title: "Back Up") {
+                            Task {
+                                await backgroundManager.backupNow()
+                                let info = LibraryImportExportService.autoBackupInfo()
+                                await MainActor.run {
+                                    backupCount = info.count
+                                    lastBackupDate = info.lastDate
+                                }
+                            }
+                        }
+                    }
                     SettingsRow(title: "Auto Backups", subtitle: backupSubtitle, showDivider: false) {
                         SettingsButton(title: "Show in Finder") {
-                            let url = URL.applicationSupportDirectory.appendingPathComponent("AutoBackups")
+                            let url = (try? StoreLocation.autoBackupDirectory()) ?? URL.applicationSupportDirectory.appendingPathComponent("AutoBackups")
                             if !FileManager.default.fileExists(atPath: url.path) {
                                 try? FileManager.default.createDirectory(at: url, withIntermediateDirectories: true)
                             }

@@ -285,6 +285,10 @@ class BackgroundTaskManager {
                 if !SleepManager.shared.isAsleep && !self.isThermalThrottled {
                     await self.refreshStaleBadges()
                     await self.refreshStalePremiereBadges()
+                    // Cheap while the five-hour/unchanged gates hold, and it
+                    // guarantees a changed library is backed up even if the
+                    // 6-hour background scheduler never fires.
+                    await self.runAutomatedBackup()
                 }
             }
         }
@@ -869,23 +873,61 @@ class BackgroundTaskManager {
     }
 
 
-    // MARK: - Automated JSON Backup
-    private var lastBackupKey: String { "com.vara.mediatracker.lastAutoBackup" }
+    // MARK: - Automated Backup
 
+    private var lastBackupKey: String { "com.vara.mediatracker.lastAutoBackup" }
+    private var lastBackupAttemptKey: String { "com.vara.mediatracker.lastAutoBackupAttempt" }
+
+    private static var autoBackupDirectory: URL {
+        (try? StoreLocation.autoBackupDirectory())
+            ?? URL.applicationSupportDirectory.appendingPathComponent("AutoBackups")
+    }
+
+    private static func latestAutoBackupURL() -> URL? {
+        let directory = autoBackupDirectory
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) else { return nil }
+
+        return files
+            .filter { ["json", "mtbackup"].contains($0.pathExtension) }
+            .max { lhs, rhs in
+                let left = (try? lhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                let right = (try? rhs.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                return left < right
+            }
+    }
+
+    private static func hash(of url: URL) -> String? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
+        if let manifest = try? BackupArchive.manifest(from: data) { return manifest.sha256 }
+        return BackupArchive.sha256(data)
+    }
+
+    /// Runs at launch, every 30 minutes while the app is open, and in the 6-hour
+    /// background sync. The policy allows at most one write every five hours, and
+    /// only when the payload differs from the newest backup on disk.
     private func runAutomatedBackup() async {
         await performAutomatedBackup(force: false)
     }
 
-    /// Single canonical automated-backup routine. When `force` is false the
-    /// 7-day TTL gate applies; both call sites (startup schedule and 6-hour
-    /// background sync) go through here so the export cannot run ungated.
+    func backupNow() async {
+        await performAutomatedBackup(force: true)
+    }
+
     private func performAutomatedBackup(force: Bool) async {
-        if !force {
-            let lastBackup = UserDefaults.standard.object(forKey: lastBackupKey) as? Date ?? .distantPast
-            guard Date().timeIntervalSince(lastBackup) >= .days7 else { return }
+        guard let container else { return }
+        let now = Date()
+        let latestURL = Self.latestAutoBackupURL()
+        let lastAttempt = UserDefaults.standard.object(forKey: lastBackupAttemptKey) as? Date
+
+        // Cheap early exit before building the payload.
+        if !force, latestURL != nil, let lastAttempt,
+           now.timeIntervalSince(lastAttempt) < BackupPolicy.minimumInterval {
+            return
         }
 
-        guard let container else { return }
         let backup: LibraryBackup? = await Task.detached(priority: .utility) { [container] in
             let context = ModelContext(container)
             var descriptor = FetchDescriptor<MediaItem>()
@@ -902,7 +944,48 @@ class BackgroundTaskManager {
         }.value
 
         guard let backup else { return }
-        await LibraryImportExportService.shared.automatedBackup(backup: backup)
-        UserDefaults.standard.set(Date(), forKey: lastBackupKey)
+
+        let payload: Data
+        do {
+            payload = try LibraryBackupBuilder.encode(backup)
+        } catch {
+            AppLogger.error("Could not encode backup: \(error.localizedDescription)", logger: AppLogger.data)
+            return
+        }
+        let newHash = BackupArchive.sha256(payload)
+        let latestHash = latestURL.flatMap { Self.hash(of: $0) }
+
+        switch BackupPolicy.decide(
+            now: now,
+            lastAttempt: lastAttempt,
+            hasExistingBackup: latestURL != nil,
+            latestHash: latestHash,
+            newHash: newHash,
+            force: force
+        ) {
+        case .tooSoon:
+            return
+
+        case .unchanged:
+            UserDefaults.standard.set(now, forKey: lastBackupAttemptKey)
+            AppLogger.info("⏭️ Backup skipped — library unchanged since the last one", logger: AppLogger.data)
+
+        case .write:
+            do {
+                let archive = try BackupArchive.encode(
+                    payload: payload,
+                    itemCount: backup.items.count,
+                    collectionCount: backup.collections?.count ?? 0,
+                    cycleCount: backup.watchCycles?.count ?? 0,
+                    eventCount: backup.watchEvents?.count ?? 0
+                )
+                let wrote = await LibraryImportExportService.shared.automatedBackup(archiveData: archive)
+                guard wrote else { return }
+                UserDefaults.standard.set(now, forKey: lastBackupKey)
+                UserDefaults.standard.set(now, forKey: lastBackupAttemptKey)
+            } catch {
+                AppLogger.error("Automated backup failed: \(error.localizedDescription)", logger: AppLogger.data)
+            }
+        }
     }
 }

@@ -23,6 +23,38 @@ enum StoreLocation {
         Bundle.main.bundleIdentifier == devBundleIdentifier
     }
 
+    // MARK: - Automated backups
+
+    /// App-scoped automated backups. They used to live in the shared
+    /// `Application Support/AutoBackups`, which is not app-specific and can be
+    /// clobbered by another app.
+    static func autoBackupDirectory() throws -> URL {
+        let directory = try dataDirectory().appendingPathComponent("AutoBackups", isDirectory: true)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        return directory
+    }
+
+    /// Moves backups written by older builds out of the shared folder. Runs once
+    /// at launch; unrelated files in the legacy folder are left untouched.
+    static func migrateLegacyAutoBackupsIfNeeded() {
+        let fm = FileManager.default
+        let legacy = URL.applicationSupportDirectory.appendingPathComponent("AutoBackups", isDirectory: true)
+        guard let files = try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil) else { return }
+        let owned = files.filter { $0.lastPathComponent.hasPrefix("MediaTracker_Auto_") }
+        guard !owned.isEmpty, let destination = try? autoBackupDirectory() else { return }
+
+        for file in owned {
+            let target = destination.appendingPathComponent(file.lastPathComponent)
+            guard !fm.fileExists(atPath: target.path) else { continue }
+            try? fm.moveItem(at: file, to: target)
+        }
+        AppLogger.info("Moved \(owned.count) automated backup(s) into the app directory", logger: AppLogger.data)
+
+        if let remaining = try? fm.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil), remaining.isEmpty {
+            try? fm.removeItem(at: legacy)
+        }
+    }
+
     // MARK: - Corruption-recovery backups
 
     /// Suffix appended to the store path for SQLite's write-ahead log and shared

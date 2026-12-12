@@ -910,7 +910,7 @@ enum LibraryBackupBuilder {
         // ISO-8601 keeps the file readable and immune to the reference-date/epoch
         // ambiguity that version 1 had.
         encoder.dateEncodingStrategy = .iso8601
-        if prettyPrinted { encoder.outputFormatting = .prettyPrinted }
+        encoder.outputFormatting = prettyPrinted ? [.prettyPrinted, .sortedKeys] : [.sortedKeys]
         return try encoder.encode(backup)
     }
 
@@ -937,10 +937,11 @@ class LibraryImportExportService {
         return try? LibraryBackupBuilder.encodeArchive(backup)
     }
 
-    func automatedBackup(backup: LibraryBackup) async {
+    @discardableResult
+    func automatedBackup(archiveData: Data) async -> Bool {
         await FileIOActor.shared.run {
             let fm = FileManager.default
-            let backupDir = URL.applicationSupportDirectory.appendingPathComponent("AutoBackups")
+            let backupDir = (try? StoreLocation.autoBackupDirectory()) ?? URL.applicationSupportDirectory.appendingPathComponent("AutoBackups")
 
             do {
                 if !fm.fileExists(atPath: backupDir.path) {
@@ -952,8 +953,7 @@ class LibraryImportExportService {
                 let fileName = "MediaTracker_Auto_\(formatter.string(from: Date())).mtbackup"
                 let fileURL = backupDir.appendingPathComponent(fileName)
 
-                let data = try LibraryBackupBuilder.encodeArchive(backup)
-                try data.write(to: fileURL, options: .atomic)
+                try archiveData.write(to: fileURL, options: .atomic)
                 AppLogger.info("✅ Automated backup saved to \(fileName)", logger: AppLogger.data)
 
                 let files = try fm.contentsOfDirectory(at: backupDir, includingPropertiesForKeys: [.creationDateKey])
@@ -972,16 +972,18 @@ class LibraryImportExportService {
                         AppLogger.info("🗑️ Removed old automated backup: \(item.0.lastPathComponent)", logger: AppLogger.data)
                     }
                 }
+                return true
 
             } catch {
                 await MainActor.run { AppErrorState.shared.surfaceError("Backup failed: \(error.localizedDescription)") }
+                return false
             }
         }
     }
 
     /// Returns the number of auto-backups and the date of the most recent one.
     static func autoBackupInfo() -> (count: Int, lastDate: Date?) {
-        let backupDir = URL.applicationSupportDirectory.appendingPathComponent("AutoBackups")
+        let backupDir = (try? StoreLocation.autoBackupDirectory()) ?? URL.applicationSupportDirectory.appendingPathComponent("AutoBackups")
         let fm = FileManager.default
         guard let files = try? fm.contentsOfDirectory(at: backupDir, includingPropertiesForKeys: [.creationDateKey]),
               !files.isEmpty else {
