@@ -118,7 +118,7 @@ struct SmartCollectionsHubView: View {
                     sectionHeaderMini("Manual Collections")
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                .padding(.top, 20)
+                .padding(.top, AppTheme.Spacing.grid)
                 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 25)], spacing: 25) {
                     if manualCollections.isEmpty {
@@ -236,7 +236,7 @@ struct SmartCollectionsHubView: View {
                     .font(AppTheme.Font.body)
                     .foregroundStyle(.secondary)
             }
-            .padding(20)
+            .padding(AppTheme.Spacing.grid)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
@@ -453,7 +453,7 @@ private struct SmartCollectionCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
+        .padding(AppTheme.Spacing.medium)
                 .background {
                     RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
                         .fill(AppTheme.Colors.cardFill(for: colorScheme))
@@ -576,7 +576,7 @@ private struct SmartCollectionCard: View {
                     .foregroundStyle(.secondary.opacity(0.4))
             }
         } else {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                 .fill(accentColor.opacity(0.08))
                 .frame(width: 32, height: 18)
                 .skeletonPulse()

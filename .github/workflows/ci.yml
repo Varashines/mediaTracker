@@ -19,6 +19,11 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@v4
 
+      # Cheap guard: raw paddings/radii/font sizes may only go down. See
+      # Scripts/design-token-audit.sh for what is counted.
+      - name: Design token budget
+        run: bash Scripts/design-token-audit.sh
+
       - name: Set up Xcode
         uses: maxim-lobanov/setup-xcode@v1
         with:

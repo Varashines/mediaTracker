@@ -208,8 +208,8 @@ struct ServicesSection: View {
                             TextField("https://xyz.supabase.co", text: $cloudSyncURL)
                                 .textFieldStyle(.plain)
                                 .font(.system(.body, design: .monospaced))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .padding(.horizontal, AppTheme.Spacing.tiny)
+                                .padding(.vertical, AppTheme.Spacing.micro)
                                 .background(Color.secondary.opacity(0.1))
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .frame(width: 260)
@@ -231,8 +231,8 @@ struct ServicesSection: View {
                                     }
                                 }
                                 .font(.system(.body, design: .monospaced))
-                                .padding(.horizontal, 8)
-                                .padding(.vertical, 4)
+                                .padding(.horizontal, AppTheme.Spacing.tiny)
+                                .padding(.vertical, AppTheme.Spacing.micro)
                                 .background(Color.secondary.opacity(0.1))
                                 .clipShape(RoundedRectangle(cornerRadius: 6))
                                 .frame(width: 220)

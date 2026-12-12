@@ -62,11 +62,11 @@ struct EpisodeSharePopup: View {
         }
         .frame(width: 360)
         .background(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .fill(colorScheme == .dark ? Color(white: 0.10) : Color(white: 0.94))
         )
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(Color.primary.opacity(0.15), lineWidth: 1)
         )
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: showCustomShareMenu)
@@ -115,7 +115,7 @@ struct EpisodeSharePopup: View {
                 loadingState
             }
         }
-        .padding(24)
+        .padding(AppTheme.Spacing.large)
     }
 
     private var headerRow: some View {
@@ -174,9 +174,9 @@ struct EpisodeSharePopup: View {
                 .aspectRatio(contentMode: .fill)
                 .frame(height: 76)
                 .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous)
                         .stroke(
                             isSelected ? AppTheme.Colors.accent : Color.primary.opacity(0.12),
                             lineWidth: isSelected ? 2 : 1
@@ -188,7 +188,7 @@ struct EpisodeSharePopup: View {
                             .font(.system(size: 14, weight: .bold))
                             .foregroundStyle(.white, AppTheme.Colors.accent)
                             .background(Circle().fill(.white).frame(width: 12, height: 12))
-                            .padding(4)
+                            .padding(AppTheme.Spacing.micro)
                     }
                 }
 
@@ -250,8 +250,8 @@ struct EpisodeSharePopup: View {
                     .kerning(0.7)
             }
             .foregroundStyle(isOn ? .white : .secondary)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .padding(.horizontal, AppTheme.Spacing.compact)
+            .padding(.vertical, AppTheme.Spacing.mini)
             .background(
                 Capsule().fill(isOn ? AppTheme.Colors.accent : Color.primary.opacity(0.06))
             )
@@ -269,7 +269,7 @@ struct EpisodeSharePopup: View {
             ProgressView()
                 .controlSize(.regular)
             Text("Fetching episode artwork…")
-                .font(.system(size: 11, weight: .medium))
+                .font(AppTheme.Font.small)
                 .foregroundStyle(.secondary)
         }
         .frame(
@@ -293,10 +293,10 @@ struct EpisodeSharePopup: View {
             }
         } label: {
             Label("Share Card", systemImage: "square.and.arrow.up")
-                .font(.system(size: 13, weight: .semibold))
+                .font(AppTheme.Font.bodyBold)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 22)
-                .padding(.vertical, 10)
+                .padding(.vertical, AppTheme.Spacing.compact)
                 .background(Capsule().fill(AppTheme.Colors.accent))
         }
         .buttonStyle(.plain)

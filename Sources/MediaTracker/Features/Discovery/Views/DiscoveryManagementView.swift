@@ -103,8 +103,8 @@ struct DiscoveryManagementView: View {
                 }
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, AppTheme.Spacing.medium)
+        .padding(.vertical, AppTheme.Spacing.small)
         .onChange(of: networkEntities.count) { _, _ in recomputeLists() }
         .onChange(of: hiddenStudios) { _, _ in recomputeLists() }
         .onChange(of: networkSearchText) { _, _ in recomputeAddable() }

@@ -68,7 +68,7 @@ struct LibraryEmptyStateView: View {
                     Text("Connect an API key in Settings → Services to start tracking media")
                         .font(AppTheme.Font.caption)
                         .foregroundStyle(.tertiary)
-                        .padding(.top, 4)
+                        .padding(.top, AppTheme.Spacing.micro)
                 }
             }
 
@@ -79,8 +79,8 @@ struct LibraryEmptyStateView: View {
                             Text(secondaryActionLabel)
                                 .font(AppTheme.Font.bodyBold)
                                 .foregroundStyle(.primary)
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 8)
+                                .padding(.horizontal, AppTheme.Spacing.medium)
+                                .padding(.vertical, AppTheme.Spacing.tiny)
                                 .background(
                                     Capsule()
                                         .fill(AppTheme.Colors.surfaceSubtle(for: colorScheme))
@@ -100,7 +100,7 @@ struct LibraryEmptyStateView: View {
                                 .font(AppTheme.Font.bodyBold)
                                 .foregroundStyle(AppTheme.Colors.accent)
                                 .padding(.horizontal, 18)
-                                .padding(.vertical, 8)
+                                .padding(.vertical, AppTheme.Spacing.tiny)
                                 .background(
                                     Capsule()
                                         .fill(AppTheme.Colors.accent.opacity(0.15))

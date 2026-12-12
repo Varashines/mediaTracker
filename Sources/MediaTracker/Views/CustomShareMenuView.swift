@@ -63,7 +63,7 @@ struct CustomShareMenuView: View {
                 let services = availableSharingServices
                 if services.isEmpty {
                     Text("No sharing services available")
-                        .font(.system(size: 11))
+                        .font(AppTheme.Font.settingsSubtitle)
                         .foregroundStyle(.secondary)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -105,13 +105,13 @@ struct CustomShareMenuView: View {
         .frame(width: 360)
         .background(
             ZStack {
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                     .fill(AppTheme.Colors.background(for: colorScheme))
                 if let muted = mutedColor {
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                         .fill(muted.opacity(colorScheme == .dark ? 0.20 : 0.10))
                 }
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                     .stroke(
                         LinearGradient(
                             colors: [themeColor.opacity(0.4), (secondaryColor ?? themeColor).opacity(0.2), AppTheme.Colors.strokeDefault(for: colorScheme)],
@@ -183,13 +183,13 @@ struct CustomShareMenuView: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppTheme.Font.bodyBold)
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppTheme.Font.bodyBold)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 10)
+            .padding(.vertical, AppTheme.Spacing.compact)
             .background(Capsule().fill(accent))
             .shadow(color: accent.opacity(0.3), radius: 6, y: 3)
         }

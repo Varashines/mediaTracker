@@ -54,7 +54,7 @@ struct ForYouCompactCard: View, Equatable {
                                 .truncationMode(.tail)
                                 .foregroundStyle(.white)
                         }
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, AppTheme.Spacing.compact)
                         .padding(.vertical, 5)
                         .background {
                             Capsule()
@@ -73,7 +73,7 @@ struct ForYouCompactCard: View, Equatable {
                             Capsule().stroke(accent.opacity(0.4), lineWidth: 0.8)
                         }
                         .shadow(color: .black.opacity(0.35), radius: 5, y: 2)
-                        .padding(12)
+                        .padding(AppTheme.Spacing.small)
                     }
                     Spacer()
                 }
@@ -130,9 +130,9 @@ struct ForYouCompactCard: View, Equatable {
                             .font(AppTheme.Font.caption)
                             .foregroundStyle(.white.opacity(0.8))
                     }
-                    .padding(.leading, 8)
-                    .padding(.trailing, 20)
-                    .padding(.vertical, 20)
+                    .padding(.leading, AppTheme.Spacing.tiny)
+                    .padding(.trailing, AppTheme.Spacing.grid)
+                    .padding(.vertical, AppTheme.Spacing.grid)
                 }
             }
         }

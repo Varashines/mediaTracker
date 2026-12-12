@@ -91,7 +91,7 @@ struct MetadataSection: View {
                 .foregroundStyle(.primary)
         }
         .padding(.horizontal, 9)
-        .padding(.vertical, 4)
+        .padding(.vertical, AppTheme.Spacing.micro)
         .background {
             Capsule()
                 .fill(tintColor.opacity(colorScheme == .dark ? 0.16 : 0.12))

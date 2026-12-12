@@ -21,7 +21,7 @@ struct MainMediaGrid: View {
                 if isLoadingPrevious {
                     ProgressView()
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 16)
+                        .padding(.vertical, AppTheme.Spacing.medium)
                 }
 
                 ForEach(Array(items.enumerated()), id: \.element.id) { idx, metadata in
@@ -34,7 +34,7 @@ struct MainMediaGrid: View {
                 if isLoadingMore {
                  ProgressView()
                      .frame(maxWidth: .infinity)
-                     .padding(.vertical, 24)
+                     .padding(.vertical, AppTheme.Spacing.large)
                      .transition(.opacity)
                      .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: isLoadingMore)
             }

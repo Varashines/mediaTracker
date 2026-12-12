@@ -89,7 +89,7 @@ struct InsightsSkeletonView: View {
                             }
                         }
                         .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                     }
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageMargin)

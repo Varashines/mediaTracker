@@ -81,12 +81,12 @@ struct EpisodeShareCardView: View {
                 Spacer(minLength: 12)
                 textBlock
             }
-            .padding(20)
+            .padding(AppTheme.Spacing.grid)
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
                 .stroke(
                     LinearGradient(
                         colors: [
@@ -169,8 +169,8 @@ struct EpisodeShareCardView: View {
                     .kerning(0.8)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
+            .padding(.horizontal, AppTheme.Spacing.compact)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .background(
                 Capsule()
                     .fill(themeColor.opacity(0.38))
@@ -208,7 +208,7 @@ struct EpisodeShareCardView: View {
             }
 
             footer
-                .padding(.top, 8)
+                .padding(.top, AppTheme.Spacing.tiny)
         }
         .shadow(color: .black.opacity(0.5), radius: 5, x: 0, y: 1)
     }
@@ -278,8 +278,8 @@ struct EpisodeShareCardView: View {
                         .kerning(1.0)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, AppTheme.Spacing.small)
+                .padding(.vertical, AppTheme.Spacing.mini)
                 .background(Capsule().fill(Color.semanticGreen(for: .dark).opacity(0.40)))
                 .overlay(Capsule().stroke(Color.semanticGreen(for: .dark).opacity(0.70), lineWidth: 1))
             } else {
@@ -287,8 +287,8 @@ struct EpisodeShareCardView: View {
                     .font(.system(size: 9.5, weight: .black, design: .monospaced))
                     .kerning(1.0)
                     .foregroundStyle(.white.opacity(0.75))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(Capsule().fill(.black.opacity(0.28)))
                     .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
             }

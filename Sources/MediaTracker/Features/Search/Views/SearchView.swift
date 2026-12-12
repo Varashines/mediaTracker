@@ -241,7 +241,7 @@ struct SearchView: View {
                 .accessibilityLabel("Close search")
             }
             .padding(.horizontal, AppTheme.Spacing.pageMargin)
-            .padding(.vertical, 12)
+            .padding(.vertical, AppTheme.Spacing.small)
 
             Divider().padding(.horizontal, AppTheme.Spacing.pageMargin)
         }
@@ -305,7 +305,7 @@ struct SearchView: View {
             }
             .font(AppTheme.Font.caption)
             .foregroundStyle(.secondary)
-            .padding(.vertical, 8)
+            .padding(.vertical, AppTheme.Spacing.tiny)
             .frame(maxWidth: .infinity)
             .background(Color.red.opacity(0.1))
         }
@@ -326,10 +326,10 @@ struct SearchView: View {
                                     .fill(Color.secondary.opacity(0.08))
                                     .frame(width: 50, height: 75)
                                 VStack(alignment: .leading, spacing: 6) {
-                                    RoundedRectangle(cornerRadius: 4)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                         .fill(Color.secondary.opacity(0.08))
                                         .frame(height: 14)
-                                    RoundedRectangle(cornerRadius: 4)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                         .fill(Color.secondary.opacity(0.06))
                                         .frame(width: 120, height: 10)
                                 }
@@ -426,7 +426,7 @@ struct SearchView: View {
                     Text("\(searchVM.castCrewResults.count)")
                         .font(AppTheme.Font.caption2)
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, AppTheme.Spacing.tiny)
                         .padding(.vertical, 3)
                         .background(.secondary.opacity(0.12))
                         .clipShape(Capsule())
@@ -544,8 +544,8 @@ struct SearchView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Remove \(query) from recent searches")
                             }
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, AppTheme.Spacing.compact)
+                            .padding(.vertical, AppTheme.Spacing.mini)
                             .background(Color.primary.opacity(0.06))
                             .cornerRadius(AppTheme.Radius.medium)
                         }
@@ -576,8 +576,8 @@ struct SearchView: View {
                                     .font(AppTheme.Font.body)
                                     .foregroundStyle(.primary)
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, AppTheme.Spacing.small)
+                            .padding(.vertical, AppTheme.Spacing.mini)
                             .background(AppTheme.Colors.cardFill(for: colorScheme))
                             .overlay(
                                 RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
@@ -607,7 +607,7 @@ struct SearchView: View {
                         .font(AppTheme.Font.caption2)
                         .contentTransition(.numericText())
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, AppTheme.Spacing.tiny)
                         .padding(.vertical, 3)
                         .background(.secondary.opacity(0.12))
                         .clipShape(Capsule())
@@ -650,7 +650,7 @@ struct SearchView: View {
                         .font(AppTheme.Font.caption2)
                         .contentTransition(.numericText())
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, AppTheme.Spacing.tiny)
                         .padding(.vertical, 3)
                         .background(.secondary.opacity(0.12))
                         .clipShape(Capsule())
@@ -792,7 +792,7 @@ private struct CastCrewCell: View {
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
                     .background(Capsule().fill(.green.opacity(0.85)))
-                    .padding(6)
+                    .padding(AppTheme.Spacing.mini)
                     .opacity(isHovered ? 0 : 1)
                     .animation(AppTheme.Animation.fade, value: isHovered)
             }

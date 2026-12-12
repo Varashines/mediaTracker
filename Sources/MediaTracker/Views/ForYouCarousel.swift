@@ -108,7 +108,7 @@ private struct ForYouCardSkeleton: View {
                     Capsule()
                         .fill(Color.secondary.opacity(0.18))
                         .frame(width: 130, height: 22)
-                        .padding(12)
+                        .padding(AppTheme.Spacing.small)
                 }
                 Spacer()
             }
@@ -118,20 +118,20 @@ private struct ForYouCardSkeleton: View {
                 RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                     .fill(Color.secondary.opacity(0.2))
                     .frame(width: 100, height: 150)
-                    .padding(.leading, 14)
-                    .padding(.vertical, 14)
+                    .padding(.leading, AppTheme.Spacing.smallMedium)
+                    .padding(.vertical, AppTheme.Spacing.smallMedium)
 
                 // Info pane skeleton
                 VStack(alignment: .leading, spacing: 10) {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                         .fill(Color.secondary.opacity(0.2))
                         .frame(width: 160, height: 22)
 
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                         .fill(Color.secondary.opacity(0.14))
                         .frame(width: 100, height: 14)
                 }
-                .padding(.vertical, 20)
+                .padding(.vertical, AppTheme.Spacing.grid)
 
                 Spacer(minLength: 0)
             }

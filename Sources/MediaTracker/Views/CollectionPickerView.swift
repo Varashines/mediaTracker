@@ -30,12 +30,12 @@ struct CollectionPickerView: View {
                         .font(AppTheme.Font.caption)
                         .foregroundStyle(.secondary)
                 }
-                .padding(.vertical, 40)
+                .padding(.vertical, AppTheme.Spacing.pageMargin)
             } else {
                 VStack(spacing: AppTheme.Spacing.small) {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12))
+                            .font(AppTheme.Font.label)
                             .foregroundStyle(.tertiary)
                         TextField("Search collections", text: $searchText)
                             .textFieldStyle(.plain)
@@ -47,7 +47,7 @@ struct CollectionPickerView: View {
                         RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(Color.primary.opacity(0.04))
                     )
-                    .padding(.horizontal, 4)
+                    .padding(.horizontal, AppTheme.Spacing.micro)
 
                     ScrollView {
                         VStack(spacing: AppTheme.Spacing.small) {
@@ -55,7 +55,7 @@ struct CollectionPickerView: View {
                                 CollectionToggleRow(collection: collection, item: item)
                             }
                         }
-                        .padding(.horizontal, 4)
+                        .padding(.horizontal, AppTheme.Spacing.micro)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
@@ -65,8 +65,8 @@ struct CollectionPickerView: View {
                 dismiss()
             } label: {
                 Text("Done")
-                    .padding(.horizontal, 40)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, AppTheme.Spacing.pageMargin)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .background(AppTheme.Colors.accent)
                     .foregroundStyle(.white)
                     .clipShape(Capsule())

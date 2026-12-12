@@ -166,7 +166,7 @@ struct FilteredLibraryGridView: View {
                                 if isLoadingMore {
                                     ProgressView()
                                         .frame(maxWidth: .infinity)
-                                        .padding(.vertical, 20)
+                                        .padding(.vertical, AppTheme.Spacing.grid)
                                 }
                             }
                             .padding(.horizontal, AppTheme.Spacing.pageMargin)
@@ -255,8 +255,8 @@ struct FilteredLibraryGridView: View {
                             .font(AppTheme.Font.bodyBold)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 10)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.compact)
                     .background(.secondary)
                     .clipShape(Capsule())
                     .shadow(color: .secondary.opacity(0.3), radius: 8, y: 4)

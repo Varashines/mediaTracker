@@ -86,7 +86,7 @@ struct DiscoveryHubView: View {
                             icon: "sparkles",
                             description: "Add some titles to your library to see discovery insights here."
                         )
-                        .padding(.vertical, 40)
+                        .padding(.vertical, AppTheme.Spacing.pageMargin)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.large) {
@@ -97,7 +97,7 @@ struct DiscoveryHubView: View {
                                     Circle()
                                         .fill(Color.secondary.opacity(0.08))
                                         .frame(width: 16, height: 16)
-                                    RoundedRectangle(cornerRadius: 4)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                         .fill(Color.secondary.opacity(0.08))
                                         .frame(width: 80, height: 14)
                                 }
@@ -118,7 +118,7 @@ struct DiscoveryHubView: View {
                 }
             }
             .padding(.top, 30)
-            .padding(.bottom, 20)
+            .padding(.bottom, AppTheme.Spacing.grid)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Discovery Hub")
@@ -251,8 +251,8 @@ private struct NetworkTabPill: View {
             Text(title)
                 .font(AppTheme.Font.caption)
                 .kerning(0.5)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.horizontal, AppTheme.Spacing.compact)
+                .padding(.vertical, AppTheme.Spacing.micro)
                 .background(
                     Capsule()
                         .fill(isHovered && !isSelected ? Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06) : (isSelected ? Color.primary.opacity(colorScheme == .dark ? 0.15 : 0.10) : Color.clear))

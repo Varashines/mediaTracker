@@ -49,13 +49,13 @@ struct NoteOverlayView: View {
                                 Text("Add a note for this collection...")
 .font(AppTheme.Font.body)
                                     .foregroundStyle(.secondary)
-                                    .padding(.top, 8)
+                                    .padding(.top, AppTheme.Spacing.tiny)
                                     .padding(.leading, 5)
                                     .allowsHitTesting(false)
                             }
                         }
                 }
-                .padding(20)
+                .padding(AppTheme.Spacing.grid)
                 .frame(width: 320)
                 .background {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
@@ -67,7 +67,7 @@ struct NoteOverlayView: View {
                         .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
                 }
                 .padding(.top, 60)
-                .padding(.trailing, 20)
+                .padding(.trailing, AppTheme.Spacing.grid)
             }
             Spacer()
         }

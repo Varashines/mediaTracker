@@ -29,10 +29,10 @@ struct SeasonCastMemberCard: View {
     private var episodeCountBadge: some View {
         Text("\(member.episodeCount)")
             .font(AppTheme.Font.caption2)
-            .padding(.horizontal, 6)
+            .padding(.horizontal, AppTheme.Spacing.mini)
             .padding(.vertical, 2)
             .background(Capsule().fill(.ultraThinMaterial))
             .overlay(Capsule().stroke(Color.primary.opacity(0.12), lineWidth: 0.5))
-            .padding(6)
+            .padding(AppTheme.Spacing.mini)
     }
 }

@@ -456,7 +456,7 @@ struct YearReviewSharePopup: View {
                         .stroke(rank == nil ? AppTheme.Colors.strokeDefault(for: colorScheme) : AppTheme.Colors.accent, lineWidth: rank == nil ? 1 : 3)
                     if let rank {
                         Text("#\(rank)")
-                            .font(.system(size: 9, weight: .bold, design: .rounded))
+                            .font(AppTheme.Font.smallBold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, AppTheme.Spacing.mini)
                             .padding(.vertical, AppTheme.Spacing.micro)

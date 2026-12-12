@@ -35,7 +35,7 @@ struct TasteToggle: View {
                     action: { setTaste(.dislike) }
                 )
             }
-            .padding(4)
+            .padding(AppTheme.Spacing.micro)
             .background {
                 Capsule().fill(AppTheme.Colors.surfaceSubtle(for: colorScheme))
             }
