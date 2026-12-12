@@ -1,57 +1,85 @@
 # MediaTracker — Roadmap
 
-What's done, what's next. GitHub plumbing is largely complete; the focus now is
-product features.
+What's done, what's next. The detailed defect list and priorities live in
+[`AUDIT-2026-12-12.md`](AUDIT-2026-12-12.md); this file stays short.
 
 ## Done
 
-### CI & process
-- [x] `ci.yml` — `swift build` + `swift test` on push/PR (`.build` cached).
-      Build is the hard gate. Test step stays `continue-on-error`: the known
-      SwiftData in-memory teardown race crashes full-suite runs (all assertions
-      pass; Swift issue, not ours — not actionable right now).
-- [x] **Branch protection on `main`** — requires `build-and-test`, linear history.
-- [x] **CodeQL** (weekly + PRs) + **secret scanning** (public repo, default on).
-- [x] PR template, `CONTRIBUTING.md`, labels (`enhancement`, `bug`, `perf`,
-      `concurrency`, `tech-debt`), milestones (`8.1.1`, `8.2.0`, `9.0.0`).
-- [x] Auto-merge — **not enabled**: repo setting `enablePullRequestAutoMerge`
-      is off; we merge manually after CI passes. (Optional to flip on.)
+### Process & release
+- `ci.yml` runs `swift build` **and the full test suite** as the merge gate on
+  `main` (the old 22-suite allowlist, the two dead suite names and the
+  `continue-on-error` step are gone).
+- Branch protection on `main`: required `build-and-test`, linear history.
+- `release.yml` builds both architectures, signs with a self-signed identity when
+  configured (stable Keychain requirement across updates), publishes DMGs and the
+  GitHub Release.
+- `build-only.yml` produces DMG artifacts for a branch without releasing.
+- Notarization: **dropped** — a free Personal Team is rejected; DMGs are signed
+  with a local/self-signed identity.
+- CodeQL was removed; the app has zero SwiftPM dependencies.
 
-### Release
-- [x] `release.yml` (v-tags → both-arch DMGs + GitHub release, auto notes) and
-      `build-only.yml` (manual DMG artifacts).
-- [x] ~~Notarization~~ **Dropped** — free Personal Team rejected (HTTP 403);
-      requires paid membership. DMGs stay ad-hoc signed.
+### Data & sync
+- Watch ledger: `WatchCycle` / `WatchEvent`, void-don't-delete, rewatches, partial
+  rewatches, corrections, durable first-watch dates.
+- Optional Supabase sync of tracking state, collections, cycles and events, with
+  soft-delete tombstones and cursor watermarks.
+- Migration-failure recovery: copy + validate before delete, next-launch restore.
+- Backup retention bounded everywhere (auto JSON, recovery, pre-change, legacy).
+- Search/facet infrastructure: `MediaFacetIndex`, search-text backfill, versioned
+  payload/title caches.
 
-### Tech debt (audit)
-- [x] `#8` locks standardized on `OSAllocatedUnfairLock`; `#6` single
-      `modelContainer`; `#1` 2000-item scan cap.
-- [x] `#7` API keys — **reverted to `UserDefaults`** (the Keychain read failed in
-      dev builds); `KeychainStore` is now a one-time migrate-back helper.
+### Product
+- Year in Review with shareable scored cards.
+- Weekly digest notifications and actionable watch notifications.
+- Touch ID app lock with password fallback, including the Settings scene.
+- Per-season cast, per-season taste, season-based cast affinity.
+- Smoothed library/Home/Search/Carousel scrolling; Recently Watched caching;
+  bounded prewarming and cache invalidation.
 
-### Features shipped
-- [x] **Year in Review** sidebar view: month heatmap, day/month overview,
-      series-first stats, discovery-style taste cards (genres affinity, networks
-      with logos, ranked actors, languages).
-- [x] **MediaTracker MCP server** (`Tools/MediaTrackerMCP`) — read-only library
-      search + insights over the SwiftData store.
+### Tooling
+- Read-only MediaTracker MCP server (`Tools/MediaTrackerMCP`).
 
-## Next — v9 "Arc"
+## Next — from the 2026-12-12 audit
 
-- [ ] **Weekly digest notification** — see `PLAN-WeeklyDigest.md`.
-- [ ] **v9.0.0 release** — tag `v9.0.0`, codename **"Arc"** in About screen,
-      auto release notes from the PRs since `v8.1.1`.
-- [ ] (Optional) **Wrapped share card** — exportable Year-in-Review image.
+### P0 · data safety
+- [ ] Fix cloud pull creating TV shows as movies (`remote.type == "TV"` vs `"TV Show"`).
+- [ ] Include artwork and date fields in the sync difference check.
+- [ ] Void ledger events remotely before a local purge.
+- [ ] Case-insensitive collection-membership lookup.
+- [ ] Backup: version gate, date-heuristic fix, and a decision on including the ledger.
 
-## Explicitly NOT doing (for now)
+### P1 · correctness
+- [ ] Route remote applies through `applyWatchedState` and `WatchHistoryCoordinator`.
+- [ ] Push corrected watch dates (or forbid local event mutation).
+- [ ] Converge paused/archived cycles.
+- [ ] Canonicalise episode IDs on the wire.
+- [ ] Unique constraint on `MediaCollection.id`; migration flags only on success.
 
-- **iCloud / CloudKit sync** — too big, no.
-- **Widgets** — no.
-- **Streak stat** — no.
-- **Swift test hard gate** — blocked by the SwiftData teardown crash; can't fix
-  without upstream changes.
+### P2 · surfaces
+- [ ] Resolve `DateUtils.sameWeek` vs "Released This Week".
+- [ ] Fix the Discovery add/hide affordance.
+- [ ] Remove or wire up the mood banner, hero mode, unreachable categories and the
+      unreachable `.onThisWeek` grid branch.
+- [ ] Fix the view-options dot and poster/logo reset asymmetry.
 
-## Deferred / optional
+### P3 · documentation
+- [x] Rewrite `AGENTS.md`, `DOCUMENTATION.md`, `ROADMAP.md` against current code.
+- [x] Add `AUDIT-2026-12-12.md`.
 
-- Discussions, Homebrew cask, GitHub Pages docs, Developer ID cert (paid).
-- Dependabot — nothing to watch (zero external packages).
+### P4 · performance follow-ups
+- [ ] Grouped-mode caching / page-only path.
+- [ ] Distinct 8 GB image budget (or delete the dead tier).
+- [ ] Index `TVEpisode.showID` (needs a schema version bump).
+- [ ] Split `CloudSyncService` into transport / impact / apply / push.
+
+## Explicitly not doing
+
+- iCloud / CloudKit sync.
+- Widgets.
+- Streak statistics.
+- Notarization (requires a paid membership).
+
+## Deferred
+
+- Homebrew cask, GitHub Pages docs, Developer ID certificate, discussions.
+</content>

@@ -153,7 +153,7 @@ extension View {
                 Spacer()
                 if let toast = state.currentToast {
                     ToastView(toast: toast)
-                        .padding(.bottom, 40)
+                        .padding(.bottom, AppTheme.Spacing.pageMargin)
                         .transition(
                             AppThemeCoordinator.isReducingVisualEffects
                                 ? .opacity
@@ -173,7 +173,7 @@ struct ToastView: View {
         HStack(spacing: 12) {
             Image(systemName: toast.style.icon)
                 .foregroundStyle(toast.style.color)
-                .font(.system(size: 18, weight: .bold))
+                .font(AppTheme.Font.bodyLargeBold)
 
             Text(toast.message)
                 .font(.system(size: 14, weight: .bold, design: .rounded))
@@ -192,8 +192,8 @@ struct ToastView: View {
                 .contentShape(Rectangle())
             }
         }
-        .padding(.horizontal, 20)
-        .padding(.vertical, 12)
+        .padding(.horizontal, AppTheme.Spacing.grid)
+        .padding(.vertical, AppTheme.Spacing.small)
         .background {
             Capsule()
                 .fill(.ultraThinMaterial)

@@ -26,7 +26,6 @@ struct MainLibraryView: View {
 
     @Environment(\.modelContext) private var modelContext
     @Environment(\.colorScheme) private var colorScheme
-    @Environment(\.isFastScrolling) private var isFastScrolling
 
     var isCategoryPage: Bool {
         return selectedCategory == .movie || selectedCategory == .tvShow
@@ -124,7 +123,7 @@ struct MainLibraryView: View {
                                     }
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 11))
+                                        .font(AppTheme.Font.settingsSubtitle)
                                         .foregroundStyle(.secondary)
                                         .frame(width: 32, height: 32)
                                 }
@@ -133,9 +132,9 @@ struct MainLibraryView: View {
                                 .contentShape(Circle())
                                 .help("Remove \(entry.label)")
                             }
-                            .padding(.leading, AppTheme.Spacing.compact)
-                            .padding(.trailing, 6)
-                            .padding(.vertical, 4)
+                            .padding(.leading, AppTheme.Spacing.small)
+                            .padding(.trailing, AppTheme.Spacing.tiny)
+                            .padding(.vertical, AppTheme.Spacing.micro)
                             .background(
                                 Capsule()
                                     .fill(AppTheme.Colors.accent.opacity(colorScheme == .dark ? 0.15 : 0.10))
@@ -155,8 +154,8 @@ struct MainLibraryView: View {
                             Text("Clear all")
                                 .font(AppTheme.Font.caption.weight(.bold))
                                 .foregroundStyle(AppTheme.Colors.accent)
-                                .padding(.horizontal, AppTheme.Spacing.compact)
-                                .padding(.vertical, 4)
+                                .padding(.horizontal, AppTheme.Spacing.small)
+                                .padding(.vertical, AppTheme.Spacing.micro)
                                 .background(Capsule().fill(AppTheme.Colors.surfaceSubtle(for: colorScheme)))
                                 .overlay {
                                     Capsule().stroke(AppTheme.Colors.strokeDefault(for: colorScheme), lineWidth: 0.8)
@@ -173,7 +172,7 @@ struct MainLibraryView: View {
 
             ScrollViewReader { scrollProxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+                    LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.pageMargin) {
                     if selectedCategory == .home && searchText.isEmpty && (selectedNetworks?.isEmpty ?? true) {
                         HomeViewSections(
                             homeContinueWatching: homeContinueWatching,

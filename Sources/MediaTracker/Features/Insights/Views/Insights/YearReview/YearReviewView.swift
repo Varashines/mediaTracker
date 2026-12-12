@@ -118,7 +118,7 @@ struct YearReviewView: View {
 
 
 
-                    Spacer().frame(height: AppTheme.Spacing.section)
+                    Spacer().frame(height: AppTheme.Spacing.pageMargin)
                 }
             }
         }
@@ -264,10 +264,10 @@ private struct YearHeroSection: View {
         VStack(spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(AppTheme.Font.captionBold)
                     .foregroundStyle(AppTheme.Colors.accent.opacity(0.8))
                 Text(label.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(AppTheme.Font.caption2Bold)
                     .kerning(0.8)
                     .foregroundStyle(.secondary)
             }
@@ -387,17 +387,17 @@ private struct MonthActivityCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(month.formatted(.dateTime.month(.abbreviated)))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption)
                     Spacer(minLength: 0)
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                     }
                 }
 
                 LazyVGrid(columns: columns, spacing: 2) {
                     ForEach(days, id: \.self) { date in
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                             .fill(
                                 ReviewDayCell.fillColor(
                                     minutes: review.activityByDay[date]?.minutes ?? 0,
@@ -522,8 +522,8 @@ private struct YearCalendarSection: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -531,8 +531,8 @@ private struct YearCalendarSection: View {
             .buttonStyle(.plain)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .padding(.horizontal, -AppTheme.Spacing.mini)
-            .padding(.vertical, -AppTheme.Spacing.compact)
+            .padding(.horizontal, -AppTheme.Spacing.tiny)
+            .padding(.vertical, -AppTheme.Spacing.small)
             .disabled(selectedMonth <= firstReviewMonth)
             .help(selectedMonth <= firstReviewMonth ? "Start of \(review.year) review" : "Previous month")
             .accessibilityLabel("Previous month")
@@ -551,8 +551,8 @@ private struct YearCalendarSection: View {
                     .foregroundStyle(isDaySelected ? AppTheme.Colors.accent : .primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background {
                         Capsule().fill(isDaySelected
                             ? AppTheme.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.12)
@@ -563,7 +563,7 @@ private struct YearCalendarSection: View {
             .buttonStyle(.plain)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
-            .padding(.vertical, -AppTheme.Spacing.mini)
+            .padding(.vertical, -AppTheme.Spacing.tiny)
             .help("Show \(monthLabel(selectedMonth)) overview")
             .accessibilityLabel("Show month overview")
             .accessibilityAddTraits(selectedDay == nil ? .isSelected : [])
@@ -575,8 +575,8 @@ private struct YearCalendarSection: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -584,8 +584,8 @@ private struct YearCalendarSection: View {
             .buttonStyle(.plain)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .padding(.horizontal, -AppTheme.Spacing.mini)
-            .padding(.vertical, -AppTheme.Spacing.compact)
+            .padding(.horizontal, -AppTheme.Spacing.tiny)
+            .padding(.vertical, -AppTheme.Spacing.small)
             .disabled(selectedMonth >= lastReviewMonth)
             .help(selectedMonth >= lastReviewMonth ? "Latest available month" : "Next month")
             .accessibilityLabel("Next month")
@@ -612,9 +612,9 @@ private struct YearCalendarSection: View {
         let weeks = computeWeeks()
         return VStack(alignment: .leading, spacing: cellSpacing) {
             HStack(spacing: cellSpacing) {
-                ForEach(["S", "M", "T", "W", "T", "F", "S"], id: \.self) { label in
+                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, label in
                     Text(label)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .font(AppTheme.Font.small)
                         .foregroundStyle(.secondary.opacity(0.6))
                         .frame(width: cellSize)
                 }
@@ -657,7 +657,7 @@ private struct YearCalendarSection: View {
                 .font(.system(size: 9, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary.opacity(0.7))
             ForEach([0, 45, 90, 180, 300], id: \.self) { mins in
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                     .fill(ReviewDayCell.fillColor(minutes: mins, colorScheme: colorScheme, accent: AppTheme.Colors.accent))
                     .frame(width: 9, height: 9)
             }
@@ -665,7 +665,7 @@ private struct YearCalendarSection: View {
                 .font(.system(size: 9, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary.opacity(0.7))
         }
-        .padding(.top, 2)
+        .padding(.top, AppTheme.Spacing.micro)
     }
 
     private func computeWeeks() -> [[Date?]] {
@@ -731,7 +731,7 @@ private struct ReviewDayCell: View {
                 if isSelected {
                     RoundedRectangle(cornerRadius: cellSize * 0.16, style: .continuous)
                         .stroke(colorScheme == .dark ? Color.white.opacity(0.85) : Color.white, lineWidth: 1.5)
-                        .padding(2)
+                        .padding(AppTheme.Spacing.micro)
 
                     Image(systemName: "checkmark")
                         .font(.system(size: cellSize * 0.22, weight: .black))
@@ -751,7 +751,7 @@ private struct ReviewDayCell: View {
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .padding(-AppTheme.Spacing.mini)
+        .padding(-AppTheme.Spacing.tiny)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.microInteraction), value: isHovered)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
         .onHover { isHovered = $0 }
@@ -888,7 +888,7 @@ private struct MonthDetailPanel: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("MONTH OVERVIEW")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.2)
                         .foregroundStyle(AppTheme.Colors.accent)
                     Text("\(month.formatted(.dateTime.month(.wide))), \(String(Calendar.current.component(.year, from: month)))")
@@ -918,7 +918,7 @@ private struct MonthDetailPanel: View {
             } else {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                     Text("TITLES WATCHED (\(titleCount))")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.0)
                         .foregroundStyle(.secondary)
 
@@ -929,7 +929,7 @@ private struct MonthDetailPanel: View {
                                     PosterTile(title: title, onTap: { onSelectTitle?(title.id) }, width: 28)
                                 }
                             }
-                            .padding(.vertical, 8)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                         }
                     } else {
                         // Single row; a "+N" pill expands to horizontal scroll.
@@ -948,15 +948,15 @@ private struct MonthDetailPanel: View {
                                             Text("+\(titleCount - shown)")
                                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                             Text("more")
-                                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                                .font(AppTheme.Font.tiny)
                                                 .foregroundStyle(.secondary)
                                         }
                                         .foregroundStyle(AppTheme.Colors.accent)
                                         .frame(width: 42, height: 42)
                                         .background(
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                                                 .fill(AppTheme.Colors.accent.opacity(0.12))
-                                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
+                                                .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -1059,7 +1059,7 @@ private struct DayDetailPanel: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("DAY OVERVIEW")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.2)
                         .foregroundStyle(AppTheme.Colors.accent)
                     Text(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
@@ -1105,7 +1105,7 @@ private struct DayDetailPanel: View {
             } else {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                     Text("WATCHED (\(titles.count))")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.0)
                         .foregroundStyle(.secondary)
 
@@ -1117,7 +1117,7 @@ private struct DayDetailPanel: View {
                                     PosterTile(title: title, onTap: { onSelectTitle?(title.id) }, width: 56)
                                 }
                             }
-                            .padding(.vertical, 10)
+                            .padding(.vertical, AppTheme.Spacing.small)
                         }
                     } else {
                         GeometryReader { geo in
@@ -1135,15 +1135,15 @@ private struct DayDetailPanel: View {
                                             Text("+\(titles.count - shown)")
                                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                             Text("more")
-                                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                                .font(AppTheme.Font.tiny)
                                                 .foregroundStyle(.secondary)
                                         }
                                         .foregroundStyle(AppTheme.Colors.accent)
                                         .frame(width: 56, height: 84)
                                         .background(
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                                                 .fill(AppTheme.Colors.accent.opacity(0.12))
-                                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
+                                                .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -1169,7 +1169,7 @@ private struct DayDetailPanel: View {
                 .font(.system(size: 20, weight: .heavy, design: .rounded))
                 .foregroundStyle(.primary)
             Text(label.uppercased())
-                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.smallBold)
                 .kerning(0.8)
                 .foregroundStyle(.secondary)
         }
@@ -1199,7 +1199,7 @@ private struct PosterTile: View {
     var body: some View {
         Button(action: onTap) {
             ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                     .fill(Color.primary.opacity(0.08))
                     .frame(width: width, height: h)
 
@@ -1212,7 +1212,7 @@ private struct PosterTile: View {
                         fallbackIcon
                     }
                     .frame(width: width, height: h)
-                    .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous))
                 } else {
                     fallbackIcon
                 }
@@ -1220,9 +1220,9 @@ private struct PosterTile: View {
                 tasteBadge
             }
             .frame(width: width, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                     .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
             )
             .scaleEffect(isHovered ? 1.06 : 1.0)
@@ -1263,11 +1263,11 @@ private struct YearReviewSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
             HStack {
-                RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.08)).frame(width: 130, height: 70)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.small).fill(Color.primary.opacity(0.08)).frame(width: 130, height: 70)
                 Spacer()
                 HStack(spacing: 16) {
                     ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)).frame(width: 70, height: 56)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small).fill(Color.primary.opacity(0.06)).frame(width: 70, height: 56)
                     }
                 }
             }
@@ -1279,7 +1279,7 @@ private struct YearReviewSkeleton: View {
                         ForEach(0..<5, id: \.self) { _ in
                             HStack(spacing: 4) {
                                 ForEach(0..<7, id: \.self) { _ in
-                                    RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.07)).frame(width: 28, height: 28)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro).fill(Color.primary.opacity(0.07)).frame(width: 28, height: 28)
                                 }
                             }
                         }
@@ -1289,15 +1289,15 @@ private struct YearReviewSkeleton: View {
                 .padding(.trailing, AppTheme.Spacing.large)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)).frame(width: 200, height: 24)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small).fill(Color.primary.opacity(0.06)).frame(width: 200, height: 24)
                     HStack(spacing: 12) {
                         ForEach(0..<3, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)).frame(width: 120, height: 72)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.medium).fill(Color.primary.opacity(0.06)).frame(width: 120, height: 72)
                         }
                     }
                     HStack(spacing: 6) {
                         ForEach(0..<8, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.06)).frame(width: 28, height: 42)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.micro).fill(Color.primary.opacity(0.06)).frame(width: 28, height: 42)
                         }
                     }
                 }

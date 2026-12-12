@@ -68,11 +68,11 @@ struct SpectrumView: View {
                         Text("·")
                             .foregroundStyle(.secondary)
                         Text(item.tasteValue == TasteValue.none.rawValue ? "UNRATED" : item.tasteValue.uppercased())
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .font(AppTheme.Font.monoBadge)
                             .foregroundStyle(barColor(item))
                     }
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.micro)
                     .background(Capsule().fill(Color.primary.opacity(0.08)))
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
                 } else {
@@ -101,7 +101,7 @@ struct SpectrumView: View {
                     .font(AppTheme.Font.body)
                     .foregroundStyle(.secondary)
             }
-            .padding(.vertical, 20)
+            .padding(.vertical, AppTheme.Spacing.grid)
             .frame(maxWidth: .infinity)
         } else {
             ZStack {

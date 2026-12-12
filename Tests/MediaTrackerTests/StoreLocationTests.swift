@@ -122,9 +122,14 @@ final class StoreLocationTests: MTTestCase {
         XCTAssertTrue(StoreLocation.isCompatibleBackupVersion("10.1.0\n", currentVersion: "10.1.0"))
     }
 
-    func testCompatibleBackupRejectsDifferentMajorVersion() {
-        XCTAssertFalse(StoreLocation.isCompatibleBackupVersion("9.6.4", currentVersion: "10.1.0"))
-        XCTAssertFalse(StoreLocation.isCompatibleBackupVersion("10.1.0", currentVersion: "11.0.0"))
+    /// A backup from an older major is still restorable (it migrates forward), while
+    /// a backup from a newer app is refused. Requiring the same major disabled
+    /// recovery exactly when a major bump shipped a breaking schema change.
+    func testCompatibleBackupAcceptsOlderMajorsAndRejectsNewer() {
+        XCTAssertTrue(StoreLocation.isCompatibleBackupVersion("9.6.4", currentVersion: "10.1.0"))
+        XCTAssertTrue(StoreLocation.isCompatibleBackupVersion("10.1.0", currentVersion: "11.0.0"))
+        XCTAssertFalse(StoreLocation.isCompatibleBackupVersion("11.0.0", currentVersion: "10.1.0"))
+        XCTAssertFalse(StoreLocation.isCompatibleBackupVersion("10.9.0", currentVersion: "10.2.0"))
     }
 
     func testCompatibleBackupRejectsUnknownAndEmptyVersions() {

@@ -25,7 +25,7 @@ struct ScopedInsightsHeader: View {
     @ViewBuilder
     var body: some View {
         if hasAnySection {
-            VStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.pageMargin) {
                 if stats.topActors.count > 1 {
                     actorSection
                 }
@@ -75,7 +75,7 @@ struct ScopedInsightsHeader: View {
                         )
                     }
                 }
-                .padding(.horizontal, AppTheme.Spacing.compact)
+                .padding(.horizontal, AppTheme.Spacing.small)
                 .padding(.vertical, AppTheme.Spacing.small)
             }
             .scrollBounceBehavior(.basedOnSize)

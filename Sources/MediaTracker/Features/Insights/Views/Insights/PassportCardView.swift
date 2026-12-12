@@ -25,7 +25,7 @@ struct PassportCardView: View {
                     HStack(spacing: 10) {
                         // MediaTracker Logo App Icon Badge
                         ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                                 .fill(
                                     LinearGradient(
                                         colors: [personalityColor, personalityColor.opacity(0.7)],
@@ -37,7 +37,7 @@ struct PassportCardView: View {
                                 .shadow(color: personalityColor.opacity(0.5), radius: 6, y: 2)
 
                             Image(systemName: "popcorn.fill")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(AppTheme.Font.bodyLargeBold)
                                 .foregroundStyle(.white)
                         }
 
@@ -60,14 +60,14 @@ struct PassportCardView: View {
                     if !stats.archetype.isEmpty {
                         HStack(spacing: 5) {
                             Image(systemName: archetypeIcon(stats.archetype))
-                                .font(.system(size: 10, weight: .bold))
+                                .font(AppTheme.Font.captionStrong)
                             Text(stats.archetype.uppercased())
-                                .font(.system(size: 10, weight: .bold))
+                                .font(AppTheme.Font.captionStrong)
                                 .kerning(1.2)
                         }
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, AppTheme.Spacing.small)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(
                             Capsule()
                                 .fill(personalityColor)
@@ -77,14 +77,14 @@ struct PassportCardView: View {
 
                     HStack(spacing: 5) {
                         Image(systemName: "heart.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                         Text(stats.ratingPersonality.uppercased())
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                             .kerning(1.2)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(
                         Capsule()
                             .fill(Color(white: 0.15))
@@ -139,7 +139,7 @@ struct PassportCardView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("CINEMA DNA SIGNATURE")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .font(AppTheme.Font.monoSmallBold)
                                 .kerning(2)
                                 .foregroundStyle(personalityColor)
 
@@ -152,7 +152,7 @@ struct PassportCardView: View {
 
                         HStack(spacing: 1.5) {
                             ForEach(stats.barcodeData.prefix(120)) { slice in
-                                RoundedRectangle(cornerRadius: 0.5)
+                                RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                     .fill(tasteColor(slice.tasteValue))
                                     .frame(maxWidth: .infinity)
                                     .frame(height: 32)
@@ -161,12 +161,12 @@ struct PassportCardView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
                     }
-                    .padding(14)
+                    .padding(AppTheme.Spacing.medium)
                     .background(
-                        RoundedRectangle(cornerRadius: 14)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
                             .fill(Color(white: 0.10))
                             .overlay(
-                                RoundedRectangle(cornerRadius: 14)
+                                RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
                                     .stroke(Color.white.opacity(0.12), lineWidth: 1)
                             )
                     )
@@ -193,22 +193,22 @@ struct PassportCardView: View {
                 // Spotify Wrapped Footer Branding
                 HStack {
                     Text("TRACKED WITH MEDIATRACKER")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .font(AppTheme.Font.monoSmallBold)
                         .foregroundStyle(.white.opacity(0.5))
                     Spacer()
                     if let memberSince = stats.memberSince {
                         Text(memberSince.formatted(.dateTime.year()))
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .font(AppTheme.Font.monoSmallBold)
                             .foregroundStyle(personalityColor)
                     }
                 }
             }
-            .padding(24)
+            .padding(AppTheme.Spacing.large)
         }
         .frame(width: 420, height: 630)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(personalityColor.opacity(0.4), lineWidth: 1.2)
         )
     }
@@ -217,16 +217,16 @@ struct PassportCardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoSmallBold)
                     .foregroundStyle(personalityColor)
                 Spacer()
                 Image(systemName: icon)
-                    .font(.system(size: 11))
+                    .font(AppTheme.Font.settingsSubtitle)
                     .foregroundStyle(.white.opacity(0.6))
             }
 
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.title3)
                 .foregroundStyle(.white)
                 .lineLimit(1)
 
@@ -237,13 +237,13 @@ struct PassportCardView: View {
                     .lineLimit(1)
             }
         }
-        .padding(14)
+        .padding(AppTheme.Spacing.medium)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
-            RoundedRectangle(cornerRadius: 14)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
                 .fill(Color(white: 0.10))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 14)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
                         .stroke(Color.white.opacity(0.12), lineWidth: 1)
                 )
         )
@@ -277,7 +277,7 @@ struct PassportCardView: View {
 
             self
                 .frame(width: 420, height: 630)
-                .padding(24)
+                .padding(AppTheme.Spacing.large)
         }
         .frame(width: 468, height: 678)
         .environment(\.colorScheme, .dark)

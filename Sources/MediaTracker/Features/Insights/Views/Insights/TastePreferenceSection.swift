@@ -58,22 +58,22 @@ private struct TastePreferenceRow: View {
             ZStack {
                 if let url = logoURL {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(Color.white)
                             .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
                         CachedImage(url: url, targetSize: .networkLogo, priority: .low) { _ in
                         } placeholder: {
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                 .fill(Color.secondary.opacity(0.08))
                         }
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 40, height: 22)
-                        .padding(3)
+                        .padding(AppTheme.Spacing.micro)
                     }
                     .frame(width: 48, height: 30)
                 } else {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
                         Text(fallbackEmoji)
                             .font(.system(size: 16))
@@ -120,7 +120,7 @@ private struct TastePreferenceRow: View {
             .frame(width: 48, height: 5)
 
             Text(String(format: "%.0f%%", score * 100))
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(AppTheme.Font.monoBadge)
                 .foregroundStyle(.secondary)
         }
     }

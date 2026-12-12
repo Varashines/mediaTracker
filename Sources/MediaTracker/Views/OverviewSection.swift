@@ -19,7 +19,7 @@ struct OverviewSection: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.mini) {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.tiny) {
             HStack(spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: "quote.opening")
                     .font(AppTheme.Font.title)

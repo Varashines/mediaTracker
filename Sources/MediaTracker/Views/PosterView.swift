@@ -71,7 +71,7 @@ struct PosterView: View {
                  .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovering)
                 .overlay(alignment: .topLeading) {
                     SmartBadgeView(item: item)
-                        .padding(14)
+                        .padding(AppTheme.Spacing.medium)
                 }
                 .overlay(alignment: .topTrailing) {
                     if hasLoadedPosterOptions && posterOptions.count > 1 {
@@ -81,7 +81,7 @@ struct PosterView: View {
                             Image(systemName: showPicker ? "square.stack.3d.down.right.fill" : "square.stack.3d.down.right")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(showPicker ? Color.primary : .primary)
-                                .padding(7)
+                                .padding(AppTheme.Spacing.tiny)
                                 .background {
                                     if showPicker {
                                         Circle().fill(Color.primary.opacity(0.12))
@@ -101,7 +101,7 @@ struct PosterView: View {
                         .opacity((isHovering || showPicker) ? 1 : 0.55)
                         .scaleEffect((isHovering || showPicker) ? 1 : 0.92)
                         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.fade), value: isHovering || showPicker)
-                        .padding(10)
+                        .padding(AppTheme.Spacing.small)
                         .popover(isPresented: $showPicker) {
                             PosterPickerGrid(
                                 options: posterOptions,
@@ -121,7 +121,7 @@ struct PosterView: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     RewatchMultiplierBadge(mediaID: item.id)
-                        .padding(12)
+                        .padding(AppTheme.Spacing.small)
                 }
             }
             .contentShape(Rectangle())
@@ -162,17 +162,17 @@ private struct PosterPickerGrid: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                 Text("Select Poster")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppTheme.Font.labelStrong)
                 Text("·")
-                    .font(.system(size: 11))
+                    .font(AppTheme.Font.settingsSubtitle)
                     .foregroundStyle(.tertiary)
                 Text("\(options.count)")
-                    .font(.system(size: 11))
+                    .font(AppTheme.Font.settingsSubtitle)
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
-            .padding(.top, 16)
-            .padding(.bottom, 10)
+            .padding(.top, AppTheme.Spacing.medium)
+            .padding(.bottom, AppTheme.Spacing.small)
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 10) {
@@ -186,14 +186,14 @@ private struct PosterPickerGrid: View {
                         )
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, AppTheme.Spacing.medium)
             }
             .frame(maxHeight: min(CGFloat((options.count + 2) / 3) * (thumbnailSize.height + 10) + 4, 360))
 
             if isCustom {
                 Divider()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.micro)
 
                 Button {
                     onReset()
@@ -202,20 +202,20 @@ private struct PosterPickerGrid: View {
                         Image(systemName: "arrow.counterclockwise")
                             .font(.system(size: 10))
                         Text("Reset to default")
-                            .font(.system(size: 11))
+                            .font(AppTheme.Font.settingsSubtitle)
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .frame(maxWidth: .infinity)
                     .background(
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                             .fill(Color.primary.opacity(0.04))
                     )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+                .padding(.horizontal, AppTheme.Spacing.small)
+                .padding(.bottom, AppTheme.Spacing.tiny)
             }
         }
         .frame(width: 340)
@@ -236,12 +236,12 @@ private struct PosterThumbnail: View {
             Button(action: selectPoster) {
                 CachedImage(url: url, targetSize: .thumbTiny, priority: .low) { _ in
                 } placeholder: {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                         .fill(Color.secondary.opacity(0.06))
                 }
                 .aspectRatio(contentMode: .fill)
                 .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
                 .shadow(color: .black.opacity(isHovered ? 0.25 : (isSelected ? 0.15 : 0)), radius: isHovered ? 8 : (isSelected ? 4 : 0), y: isHovered ? 4 : (isSelected ? 2 : 0))
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
@@ -250,16 +250,16 @@ private struct PosterThumbnail: View {
                                 .fill(AppTheme.Colors.accent)
                                 .frame(width: 22, height: 22)
                             Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(AppTheme.Font.captionBold)
                                 .foregroundStyle(AppTheme.Colors.accent.readableForeground)
                         }
                         .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                        .padding(6)
+                        .padding(AppTheme.Spacing.tiny)
                         .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                         .stroke(
                             isSelected ? AppTheme.Colors.accent : (isHovered ? Color.secondary.opacity(0.35) : Color.primary.opacity(0.08)),
                             lineWidth: isSelected ? 2 : 0.8
@@ -270,7 +270,7 @@ private struct PosterThumbnail: View {
                         .scaleEffect(selectionPulse ? 0.92 : 1.0)
                         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
             }
             .buttonStyle(.plain)
             .onHover { hovering in
@@ -315,9 +315,9 @@ private struct RewatchMultiplierBadge: View {
         let completedCount = cycles.filter { $0.isComplete || $0.state == .completed }.count
         if completedCount > 1 {
             Text("×\(completedCount)")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.caption)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 7)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .padding(.vertical, 3.5)
             .background {
                 Capsule()

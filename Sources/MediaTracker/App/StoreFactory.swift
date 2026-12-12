@@ -28,6 +28,7 @@ enum StoreFactory {
                     DiskCachePruner.removeLegacyDecodedImages(in: storeDir)
                     DiskCachePruner.pruneRecoveryBackups(in: storeDir)
                     DiskCachePruner.pruneLegacyRootBackups(in: storeDir)
+                    DiskCachePruner.prunePreChangeBackups(in: storeDir)
                     DiskCachePruner.pruneAutomatedBackups()
                 }
             }

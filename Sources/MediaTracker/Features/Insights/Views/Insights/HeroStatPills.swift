@@ -85,7 +85,7 @@ private struct ClaymorphicCard: View {
     @Environment(\.colorScheme) var colorScheme
 
     var body: some View {
-        let base = RoundedRectangle(cornerRadius: 24, style: .continuous)
+        let base = RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
             .fill(
                 LinearGradient(
                     colors: [
@@ -97,7 +97,7 @@ private struct ClaymorphicCard: View {
                 )
             )
             .overlay(
-                RoundedRectangle(cornerRadius: 24, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                     .stroke(
                         isHovered ? AnyShapeStyle(color.gradient) : AnyShapeStyle(color.opacity(colorScheme == .dark ? 0.25 : 0.15)),
                         lineWidth: isHovered ? 1.5 : 0.7
@@ -110,22 +110,22 @@ private struct ClaymorphicCard: View {
             base
                 // Inner Highlight (Claymorphic Glossy Highlight)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                         .stroke(Color.white.opacity(colorScheme == .dark ? 0.15 : 0.45), lineWidth: 3)
                         .blur(radius: 1.5)
                         .offset(x: 1.5, y: 1.5)
                         .mask(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                         )
                 )
                 // Inner Shadow (Claymorphic Depth)
                 .overlay(
-                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                         .stroke(Color.black.opacity(colorScheme == .dark ? 0.35 : 0.08), lineWidth: 4)
                         .blur(radius: 2)
                         .offset(x: -2, y: -2)
                         .mask(
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                         )
                 )
         }
@@ -181,7 +181,7 @@ private struct ClaymorphicHeroCard: View {
                         ForEach(tasteCounts) { tasteCount in
                             VStack(spacing: 1) {
                                 Text("\(tasteCount.count)")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .font(AppTheme.Font.monoBadge)
                                     .foregroundStyle(tasteCount.color)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)
@@ -201,7 +201,7 @@ private struct ClaymorphicHeroCard: View {
                 }
             }
         }
-        .padding(.horizontal, 20)
+        .padding(.horizontal, AppTheme.Spacing.grid)
         .frame(width: 240, height: 86, alignment: .leading)
         .background(
             ClaymorphicCard(color: color, isHovered: isHovered)

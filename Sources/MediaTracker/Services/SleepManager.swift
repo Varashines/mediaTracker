@@ -267,16 +267,16 @@ struct SleepOverlayModifier: ViewModifier {
                             .font(.subheadline)
                             .foregroundStyle(.tertiary)
                     }
-                    .padding(40)
+                    .padding(AppTheme.Spacing.pageMargin)
                     .background {
-                        RoundedRectangle(cornerRadius: 24)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.card)
                             .fill(AppThemeCoordinator.isReducingVisualEffects
                                 ? AnyShapeStyle(AppTheme.Colors.background(for: colorScheme))
                                 : AnyShapeStyle(.ultraThinMaterial))
                     }
-                    .clipShape(RoundedRectangle(cornerRadius: 24))
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card))
                     .overlay {
-                        RoundedRectangle(cornerRadius: 24)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.card)
                             .stroke(.white.opacity(0.1), lineWidth: 1)
                     }
                 }

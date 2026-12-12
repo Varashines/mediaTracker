@@ -25,7 +25,7 @@ struct AnimatedCarousel<Item: Identifiable, Content: View>: View {
                         .animation(AppTheme.Animation.springGentle.delay(Double(index) * 0.05), value: isVisible)
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.compact)
+            .padding(.horizontal, AppTheme.Spacing.small)
             .padding(.vertical, AppTheme.Spacing.small)
         }
         .scrollBounceBehavior(.basedOnSize)

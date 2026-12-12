@@ -17,7 +17,7 @@ struct ForYouCarousel: View {
             iconColor: .yellow,
             scrollSpace: "FY_Scroll",
             items: items,
-            spacing: AppTheme.Spacing.smallMedium,
+            spacing: AppTheme.Spacing.medium,
             onSelect: onSelect,
             emptyContent: {
                 if isLoading {
@@ -26,7 +26,7 @@ struct ForYouCarousel: View {
                     // shimmer match the loaded row so cards swap in with no
                     // layout jump.
                     ScrollView(.horizontal, showsIndicators: false) {
-                        HStack(spacing: AppTheme.Spacing.smallMedium) {
+                        HStack(spacing: AppTheme.Spacing.medium) {
                             ForEach(0..<3, id: \.self) { _ in
                                 ForYouCardSkeleton()
                             }
@@ -98,7 +98,7 @@ private struct ForYouCardSkeleton: View {
 
     var body: some View {
         ZStack(alignment: .leading) {
-            RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                 .fill(Color.secondary.opacity(colorScheme == .dark ? 0.08 : 0.05))
 
             // Top-right pill skeleton
@@ -108,7 +108,7 @@ private struct ForYouCardSkeleton: View {
                     Capsule()
                         .fill(Color.secondary.opacity(0.18))
                         .frame(width: 130, height: 22)
-                        .padding(12)
+                        .padding(AppTheme.Spacing.small)
                 }
                 Spacer()
             }
@@ -118,28 +118,28 @@ private struct ForYouCardSkeleton: View {
                 RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                     .fill(Color.secondary.opacity(0.2))
                     .frame(width: 100, height: 150)
-                    .padding(.leading, 14)
-                    .padding(.vertical, 14)
+                    .padding(.leading, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.medium)
 
                 // Info pane skeleton
                 VStack(alignment: .leading, spacing: 10) {
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                         .fill(Color.secondary.opacity(0.2))
                         .frame(width: 160, height: 22)
 
-                    RoundedRectangle(cornerRadius: 4, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                         .fill(Color.secondary.opacity(0.14))
                         .frame(width: 100, height: 14)
                 }
-                .padding(.vertical, 20)
+                .padding(.vertical, AppTheme.Spacing.grid)
 
                 Spacer(minLength: 0)
             }
         }
         .frame(width: 360, height: 180)
-        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                 .stroke(Color.white.opacity(0.08), lineWidth: 0.8)
         }
         .shimmering()

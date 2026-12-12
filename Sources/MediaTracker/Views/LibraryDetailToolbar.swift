@@ -55,7 +55,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
 
     private var canRefreshCurrentCategory: Bool {
         switch viewModel.filter.selectedCategory {
-        case .discover, .upcoming, .insights:
+        case .discover, .upcoming, .insights, .onThisWeek:
             return true
         case .smartHub:
             return viewModel.collection.selectedCollectionID == nil
@@ -93,13 +93,13 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                         Text("\(activeFilterCount)")
                             .font(.caption2.weight(.bold))
                             .foregroundStyle(.white)
-                            .padding(3)
+                            .padding(AppTheme.Spacing.micro)
                             .background(Circle().fill(AppTheme.Colors.accent))
                             .offset(x: 9, y: -7)
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
+                .padding(.vertical, AppTheme.Spacing.micro)
                 .background(
                     Capsule()
                         .fill(activeFilterCount > 0 ? AppTheme.Colors.accent.opacity(0.12) : AppTheme.Colors.surfaceGhost(for: colorScheme))
@@ -121,7 +121,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
     @ViewBuilder
     private var viewOptionsButton: some View {
         if isLibraryCategory {
-            let hasCustomView = viewModel.filter.currentSortOrder != .recentlyAdded
+            let hasCustomView = viewModel.filter.currentSortOrder != .alphabetical
                 || viewModel.filter.currentGroupBy != .none
 
             Button {
@@ -137,8 +137,8 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                             .offset(x: 6, y: -4)
                     }
                 }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 5)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
+                .padding(.vertical, AppTheme.Spacing.micro)
                 .background(
                     Capsule()
                         .fill(hasCustomView ? AppTheme.Colors.accent.opacity(0.12) : AppTheme.Colors.surfaceGhost(for: colorScheme))
@@ -225,7 +225,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
             Image(systemName: "arrow.clockwise")
                 .font(AppTheme.Icon.medium)
                 .rotationEffect(.degrees(refreshRotation))
-                .padding(5)
+                .padding(AppTheme.Spacing.micro)
                 .background(
                     Circle()
                         .fill(AppTheme.Colors.surfaceGhost(for: colorScheme))
@@ -492,7 +492,7 @@ private struct ViewOptionsPopover: View {
                 }
             }
             .padding(.horizontal, AppTheme.Spacing.small)
-            .padding(.vertical, AppTheme.Spacing.mini)
+            .padding(.vertical, AppTheme.Spacing.tiny)
             .background(
                 isSelected ? AppTheme.Colors.accent.opacity(0.10) : .clear,
                 in: RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)

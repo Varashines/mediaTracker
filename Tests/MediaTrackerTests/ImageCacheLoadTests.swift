@@ -167,12 +167,12 @@ final class ImageCacheLoadTests: MTTestCase {
         }
     }
 
-    // MARK: - Eviction
+    // MARK: - Retention
 
-    /// A cell that scrolls back in is served from the cache, which never touches
-    /// `activeTasks` — the old guard missed it and evicted anyway, so the next
-    /// remount had to hit disk or network.
-    func testEvictionIsSkippedWhenTheKeyWasRequestedAgain() async throws {
+    /// Scroll-away no longer evicts: NSCache's RAM-adaptive limits own memory,
+    /// so a decoded image stays available for scrub-back instead of being
+    /// dropped by a delayed offscreen-eviction task.
+    func testDecodedImageStaysCachedForScrubBack() async throws {
         let session = makeSession()
         ImageCache.shared.configureForTesting(session: session)
         let url = URL(string: "https://example.test/poster-scrub.jpg")!
@@ -183,15 +183,12 @@ final class ImageCacheLoadTests: MTTestCase {
         let loaded = await ImageCache.shared.get(forKey: url.absoluteString, targetSize: target)
         XCTAssertNotNil(loaded)
 
-        ImageCache.shared.evictOffscreenImage(forKey: url.absoluteString, targetSize: target)
-        // The cell scrolls back into view while the 500ms eviction is pending.
-        try await Task.sleep(nanoseconds: 100_000_000)
-        _ = await ImageCache.shared.get(forKey: url.absoluteString, targetSize: target)
+        // Simulate time passing while the cell is offscreen: nothing evicts it.
         try await Task.sleep(nanoseconds: 600_000_000)
 
         XCTAssertNotNil(
             ImageCache.shared.checkMemoryCache(forKey: url.absoluteString, targetSize: target),
-            "a cell that came back must keep its decoded image"
+            "a cell that scrolled away must keep its decoded image"
         )
     }
 }

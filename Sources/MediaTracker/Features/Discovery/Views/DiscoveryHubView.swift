@@ -12,13 +12,12 @@ struct DiscoveryHubView: View {
     @State private var isResyncing = false
     @State private var refreshTask: Task<Void, Never>?
     @State private var networkTab: NetworkTab = .networks
-    @Environment(\.isFastScrolling) private var isFastScrolling
     
     enum NetworkTab { case networks, studios }
     
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+            LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.pageMargin) {
                 if isResyncing {
                     // Compact inline indicator for background re-syncs over live content
                     HStack(spacing: AppTheme.Spacing.small) {
@@ -87,7 +86,7 @@ struct DiscoveryHubView: View {
                             icon: "sparkles",
                             description: "Add some titles to your library to see discovery insights here."
                         )
-                        .padding(.vertical, 40)
+                        .padding(.vertical, AppTheme.Spacing.pageMargin)
                     }
                 } else {
                     VStack(alignment: .leading, spacing: AppTheme.Spacing.large) {
@@ -98,7 +97,7 @@ struct DiscoveryHubView: View {
                                     Circle()
                                         .fill(Color.secondary.opacity(0.08))
                                         .frame(width: 16, height: 16)
-                                    RoundedRectangle(cornerRadius: 4)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                         .fill(Color.secondary.opacity(0.08))
                                         .frame(width: 80, height: 14)
                                 }
@@ -115,11 +114,11 @@ struct DiscoveryHubView: View {
                             .shimmering()
                         }
                     }
-                    .padding(.vertical, 30)
+                    .padding(.vertical, AppTheme.Spacing.xLarge)
                 }
             }
-            .padding(.top, 30)
-            .padding(.bottom, 20)
+            .padding(.top, AppTheme.Spacing.xLarge)
+            .padding(.bottom, AppTheme.Spacing.grid)
         }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Discovery Hub")
@@ -252,8 +251,8 @@ private struct NetworkTabPill: View {
             Text(title)
                 .font(AppTheme.Font.caption)
                 .kerning(0.5)
-                .padding(.horizontal, 10)
-                .padding(.vertical, 4)
+                .padding(.horizontal, AppTheme.Spacing.small)
+                .padding(.vertical, AppTheme.Spacing.micro)
                 .background(
                     Capsule()
                         .fill(isHovered && !isSelected ? Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06) : (isSelected ? Color.primary.opacity(colorScheme == .dark ? 0.15 : 0.10) : Color.clear))

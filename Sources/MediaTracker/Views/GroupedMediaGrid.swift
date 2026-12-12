@@ -30,11 +30,11 @@ struct GroupedMediaGrid: View {
                             }
                         }
                         .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                    .padding(.top, 10)
+                    .padding(.top, AppTheme.Spacing.small)
                 }
             }
         }
-        .padding(.bottom, 32)
+        .padding(.bottom, AppTheme.Spacing.xLarge)
         .loadCompletedCollectionIDs(for: viewModel.collection.selectedCollectionID, into: $completedIDs)
     }
     

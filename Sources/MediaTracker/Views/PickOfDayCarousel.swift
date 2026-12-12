@@ -12,7 +12,7 @@ struct PickOfDayCarousel: View {
             iconColor: .yellow,
             scrollSpace: "POD_Scroll",
             items: items,
-            spacing: AppTheme.Spacing.smallMedium,
+            spacing: AppTheme.Spacing.medium,
             onSelect: onSelect
         ) { metadata in
             ForYouCompactCard(metadata: metadata)

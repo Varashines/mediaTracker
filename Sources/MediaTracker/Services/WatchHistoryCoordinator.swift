@@ -16,10 +16,11 @@ enum WatchHistoryCoordinator {
         if newState == .rewatching, oldState != .rewatching {
             // Starting a rewatch clears the whole current projection — every episode unmarked.
             // That is a destructive thing to do on a user's behalf, so it only happens when the
-            // user asked for it. The `.automatic` path used to reach here from a state the app
-            // set itself, which wiped a season on its own and then re-added the announced episodes
-            // from TMDB, so the show flipped from "7 of 8" to "nothing of 10" on open.
-            guard source == .manual else {
+            // user asked for it, or when another device already did it and the projection is
+            // arriving through sync. The `.automatic` path used to reach here from a state the
+            // app set itself, which wiped a season on its own and then re-added the announced
+            // episodes from TMDB, so the show flipped from "7 of 8" to "nothing of 10" on open.
+            guard source == .manual || source == .remote else {
                 AppLogger.warning(
                     "Ignoring automatic rewatch start for \(item.id); projection left intact",
                     logger: AppLogger.sync
@@ -418,6 +419,35 @@ enum WatchHistoryCoordinator {
         }
     }
 
+    /// Events are immutable: a correction voids the old occurrence(s) and inserts a
+    /// single new one at the corrected time. Voiding is forward-only on the wire and
+    /// the new UUID is a union insert, so the correction syncs with no new rule.
+    ///
+    /// The dedup key is suffixed because `isSameWatch` would otherwise collapse the
+    /// correction back into the event it replaced.
+    nonisolated private static func correctEvents(
+        _ events: [WatchEvent],
+        to watchedAt: Date,
+        runtimeMinutes: Int?,
+        context: ModelContext
+    ) {
+        let active = events.filter { $0.isActive }
+        guard let template = active.first else { return }
+        let voidedAt = Date()
+        for event in active { event.voidedAt = voidedAt }
+        context.insert(WatchEvent(
+            cycleID: template.cycleID,
+            mediaID: template.mediaID,
+            episodeID: template.episodeID,
+            watchedAt: watchedAt,
+            source: template.source,
+            timezoneIdentifier: template.timezoneIdentifier,
+            runtimeMinutes: runtimeMinutes ?? template.runtimeMinutes,
+            deduplicationKey: "\(template.deduplicationKey):corrected:\(UUID().uuidString.lowercased())",
+            isBackfilled: template.isBackfilled
+        ))
+    }
+
     nonisolated static func recordImportedMovie(
         mediaID: String,
         watchedAt: Date,
@@ -458,8 +488,9 @@ enum WatchHistoryCoordinator {
             FetchDescriptor<WatchEvent>(predicate: #Predicate { $0.cycleID == cycleID })
         )) ?? []
         if let event = events.first(where: { $0.episodeID == nil && $0.isActive }) {
-            event.watchedAt = watchedAt
-            event.runtimeMinutes = runtimeMinutes
+            if event.watchedAt != watchedAt || event.runtimeMinutes != runtimeMinutes {
+                correctEvents([event], to: watchedAt, runtimeMinutes: runtimeMinutes, context: context)
+            }
         } else {
             context.insert(WatchEvent(
                 cycleID: cycle.id,
@@ -512,8 +543,8 @@ enum WatchHistoryCoordinator {
 
         for (epID, runtime) in episodes {
             if let matching = eventsByEpisodeID[epID], !matching.isEmpty {
-                for event in matching {
-                    event.watchedAt = watchedAt
+                if matching.contains(where: { $0.watchedAt != watchedAt }) {
+                    correctEvents(matching, to: watchedAt, runtimeMinutes: runtime, context: context)
                 }
             } else {
                 recordEpisodeMutation(

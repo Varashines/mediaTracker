@@ -115,7 +115,7 @@ private struct ShortcutKeyBadge: View {
             .foregroundStyle(.primary)
             .frame(minWidth: 20)
             .padding(.horizontal, AppTheme.Spacing.micro)
-            .padding(.vertical, 2)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .background(
                 RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                     .fill(.ultraThinMaterial)

@@ -504,11 +504,17 @@ final class CloudSyncScenarioTests: MTTestCase {
         XCTAssertEqual(storedEpisode?.watchedDate?.timeIntervalSince1970 ?? 0,
                        corrected.timeIntervalSince1970, accuracy: 1.0,
                        "the projection follows the cloud")
+        // Events are immutable: the correction voids the old row and inserts a new
+        // one, so the Year in Review reads the active occurrence.
         let events = try ModelContext(container).fetch(FetchDescriptor<WatchEvent>())
-        let event = events.first { $0.episodeID == "293610_1_3" }
-        XCTAssertEqual(event?.watchedAt.timeIntervalSince1970 ?? 0,
+        let episodeEvents = events.filter { $0.episodeID == "293610_1_3" }
+        let active = episodeEvents.filter(\.isActive)
+        XCTAssertEqual(active.count, 1, "exactly one active occurrence after a correction")
+        XCTAssertEqual(active.first?.watchedAt.timeIntervalSince1970 ?? 0,
                        corrected.timeIntervalSince1970, accuracy: 1.0,
-                       "and so does the ledger, which the year review reads")
+                       "the active ledger row carries the corrected date")
+        XCTAssertTrue(episodeEvents.contains { $0.voidedAt != nil },
+                      "the superseded occurrence is voided, not mutated")
     }
 
     /// The sync key is the tenant secret. It used to be sent as `user_id=eq.<key>` in every
@@ -603,23 +609,35 @@ final class CloudSyncScenarioTests: MTTestCase {
     }
 
     @MainActor
-    func testFailedSaveDoesNotAdvanceFullSyncCheckpoint() async throws {
+    func testFailedSaveDoesNotAdvanceCheckpoint() async throws {
         _ = localMedia(id: "movie_1", state: .active, lastInteraction: Date().addingTimeInterval(-7200))
         try save()
         stub.tables["user_media"] = [
             cloudMedia("movie_1", state: "Completed", lastInteraction: stamp(-60), updatedAt: stamp(-60))
         ]
         let originalCheckpoint = Date().addingTimeInterval(-3600).timeIntervalSince1970
+        let originalWatermark = stamp(-3600)
         UserDefaults.standard.set(originalCheckpoint, forKey: UserDefaultsKeys.cloudSyncLastTimestamp.rawValue)
+        UserDefaults.standard.set(originalWatermark, forKey: UserDefaultsKeys.cloudSyncWatermark.rawValue)
         CloudSyncService.failSaveForTesting = true
         defer { CloudSyncService.failSaveForTesting = false }
 
-        let summary = await CloudSyncService(modelContainer: container).performSync()
+        let summary = await CloudSyncService(modelContainer: container).performSelectiveSync(
+            approvedImportIDs: ["movie_1"],
+            approvedUpdateIDs: ["movie_1"],
+            approvedUploadIDs: [],
+            syncEpisodes: false
+        )
 
         XCTAssertNotNil(summary.errorDescription)
         XCTAssertEqual(
             UserDefaults.standard.double(forKey: UserDefaultsKeys.cloudSyncLastTimestamp.rawValue),
             originalCheckpoint
+        )
+        XCTAssertEqual(
+            UserDefaults.standard.string(forKey: UserDefaultsKeys.cloudSyncWatermark.rawValue),
+            originalWatermark,
+            "a failed save must not checkpoint past the pulled rows"
         )
         let stored = try fresh(MediaItem.self, where: #Predicate { $0.id == "movie_1" })
         XCTAssertEqual(stored?.state, .active, "unsaved pulled changes must not become the durable checkpoint")
@@ -643,26 +661,6 @@ final class CloudSyncScenarioTests: MTTestCase {
         let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.stateValue == "Completed" })
         let completed = try ModelContext(container).fetch(descriptor)
         XCTAssertEqual(completed.count, 501, "every row across the 500-id preload boundary must reconcile")
-    }
-
-    @MainActor
-    func testFullSyncAppliesRemoteRowsInChunks() async throws {
-        let ids = Set((0..<501).map { String(format: "movie_full_%03d", $0) })
-        let added = stamp(-7200)
-        for id in ids {
-            _ = localMedia(id: id, state: .active, lastInteraction: Date().addingTimeInterval(-7200), dateAdded: Date().addingTimeInterval(-7200))
-        }
-        try save()
-        stub.tables["user_media"] = ids.sorted().map { id in
-            cloudMedia(id, state: "Completed", lastInteraction: stamp(-60), updatedAt: stamp(-60), dateAdded: added)
-        }
-
-        let summary = await CloudSyncService(modelContainer: container).performSync()
-
-        XCTAssertNil(summary.errorDescription)
-        XCTAssertEqual(summary.mediaPulled, 501)
-        let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.stateValue == "Completed" })
-        XCTAssertEqual(try ModelContext(container).fetch(descriptor).count, 501)
     }
 
     /// The pull must order by `(updated_at, primary key)`. Ordering on `updated_at` alone leaves
@@ -702,7 +700,7 @@ final class CloudSyncScenarioTests: MTTestCase {
         }
     }
 
-    /// …but a deliberate reset is an opinion, and travels as an empty string so it is not mistaken
+    /// A deliberate reset is an opinion, and travels as an empty string so it is not mistaken
     /// for "no opinion".
     @MainActor
     func testResetPosterTravelsAsAnEmptyString() async throws {
@@ -717,5 +715,225 @@ final class CloudSyncScenarioTests: MTTestCase {
             bodies.first?["custom_poster_url"] as? String, "",
             "a reset has to be distinguishable from silence"
         )
+    }
+
+    // MARK: - Identity
+
+    /// This app pushes `"TV Show"`; Android pushes `"TV"`; the old comparison only
+    /// accepted the latter, so a Mac pulling its own show created a movie stub.
+    func testRemoteMediaTypeSpellingsResolveToTheSameLocalType() {
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "TV", mediaID: "tv_1399"), .tvShow)
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "TV Show", mediaID: "tv_1399"), .tvShow)
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "Series", mediaID: "tv_42"), .tvShow)
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "Movie", mediaID: "movie_550"), .movie)
+        // The id prefix wins when the label disagrees.
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "Movie", mediaID: "tv_7"), .tvShow)
+    }
+
+    /// UUIDs are case-insensitive values, but the membership dictionary used to be
+    /// keyed case-sensitively, so a lowercase row from another client was dropped.
+    @MainActor
+    func testLowercaseCollectionIDFromAnotherClientStillAppliesMembership() async throws {
+        let collectionID = UUID(uuidString: "0F3C0D0A-1111-4A2B-9C3D-1234567890AB")!
+        let collection = MediaCollection(
+            id: collectionID, name: "Shared", systemImage: "folder", isSmart: false
+        )
+        container.mainContext.insert(collection)
+        localMedia(id: "movie_1", lastInteraction: Date().addingTimeInterval(-7200))
+        try save()
+
+        stub.tables["user_collections"] = []
+        stub.tables["user_collection_items"] = [[
+            "user_id": "mt_sync_scenarios",
+            "collection_id": collectionID.uuidString.lowercased(),
+            "media_id": "movie_1",
+            "is_deleted": false,
+            "updated_at": stamp(-60)
+        ]]
+        setWatermark(-7200)
+
+        _ = await sync()
+
+        let refreshed = try fresh(MediaCollection.self, where: #Predicate { $0.id == collectionID })
+        XCTAssertEqual(refreshed?.items.map(\.id), ["movie_1"])
+    }
+
+    /// Paused/archived states are real changes; before this they never converged.
+    @MainActor
+    func testPulledPausedCycleConverges() async throws {
+        let item = MediaItem(id: "tv_7", title: "Show", overview: "", type: .tvShow)
+        container.mainContext.insert(item)
+        let cycleID = UUID()
+        let started = Date().addingTimeInterval(-7200)
+        let cycle = WatchCycle(
+            id: cycleID, mediaID: "tv_7", kind: .tvShow,
+            startedAt: started, state: .active
+        )
+        cycle.stateChangedAt = started
+        container.mainContext.insert(cycle)
+        try save()
+
+        stub.tables["user_watch_cycles"] = [[
+            "user_id": "mt_sync_scenarios",
+            "cycle_id": cycleID.uuidString,
+            "media_id": "tv_7",
+            "kind": "tvShow",
+            "started_at": stamp(-7200),
+            "completed_at": NSNull(),
+            "state": "paused",
+            "is_rewatch": false,
+            "is_complete": false,
+            "scope_episode_ids": [],
+            "is_backfilled": false,
+            "updated_at": stamp(-60)
+        ]]
+        setWatermark(-7200)
+
+        _ = await sync()
+
+        let refreshed = try fresh(WatchCycle.self, where: #Predicate { $0.id == cycleID })
+        XCTAssertEqual(refreshed?.state, .paused)
+        XCTAssertNotNil(refreshed?.stateChangedAt)
+    }
+
+    /// A pulled episode watch must update the denormalized counters, not just the row.
+    @MainActor
+    func testPulledEpisodeWatchUpdatesShowCounters() async throws {
+        let item = MediaItem(id: "tv_293610", title: "Show", overview: "", type: .tvShow)
+        container.mainContext.insert(item)
+        let tv = TVShowDetails(tmdbID: 293610)
+        tv.item = item
+        item.tvShowDetails = tv
+        container.mainContext.insert(tv)
+        let season = TVSeason(seasonNumber: 1, name: "S1", episodeCount: 3)
+        season.tvShowDetails = tv
+        tv.seasons.append(season)
+        container.mainContext.insert(season)
+        let episode = TVEpisode(
+            episodeNumber: 3, seasonNumber: 1, name: "E3", overview: "",
+            isWatched: false, showID: 293610
+        )
+        episode.runtime = 45
+        episode.season = season
+        season.episodes.append(episode)
+        container.mainContext.insert(episode)
+        try save()
+
+        stub.tables["user_episodes"] = [[
+            "user_id": "mt_sync_scenarios",
+            "episode_id": "293610_1_3",
+            "show_id": "tv_293610",
+            "season_number": 1,
+            "episode_number": 3,
+            "is_watched": true,
+            "watched_date": stamp(-60),
+            "updated_at": stamp(-60)
+        ]]
+        setWatermark(-7200)
+
+        _ = await sync()
+
+        let freshShow = try fresh(TVShowDetails.self, where: #Predicate { $0.tmdbID == 293610 })
+        XCTAssertEqual(freshShow?.watchedEpisodesCount, 1, "show progress must follow a pulled watch")
+        let freshEpisode = try fresh(TVEpisode.self, where: #Predicate { $0.uniqueID == "293610_1_3" })
+        XCTAssertEqual(freshEpisode?.isWatched, true)
+        let freshItem = try fresh(MediaItem.self, where: #Predicate { $0.id == "tv_293610" })
+        XCTAssertEqual(freshItem?.cachedRuntime, 45, "cached runtime must include the episode")
+        let freshSeason = try fresh(TVSeason.self, where: #Predicate { $0.seasonNumber == 1 })
+        XCTAssertEqual(freshSeason?.watchedEpisodesCount, 1)
+    }
+
+    /// A pulled rewatch state must move the ledger, not just the state string.
+    @MainActor
+    func testPulledRewatchStateOpensACycle() async throws {
+        let item = MediaItem(id: "tv_42", title: "Show", overview: "", type: .tvShow)
+        item.stateValue = MediaState.active.rawValue
+        item.lastInteractionDate = Date().addingTimeInterval(-7200)
+        container.mainContext.insert(item)
+        try save()
+
+        stub.tables["user_media"] = [cloudMedia(
+            "tv_42",
+            type: "TV Show",
+            state: "Re-watching",
+            lastInteraction: stamp(-60),
+            updatedAt: stamp(-60),
+            dateAdded: stamp(-7200)
+        )]
+        setWatermark(-7200)
+
+        _ = await sync(approving: ["tv_42"])
+
+        let refreshed = try fresh(MediaItem.self, where: #Predicate { $0.id == "tv_42" })
+        XCTAssertEqual(refreshed?.state, .rewatching)
+        XCTAssertEqual(refreshed?.rewatchCount, 1, "a remote rewatch moves the local count")
+        let cycles = try ModelContext(container).fetch(FetchDescriptor<WatchCycle>())
+        XCTAssertTrue(cycles.contains { $0.isRewatch }, "a rewatch cycle must be opened")
+    }
+
+    /// A change that touches only artwork metadata must still propagate; the old diff
+    /// gate only looked at state, taste and soft-delete.
+    @MainActor
+    func testPosterAndPaletteOnlyChangePropagates() async throws {
+        localMedia(id: "movie_1", lastInteraction: Date().addingTimeInterval(-7200))
+        try save()
+
+        var row = cloudMedia("movie_1", lastInteraction: stamp(-60), updatedAt: stamp(-60))
+        row["custom_poster_url"] = "https://img.example/custom.jpg"
+        row["theme_color_hex"] = "#222222"
+        row["theme_secondary_color_hex"] = "#333333"
+        row["theme_muted_color_hex"] = "#444444"
+        stub.tables["user_media"] = [row]
+        setWatermark(-7200)
+
+        _ = await sync(approving: ["movie_1"])
+
+        let refreshed = try fresh(MediaItem.self, where: #Predicate { $0.id == "movie_1" })
+        XCTAssertEqual(refreshed?.customPosterURL, "https://img.example/custom.jpg")
+        XCTAssertEqual(refreshed?.themeColorHex, "#222222")
+    }
+
+    /// History for a title this device does not have must not be created by a pull.
+    /// The purge fix keeps local rows until their voids are pushed; this is the
+    /// other half — the cloud must not resurrect them in the meantime.
+    @MainActor
+    func testHistoryForAnAbsentTitleIsNotCreated() async throws {
+        let cycleID = UUID()
+        stub.tables["user_watch_cycles"] = [[
+            "user_id": "mt_sync_scenarios",
+            "cycle_id": cycleID.uuidString,
+            "media_id": "movie_missing",
+            "kind": "movie",
+            "started_at": stamp(-120),
+            "completed_at": NSNull(),
+            "state": "active",
+            "is_rewatch": false,
+            "is_complete": false,
+            "scope_episode_ids": [],
+            "is_backfilled": false,
+            "updated_at": stamp(-120)
+        ]]
+        stub.tables["user_watch_events"] = [[
+            "user_id": "mt_sync_scenarios",
+            "event_id": UUID().uuidString,
+            "cycle_id": cycleID.uuidString,
+            "media_id": "movie_missing",
+            "episode_id": NSNull(),
+            "watched_at": stamp(-120),
+            "source": "manual",
+            "timezone_identifier": "UTC",
+            "runtime_minutes": NSNull(),
+            "voided_at": NSNull(),
+            "deduplication_key": "k",
+            "is_backfilled": false,
+            "updated_at": stamp(-120)
+        ]]
+        setWatermark(-7200)
+
+        _ = await sync()
+
+        let context = ModelContext(container)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WatchEvent>()).isEmpty)
+        XCTAssertTrue(try context.fetch(FetchDescriptor<WatchCycle>()).isEmpty)
     }
 }

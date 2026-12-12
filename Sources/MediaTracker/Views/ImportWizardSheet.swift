@@ -82,7 +82,7 @@ struct ImportWizardSheet: View {
                         cancelImport()
                     }) {
                         Image(systemName: "xmark.circle.fill")
-                            .font(.system(size: 18))
+                            .font(AppTheme.Font.bodyLarge)
                             .foregroundStyle(.tertiary)
                             .frame(width: 44, height: 44)
                     }
@@ -311,8 +311,8 @@ struct ImportWizardSheet: View {
                                         .font(AppTheme.Font.caption)
                                         .foregroundStyle(.tertiary)
                                 }
-                                .padding(.vertical, 4)
-                                .padding(.horizontal, 8)
+                                .padding(.vertical, AppTheme.Spacing.micro)
+                                .padding(.horizontal, AppTheme.Spacing.tiny)
                                 .background(AppTheme.Colors.cardFill(for: colorScheme))
                                 .cornerRadius(6)
                             }
@@ -338,9 +338,9 @@ struct ImportWizardSheet: View {
                     }) {
                         HStack(alignment: .top, spacing: AppTheme.Spacing.medium) {
                             Image(systemName: selectedStrategy == strategy ? "largecircle.fill.circle" : "circle")
-                                .font(.system(size: 18))
+                                .font(AppTheme.Font.bodyLarge)
                                 .foregroundStyle(selectedStrategy == strategy ? AnyShapeStyle(AppTheme.Colors.accent) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
-                                .padding(.top, 2)
+                                .padding(.top, AppTheme.Spacing.micro)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(strategy.title)

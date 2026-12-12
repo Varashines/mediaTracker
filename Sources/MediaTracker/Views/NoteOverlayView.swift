@@ -49,25 +49,25 @@ struct NoteOverlayView: View {
                                 Text("Add a note for this collection...")
 .font(AppTheme.Font.body)
                                     .foregroundStyle(.secondary)
-                                    .padding(.top, 8)
-                                    .padding(.leading, 5)
+                                    .padding(.top, AppTheme.Spacing.tiny)
+                                    .padding(.leading, AppTheme.Spacing.micro)
                                     .allowsHitTesting(false)
                             }
                         }
                 }
-                .padding(20)
+                .padding(AppTheme.Spacing.grid)
                 .frame(width: 320)
                 .background {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
                         .fill(.ultraThinMaterial)
                         .shadow(color: .black.opacity(colorScheme == .dark ? 0.25 : 0.08), radius: 10, y: 4)
                 }
                 .overlay {
-                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
                         .stroke(Color.primary.opacity(0.12), lineWidth: 0.5)
                 }
                 .padding(.top, 60)
-                .padding(.trailing, 20)
+                .padding(.trailing, AppTheme.Spacing.grid)
             }
             Spacer()
         }
