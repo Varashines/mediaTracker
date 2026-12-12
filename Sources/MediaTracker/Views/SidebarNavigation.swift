@@ -175,6 +175,8 @@ struct SidebarNavigation: View {
                 Text(title)
                     .font(AppTheme.Font.body.weight(isSelected ? .bold : .medium))
                     .foregroundStyle(isSelected ? .white : (isHovered ? .primary : Color.secondary))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
 
                 Spacer()
             }
