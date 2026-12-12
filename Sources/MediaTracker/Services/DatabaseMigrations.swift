@@ -416,11 +416,19 @@ enum DatabaseMigrations {
         let flag = UserDefaultsKeys.genreDeconstructionV1.rawValue
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        try? await BackgroundOperationGate.shared.performHeal(label: "genreMigration", container: container) {
-            let service = BackgroundDataService(modelContainer: container)
-            try await service.performLibraryHeal()
+        do {
+            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+                label: "genreMigration", container: container
+            ) {
+                let service = BackgroundDataService(modelContainer: container)
+                try await service.performLibraryHeal()
+            }
+            // Skipped because another operation owns the store: retry next launch.
+            guard didRun else { return }
+            UserDefaults.standard.set(true, forKey: flag)
+        } catch {
+            AppLogger.error("Genre deconstruction migration failed: \(error.localizedDescription)", logger: AppLogger.background)
         }
-        UserDefaults.standard.set(true, forKey: flag)
     }
 
     /// Phase 8: Searchable language migration
@@ -428,11 +436,18 @@ enum DatabaseMigrations {
         let flag = UserDefaultsKeys.searchableLanguageV1.rawValue
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        try? await BackgroundOperationGate.shared.performHeal(label: "searchableLanguage", container: container) {
-            let service = BackgroundDataService(modelContainer: container)
-            try await service.performSearchableLanguageMigration()
+        do {
+            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+                label: "searchableLanguage", container: container
+            ) {
+                let service = BackgroundDataService(modelContainer: container)
+                try await service.performSearchableLanguageMigration()
+            }
+            guard didRun else { return }
+            UserDefaults.standard.set(true, forKey: flag)
+        } catch {
+            AppLogger.error("Searchable-language migration failed: \(error.localizedDescription)", logger: AppLogger.background)
         }
-        UserDefaults.standard.set(true, forKey: flag)
     }
 
     /// Rewrites legacy taste spellings to the canonical vocabulary.
@@ -447,21 +462,28 @@ enum DatabaseMigrations {
         let flag = UserDefaultsKeys.tasteCanonicalizationV1.rawValue
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        try? await BackgroundOperationGate.shared.performHeal(label: "tasteCanonicalization", container: container) {
-            let context = ModelContext(container)
-            let legacy = ["Loved", "Liked", "Disliked"]
-            let descriptor = FetchDescriptor<MediaItem>(
-                predicate: #Predicate<MediaItem> { item in legacy.contains(item.tasteValue) }
-            )
-            let items = (try? context.fetch(descriptor)) ?? []
-            guard !items.isEmpty else { return }
-            for item in items {
-                item.tasteValue = TasteValue.canonicalRaw(item.tasteValue)
+        do {
+            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+                label: "tasteCanonicalization", container: container
+            ) {
+                let context = ModelContext(container)
+                let legacy = ["Loved", "Liked", "Disliked"]
+                let descriptor = FetchDescriptor<MediaItem>(
+                    predicate: #Predicate<MediaItem> { item in legacy.contains(item.tasteValue) }
+                )
+                let items = (try? context.fetch(descriptor)) ?? []
+                guard !items.isEmpty else { return }
+                for item in items {
+                    item.tasteValue = TasteValue.canonicalRaw(item.tasteValue)
+                }
+                context.saveReportingFailure()
+                AppLogger.data.info("Canonicalised \(items.count, privacy: .public) legacy taste value(s)")
             }
-            context.saveReportingFailure()
-            AppLogger.data.info("Canonicalised \(items.count, privacy: .public) legacy taste value(s)")
+            guard didRun else { return }
+            UserDefaults.standard.set(true, forKey: flag)
+        } catch {
+            AppLogger.error("Taste canonicalisation migration failed: \(error.localizedDescription)", logger: AppLogger.background)
         }
-        UserDefaults.standard.set(true, forKey: flag)
     }
 
     /// Backfills the durable first-watch dates (`TVEpisode.firstWatchedDate`,
