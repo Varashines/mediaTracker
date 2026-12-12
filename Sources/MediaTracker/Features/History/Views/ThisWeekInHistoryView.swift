@@ -18,19 +18,11 @@ struct ThisWeekInHistoryView: View {
     @State private var items: [MediaThumbnailMetadata] = []
     @State private var isLoading = true
     @State private var selectedDay: Date?
-    @State private var layout: LayoutMode = .list
     @State private var reloadTask: Task<Void, Never>?
 
     private var calendar: Calendar { .current }
     private var now: Date { Date() }
 
-    private enum LayoutMode: String, CaseIterable, Identifiable {
-        case grid, list
-
-        var id: String { rawValue }
-        var icon: String { self == .grid ? "square.grid.2x2" : "list.bullet" }
-        var label: String { self == .grid ? "Grid" : "List" }
-    }
 
     private struct DayBucket: Identifiable {
         let date: Date
@@ -107,38 +99,9 @@ struct ThisWeekInHistoryView: View {
                 .font(AppTheme.Font.caption)
                 .foregroundStyle(AppTheme.Colors.accent)
             }
-            layoutPicker
         }
     }
 
-    private var layoutPicker: some View {
-        HStack(spacing: 2) {
-            ForEach(LayoutMode.allCases) { mode in
-                Button {
-                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
-                        layout = mode
-                    }
-                } label: {
-                    Image(systemName: mode.icon)
-                        .font(AppTheme.Font.heading)
-                        .foregroundStyle(layout == mode ? AppTheme.Colors.accent : .secondary)
-                        .frame(width: 30, height: 26)
-                        .background {
-                            if layout == mode {
-                                Capsule().fill(AppTheme.Colors.cardFill(for: scheme))
-                            }
-                        }
-                        .contentShape(Capsule())
-                }
-                .buttonStyle(.plain)
-                .help(mode.label)
-                .accessibilityLabel(mode.label)
-            }
-        }
-        .padding(AppTheme.Spacing.micro)
-        .background(Capsule().fill(AppTheme.Colors.surfaceGhost(for: scheme)))
-        .overlay(Capsule().stroke(AppTheme.Colors.strokeDefault(for: scheme), lineWidth: 0.5))
-    }
 
     // MARK: - Week strip
 
@@ -220,41 +183,26 @@ struct ThisWeekInHistoryView: View {
                     .foregroundStyle(.primary)
             }
 
-            if layout == .grid {
-                LazyVGrid(
-                    columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: AppTheme.Spacing.medium)],
-                    spacing: AppTheme.Spacing.large
-                ) {
-                    ForEach(bucket.items) { item in
-                        HistoryPosterCard(
-                            item: item,
-                            yearsAgo: yearsAgo(item),
-                            colorScheme: scheme
-                        )
+            VStack(spacing: 0) {
+                ForEach(bucket.items) { item in
+                    HistoryListRow(
+                        item: item,
+                        yearsAgo: yearsAgo(item, on: bucket.date),
+                        colorScheme: scheme
+                    )
+                    if item.id != bucket.items.last?.id {
+                        Divider().opacity(0.5)
                     }
                 }
-            } else {
-                VStack(spacing: 0) {
-                    ForEach(bucket.items) { item in
-                        HistoryListRow(
-                            item: item,
-                            yearsAgo: yearsAgo(item),
-                            colorScheme: scheme
-                        )
-                        if item.id != bucket.items.last?.id {
-                            Divider().opacity(0.5)
-                        }
-                    }
-                }
-                .background(
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
-                        .fill(AppTheme.Colors.cardFill(for: scheme))
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
-                        .stroke(AppTheme.Colors.strokeDefault(for: scheme), lineWidth: 0.5)
-                )
             }
+            .background(
+                RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
+                    .fill(AppTheme.Colors.cardFill(for: scheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
+                    .stroke(AppTheme.Colors.strokeDefault(for: scheme), lineWidth: 0.5)
+            )
         }
     }
 
@@ -280,11 +228,10 @@ struct ThisWeekInHistoryView: View {
         let dates = weekDates
         var result = dates.map { DayBucket(date: $0, items: []) }
         for item in items {
-            guard let release = item.releaseDate else { continue }
-            let releaseMD = calendar.dateComponents([.month, .day], from: release)
-            guard let index = dates.firstIndex(where: {
-                calendar.dateComponents([.month, .day], from: $0) == releaseMD
-            }) else { continue }
+            guard let release = item.releaseDate,
+                  let day = DateUtils.matchingDay(for: release, in: dates, calendar: calendar),
+                  let index = dates.firstIndex(where: { calendar.isDate($0, inSameDayAs: day) })
+            else { continue }
             result[index].items.append(item)
         }
         for index in result.indices {
@@ -316,9 +263,9 @@ struct ThisWeekInHistoryView: View {
         return "\(start) – \(end)"
     }
 
-    private func yearsAgo(_ item: MediaThumbnailMetadata) -> Int {
+    private func yearsAgo(_ item: MediaThumbnailMetadata, on anniversary: Date) -> Int {
         guard let release = item.releaseDate else { return 0 }
-        return max(0, calendar.dateComponents([.year], from: release, to: now).year ?? 0)
+        return DateUtils.yearsSince(release, on: anniversary, calendar: calendar)
     }
 
     private func dayKicker(_ date: Date) -> String {
@@ -379,81 +326,6 @@ struct ThisWeekInHistoryView: View {
         guard !Task.isCancelled else { return }
         items = result?.displayed ?? []
         isLoading = false
-    }
-}
-
-// MARK: - Grid card
-
-@MainActor
-private struct HistoryPosterCard: View {
-    let item: MediaThumbnailMetadata
-    let yearsAgo: Int
-    let colorScheme: ColorScheme
-
-    @State private var isHovered = false
-
-    private var themeColor: Color {
-        item.themeColorHex.flatMap { Color(hex: $0) } ?? AppTheme.Colors.surfaceMuted(for: colorScheme)
-    }
-
-    var body: some View {
-        NavigationLink(value: item.id) {
-            ZStack(alignment: .bottom) {
-                CachedImage(
-                    url: item.posterURL.flatMap(URL.init(string:)),
-                    targetSize: .thumbSmall,
-                    themeColor: themeColor
-                ) { _ in
-                } placeholder: {
-                    Rectangle()
-                        .fill(themeColor.opacity(0.18))
-                        .overlay {
-                            Image(systemName: (item.type ?? .movie) == .movie ? "film" : "tv")
-                                .font(AppTheme.Font.title2)
-                                .foregroundStyle(themeColor.opacity(0.5))
-                        }
-                }
-                .aspectRatio(contentMode: .fill)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .clipped()
-
-                LinearGradient(
-                    colors: [.clear, .black.opacity(isHovered ? 0.62 : 0.34)],
-                    startPoint: .center,
-                    endPoint: .bottom
-                )
-
-                VStack(spacing: 6) {
-                    if isHovered {
-                        HoverPill(text: item.title, style: .title)
-                            .lineLimit(2)
-                            .multilineTextAlignment(.center)
-                            .transition(.opacity.combined(with: .offset(y: 12)))
-                    }
-                    HoverPill(
-                        text: "\(yearsAgo) \(yearsAgo == 1 ? "year" : "years")",
-                        style: .meta
-                    )
-                }
-                .padding(.bottom, AppTheme.Spacing.small)
-                .padding(.horizontal, AppTheme.Spacing.tiny)
-                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
-            }
-            .aspectRatio(2.0 / 3.0, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
-                    .stroke(AppTheme.Colors.strokeDefault(for: colorScheme), lineWidth: 0.5)
-            }
-            .scaleEffect(isHovered ? 1.02 : 1)
-            .animation(.easeOut(duration: 0.16), value: isHovered)
-            .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous))
-            .onHover { hovering in
-                isHovered = hovering
-            }
-        }
-        .buttonStyle(.plain)
-        .accessibilityLabel("\(item.title), released \(yearsAgo) \(yearsAgo == 1 ? "year" : "years") ago")
     }
 }
 
