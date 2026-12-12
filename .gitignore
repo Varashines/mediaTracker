@@ -14,3 +14,9 @@ crash_report.txt
 .opencode/*
 .zcode/
 android/
+
+# Local DMG/package output
+dist/
+
+# Stray npm lockfile (this is a Swift package)
+package-lock.json

@@ -35,7 +35,7 @@ struct TasteToggle: View {
                     action: { setTaste(.dislike) }
                 )
             }
-            .padding(4)
+            .padding(AppTheme.Spacing.micro)
             .background {
                 Capsule().fill(AppTheme.Colors.surfaceSubtle(for: colorScheme))
             }
@@ -89,7 +89,7 @@ struct TastePill: View {
     
     var body: some View {
         Button(action: action) {
-            HStack(spacing: AppTheme.Spacing.mini) {
+            HStack(spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: isSelected ? "\(icon).fill" : icon)
                     .contentTransition(.symbolEffect(.replace))
                     .symbolEffect(.bounce, value: isSelected)
@@ -97,8 +97,8 @@ struct TastePill: View {
                     .contentTransition(.opacity)
             }
             .font(AppTheme.Font.caption.weight(isSelected ? .bold : .semibold))
-            .padding(.horizontal, AppTheme.Spacing.compact)
-            .padding(.vertical, AppTheme.Spacing.mini)
+            .padding(.horizontal, AppTheme.Spacing.small)
+            .padding(.vertical, AppTheme.Spacing.tiny)
             .foregroundStyle(isSelected ? .white : (isHovered ? .primary : .primary.opacity(0.8)))
             .background {
                 // Opacity fill so select/deselect crossfades under one spring —
@@ -112,7 +112,7 @@ struct TastePill: View {
             .shadow(color: isSelected ? activeColor.opacity(0.3) : .clear, radius: 4, y: 1.5)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
-            .padding(.vertical, -AppTheme.Spacing.compact)
+            .padding(.vertical, -AppTheme.Spacing.small)
         }
         .buttonStyle(.interactive(feedback: nil))
         .accessibilityAddTraits(isSelected ? .isSelected : [])

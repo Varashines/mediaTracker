@@ -81,12 +81,12 @@ struct EpisodeShareCardView: View {
                 Spacer(minLength: 12)
                 textBlock
             }
-            .padding(20)
+            .padding(AppTheme.Spacing.grid)
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(
                     LinearGradient(
                         colors: [
@@ -138,15 +138,15 @@ struct EpisodeShareCardView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 24, height: 24)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
                         .shadow(color: themeColor.opacity(0.4), radius: 4, x: 0, y: 2)
                 } else {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(themeColor.opacity(0.22))
                             .frame(width: 24, height: 24)
                         Image(systemName: "sparkles.tv")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(AppTheme.Font.captionBold)
                             .foregroundStyle(.white)
                     }
                 }
@@ -165,12 +165,12 @@ struct EpisodeShareCardView: View {
                         .font(.system(size: 8, weight: .bold))
                 }
                 Text(badgeText)
-                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                    .font(AppTheme.Font.monoBadgeBlack)
                     .kerning(0.8)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, 10)
-            .padding(.vertical, 4)
+            .padding(.horizontal, AppTheme.Spacing.small)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .background(
                 Capsule()
                     .fill(themeColor.opacity(0.38))
@@ -204,11 +204,11 @@ struct EpisodeShareCardView: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 2)
+                    .padding(.top, AppTheme.Spacing.micro)
             }
 
             footer
-                .padding(.top, 8)
+                .padding(.top, AppTheme.Spacing.tiny)
         }
         .shadow(color: .black.opacity(0.5), radius: 5, x: 0, y: 1)
     }
@@ -245,20 +245,20 @@ struct EpisodeShareCardView: View {
         HStack(spacing: 8) {
             if let airDate = metadata.airDateText {
                 Text(airDate.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoBadge)
                     .kerning(0.8)
                     .foregroundStyle(.white.opacity(0.86))
             }
 
             if metadata.airDateText != nil && metadata.runtimeText != nil {
                 Text("·")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoBadge)
                     .foregroundStyle(.white.opacity(0.5))
             }
 
             if let runtime = metadata.runtimeText {
                 Text(runtime.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoBadge)
                     .kerning(0.8)
                     .foregroundStyle(.white.opacity(0.86))
             }
@@ -272,14 +272,14 @@ struct EpisodeShareCardView: View {
             if metadata.isWatched {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(AppTheme.Font.captionBold)
                     Text(watchedLabel)
                         .font(.system(size: 9.5, weight: .black, design: .monospaced))
                         .kerning(1.0)
                 }
                 .foregroundStyle(.white)
-                .padding(.horizontal, 12)
-                .padding(.vertical, 6)
+                .padding(.horizontal, AppTheme.Spacing.small)
+                .padding(.vertical, AppTheme.Spacing.tiny)
                 .background(Capsule().fill(Color.semanticGreen(for: .dark).opacity(0.40)))
                 .overlay(Capsule().stroke(Color.semanticGreen(for: .dark).opacity(0.70), lineWidth: 1))
             } else {
@@ -287,8 +287,8 @@ struct EpisodeShareCardView: View {
                     .font(.system(size: 9.5, weight: .black, design: .monospaced))
                     .kerning(1.0)
                     .foregroundStyle(.white.opacity(0.75))
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Capsule().fill(.black.opacity(0.28)))
                     .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
             }

@@ -50,13 +50,13 @@ struct SmartCollectionsHubView: View {
     
     var body: some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: AppTheme.Spacing.sectionGap) {
+            VStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
                 // 1. SYSTEM SMART COLLECTIONS
                 sectionHeaderMini("Smart Collections")
                     .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                    .padding(.top, AppTheme.Spacing.section)
+                    .padding(.top, AppTheme.Spacing.pageMargin)
 
-                LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: AppTheme.Spacing.cardGap)], spacing: AppTheme.Spacing.cardGap) {
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: AppTheme.Spacing.large)], spacing: AppTheme.Spacing.large) {
                     let pinnedList = pinnedSystemCategories.split(separator: ",").map(String.init)
                     ForEach(smartCategories, id: \.self) { category in
                         SmartCollectionCard(
@@ -118,7 +118,7 @@ struct SmartCollectionsHubView: View {
                     sectionHeaderMini("Manual Collections")
                 }
                 .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                .padding(.top, 20)
+                .padding(.top, AppTheme.Spacing.grid)
                 
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: 25)], spacing: 25) {
                     if manualCollections.isEmpty {
@@ -236,7 +236,7 @@ struct SmartCollectionsHubView: View {
                     .font(AppTheme.Font.body)
                     .foregroundStyle(.secondary)
             }
-            .padding(20)
+            .padding(AppTheme.Spacing.grid)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
@@ -256,7 +256,7 @@ struct SmartCollectionsHubView: View {
         case .binge: return "Shows ready for your next binge, including full-season drops."
         case .quickBites: return "Movies under 90 minutes and shows with episodes 35 minutes or less."
         case .archive: return "On hold or dropped items you've shelved."
-        case .onThisWeek: return "Movies and new series premieres released in the current week."
+        case .onThisWeek: return "Titles you own that were released this week in previous years."
         default: return ""
         }
     }
@@ -389,11 +389,11 @@ private struct SmartCollectionCard: View {
         VStack(alignment: .leading, spacing: 15) {
             HStack {
                 ZStack {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                         .fill(accentColor.opacity(0.14))
                         .frame(width: 44, height: 44)
                         .overlay {
-                            RoundedRectangle(cornerRadius: 14, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                                 .stroke(accentColor.opacity(0.2), lineWidth: 0.8)
                         }
                     
@@ -453,12 +453,12 @@ private struct SmartCollectionCard: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
         }
-        .padding(16)
+        .padding(AppTheme.Spacing.medium)
                 .background {
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                         .fill(AppTheme.Colors.cardFill(for: colorScheme))
                         .overlay {
-                            RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                                 .stroke(Color.primary.opacity(isHovered ? 0.12 : 0.05), lineWidth: 0.8)
                         }
                         // Always-present shadow with 0 radius when idle so the
@@ -473,7 +473,7 @@ private struct SmartCollectionCard: View {
         // Shadow already conditional above; keep scale+shadow animation always
         // attached so hover interpolates instead of popping.
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
-        .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
         .onTapGesture {
             action()
         }
@@ -563,7 +563,7 @@ private struct SmartCollectionCard: View {
                 Text("\(count)")
                     .font(AppTheme.Font.caption2.weight(.bold))
                     .foregroundStyle(accentColor)
-                    .padding(.horizontal, 9)
+                    .padding(.horizontal, AppTheme.Spacing.tiny)
                     .padding(.vertical, 3.5)
                     .background(accentColor.opacity(colorScheme == .dark ? 0.16 : 0.10))
                     .clipShape(Capsule())
@@ -576,7 +576,7 @@ private struct SmartCollectionCard: View {
                     .foregroundStyle(.secondary.opacity(0.4))
             }
         } else {
-            RoundedRectangle(cornerRadius: 8)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                 .fill(accentColor.opacity(0.08))
                 .frame(width: 32, height: 18)
                 .skeletonPulse()

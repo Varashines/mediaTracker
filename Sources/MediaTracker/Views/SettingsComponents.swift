@@ -16,7 +16,7 @@ struct SettingsGroup<Content: View>: View {
                 Text(header)
                     .font(AppTheme.Font.settingsSectionHeader)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, AppTheme.Spacing.mini)
+                    .padding(.horizontal, AppTheme.Spacing.tiny)
             }
             VStack(spacing: 0) {
                 content()
@@ -78,8 +78,8 @@ struct SegmentedPillControl<Option: Hashable, Label: View>: View {
                                 ? AppTheme.Colors.accent
                                 : (isHovered ? Color.primary : Color.secondary)
                         )
-                        .padding(.horizontal, AppTheme.Spacing.compact)
-                        .padding(.vertical, AppTheme.Spacing.mini)
+                        .padding(.horizontal, AppTheme.Spacing.small)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background {
                             if isSelected {
                                 Capsule()
@@ -97,7 +97,7 @@ struct SegmentedPillControl<Option: Hashable, Label: View>: View {
                         .contentShape(Capsule())
                         .frame(minWidth: 44, minHeight: 44)
                         .contentShape(Rectangle())
-                        .padding(.vertical, -AppTheme.Spacing.compact)
+                        .padding(.vertical, -AppTheme.Spacing.small)
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in
@@ -177,7 +177,7 @@ struct SettingsToggleRow: View {
                 .labelsHidden()
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
-                .padding(.vertical, -AppTheme.Spacing.compact)
+                .padding(.vertical, -AppTheme.Spacing.small)
                 .accessibilityLabel(title)
         }
     }
@@ -280,10 +280,10 @@ struct StatusBadge: View {
     }
 
     var body: some View {
-        HStack(spacing: AppTheme.Spacing.mini) {
+        HStack(spacing: AppTheme.Spacing.tiny) {
             Circle()
                 .fill(isActive ? activeColor : inactiveColor)
-                .frame(width: AppTheme.Spacing.mini, height: AppTheme.Spacing.mini)
+                .frame(width: AppTheme.Spacing.tiny, height: AppTheme.Spacing.tiny)
             Text(text)
                 .font(AppTheme.Font.caption2)
                 .foregroundStyle(isActive ? activeColor : inactiveColor)

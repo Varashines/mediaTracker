@@ -1,580 +1,306 @@
 # MediaTracker — Technical Documentation
 
-> **Status: historical.** This document describes an earlier generation of the app and its
-> counts (file totals, LOC, test totals, component lists) are roughly 2× out of date. Treat
-> `Sources/` as the source of truth and see [`AUDIT-2026-10-25.md`](AUDIT-2026-10-25.md) §11
-> for the current state, the verifiable metrics, and the subsystems added since
-> (`CloudSyncService`, `DatabaseMigrations`, `WatchHistoryCoordinator`, Year in Review).
-
-
-> **Version:** 6.0.0  •  **Bundle ID:** `com.vara.mediatracker`  •  **Minimum macOS:** 15.0
-
----
-
-## Table of Contents
-
-1. [Architecture Overview](#1-architecture-overview)
-2. [Data Layer](#2-data-layer)
-3. [Networking Layer](#3-networking-layer)
-4. [Business Logic Services](#4-business-logic-services)
-5. [UI Layer](#5-ui-layer)
-6. [Concurrency Model](#6-concurrency-model)
-7. [Performance Architecture](#7-performance-architecture)
-8. [Build & Deployment](#8-build--deployment)
-9. [Key Design Decisions](#9-key-design-decisions)
+> **Status: current.** Rewritten 2026-12-12 against `main`-tracked code at 10.6.1.
+> The previous version described a v6-era app and was roughly 2× out of date.
+>
+> For defects, the feature inventory and the work plan, read
+> [`AUDIT-2026-12-12.md`](AUDIT-2026-12-12.md). For contributor conventions read
+> [`AGENTS.md`](AGENTS.md). Everything in `ARCHITECTURE.md` below the historical
+> divider is v6-era and is not current.
 
 ---
 
-## 1. Architecture Overview
+## 1. What the app is
 
-MediaTracker follows a **Service-Oriented MVVM** pattern with heavy use of Swift Actors for thread safety. The architecture is organized into four horizontal layers:
+A native macOS app (SwiftUI + SwiftData) for tracking movies and TV: your library,
+watch progress, rewatches, taste ratings, air dates, recommendations, collections
+and statistics. Offline-first; an optional self-hosted Supabase backend syncs
+tracking state to a companion Android app.
 
-```
-┌──────────────────────────────────────────────┐
-│                 UI Layer                      │
-│  SwiftUI Views + @Observable View Models     │
-├──────────────────────────────────────────────┤
-│           Business Logic Layer                │
-│  Services (DataService, BadgeEngine, etc.)   │
-│  Actors (MediaFilterActor, TasteActor, etc.) │
-├──────────────────────────────────────────────┤
-│            Data / Persistence Layer           │
-│  SwiftData Models + ModelActor services      │
-├──────────────────────────────────────────────┤
-│            Networking Layer                   │
-│  APIClient actor + Disk/Memory Cache         │
-└──────────────────────────────────────────────┘
-```
-
-### Key Principles
-
-- **Actor-isolated background processing:** All heavy computation (filtering, sorting, network calls) happens off the main actor via `@ModelActor` or standalone actors.
-- **Observable state on MainActor:** UI-facing state is `@Observable` on `@MainActor` to integrate with SwiftUI's observation system.
-- **Service singletons:** Core services (`DataService`, `MediaStateService`, `ImageCache`) are accessed via `.shared` singletons.
-- **Denormalized cache properties:** `MediaItem` stores ~14 cached/denormalized properties (e.g. `cachedGenres`, `cachedNetwork`) to enable fast filtering without traversing relationships.
+- macOS 15.0+, Swift 6 strict concurrency, universal binary.
+- One executable target, **zero SwiftPM dependencies**.
+- Bundle identifiers: `com.vara.mediatracker` (release), `com.vara.mediatracker.dev`.
+- Metadata from TMDB, optional OMDb ratings, TVMaze airstamps, optional MooreMetrics
+  recommendations.
 
 ---
 
-## 2. Data Layer
+## 2. Build, run, release
 
-### 2.1 SwiftData Models
-
-| Model | File | Purpose | Key Relationships |
-|-------|------|---------|-------------------|
-| `MediaItem` | `MediaItem.swift` | Core entity — a movie or TV show | `movieDetails` 1:1, `tvShowDetails` 1:1, `collections` N:M |
-| `MovieDetails` | `MovieDetails.swift` | Movie-specific metadata | `item` inverse, `cast` 1:N |
-| `TVShowDetails` | `TVShowDetails.swift` | TV show metadata + progress | `item` inverse, `seasons` 1:N, `cast` 1:N |
-| `TVSeason` | `MediaModels.swift` | Season within a show | `tvShowDetails` inverse, `episodes` 1:N, `seasonCast` 1:N |
-| `TVEpisode` | `TVEpisode.swift` | Episode within a season | `season` inverse |
-| `SeasonCastMember` | `SeasonCastMember.swift` | Per-season aggregate cast (from TMDb `season/{n}/aggregate_credits`) with per-season episode counts | `season` inverse (cascade) |
-| `CastMember` | `CastMember.swift` | Actor/crew attached to media | `movieDetails` or `tvShowDetails` |
-| `MediaCollection` | `MediaCollection.swift` | User-created or smart collections | `items` N:M via `MediaItem.collections` |
-| `NetworkEntity` | `EntityModels.swift` | TV network / streaming service | Standalone |
-| `GenreEntity` | `EntityModels.swift` | Genre with usage count | Standalone |
-| `LanguageEntity` | `EntityModels.swift` | Language code with count | Standalone |
-| `BadgeEntity` | `EntityModels.swift` | Badge label with count | Standalone |
-| `StudioAliasEntity` | `EntityModels.swift` | Studio name → canonical mapping | Standalone |
-| `SearchCacheEntity` | `EntityModels.swift` | TMDB search result cache | Standalone |
-| `PersonImageEntity` | `EntityModels.swift` | Person profile image URL cache | Standalone |
-| `ImageCacheEntity` | `ImageCacheEntity.swift` | Disk-based image cache | Standalone |
-
-### 2.2 Schema Migration
-
-The schema is defined in `SchemaMigration.swift` using `SchemaV1` and the `MediaTrackerMigrationPlan`. Automatic migration is used for additive changes. If migration fails, a recovery mechanism deletes and recreates the store.
-
-### 2.3 MediaItem — Denormalized Cache
-
-`MediaItem` carries ~14 stored cached properties that mirror data from its related `MovieDetails`/`TVShowDetails` objects:
-
-```
-cachedGenres, cachedCreators, cachedLanguage, cachedNetwork,
-cachedNetworkLogoPath, cachedNextAiringDate, cachedRuntime,
-cachedEpisodeRuntime, cachedWatchedEpisodeCount, remainingEpisodesCount,
-cachedSeasonCount, storedSmartBadgeLabel, storedSmartBadgeIsSparkle,
-storedIsUpcoming, storedNextEpisodeLabel, storedWatchProgressLabel,
-storedProgress, searchableText, storedCast
-```
-
-These are kept in sync via `syncCachedProperties()` (called from `MediaItem+Sync.swift`). The sync is triggered on state changes, after metadata refresh, and during library heal operations.
-
-### 2.4 Identifier Scheme
-
-Every `MediaItem` uses a composite ID string: `"{type}_{tmdbID}"` (e.g. `"movie_550"`, `"tv_1399"`). This provides uniqueness without requiring a separate database sequence. Episodes use `"{tmdbID}_{seasonNum}_{episodeNum}"`.
-
----
-
-## 3. Networking Layer
-
-### 3.1 APIClient Actor
-
-**File:** `Networking.swift` (503 lines)
-
-`APIClient` is a global actor singleton that manages all network communication with TMDB and TVMaze APIs.
-
-**Key characteristics:**
-
-- **Actor-isolated:** All mutable state (caches, in-flight task tracking) is protected by the actor.
-- **Three-layer caching:** Each API endpoint family uses a specific caching strategy:
-  1. **In-memory cache:** Short-lived (5 min TTL for search results).
-  2. **Disk cache:** File-based JSON cache with 7-day TTL for detailed responses.
-  3. **In-flight coalescing:** Concurrent requests for the same resource are deduplicated — the second caller awaits the first's task.
-- **Retry with exponential backoff:** `executeWithRetry` retries rate-limited and timeout errors up to 5 times with exponential backoff.
-
-**Endpoint families:**
-
-| Method | API | Cache Strategy |
-|--------|-----|----------------|
-| `searchMovies` / `searchTVShows` | TMDB Search | In-memory (5 min) + Disk (7 day) |
-| `fetchMovieDetails` | TMDB Movie | Disk (7 day) + In-flight coalescing |
-| `fetchTVDetails` | TMDB TV | Disk (7 day) + In-flight coalescing |
-| `fetchSeasonDetails` | TMDB Season | Disk (24h) + In-flight coalescing |
-| `lookupTVMazeID` | TVMaze Lookup | No caching |
-| `fetchTVMazeSchedule` | TVMaze Schedule | No caching |
-| `fetchTVMazeEpisodes` | TVMaze Episodes | No caching |
-| `searchPerson` | TMDB Person | No caching |
-
-### 3.2 Image Cache
-
-**File:** `ImageCache.swift` (744 lines)
-
-`ImageCache` is a `@MainActor` singleton with a dual-tier caching system:
-
-```
-Request → Memory Cache (NSCache, 256MB / 1500 count)
-            ↓ miss
-         Disk Cache (SwiftData SQLite, 500MB cap)
-            ↓ miss
-         Network Download → save to memory + disk
-```
-
-**Key features:**
-- **Retina-aware sizing:** Downsampling respects `screenScale` for crisp display on Retina displays.
-- **Tiny proxy images:** A 50x75 thumbnail is saved alongside full-resolution images for placeholder use.
-- **Memory pressure handling:** `performMemoryCompaction()` reduces cache limits under system memory pressure (warning → 80MB, critical → 10MB + full clear).
-- **Disk cache pruning:** LRU eviction when total exceeds 500MB, trimming to 80% capacity.
-- **URL→key reverse lookup:** `urlToKeys` tracks all size variants of a URL in memory for fuzzy matching.
-- **Async disk index:** On launch, `diskCacheIndex` is loaded asynchronously from SQLite.
-
----
-
-## 4. Business Logic Services
-
-### 4.1 DataService (`@MainActor @Observable`)
-
-**File:** `DataService.swift`
-
-Orchestrates metadata refresh with batching and deduplication:
-- Coalesces rapid refresh requests into a 1.5s batch window.
-- Tracks session-level refreshed items to avoid redundant network calls.
-- Coordinates `runMaintenance()`, `refreshAllBadges()`, and database clearing.
-
-### 4.2 BackgroundDataService (`@ModelActor`)
-
-**File:** `BackgroundDataService.swift` (730 lines)
-
-The workhorse actor for all data operations:
-- **Metadata refresh:** Fetches full TMDB details for movies/TV shows (including seasons, episodes, cast).
-- **Item creation:** `createNewMediaItem()` creates a `MediaItem` from search results and immediately fetches full details.
-- **Library heal:** `performLibraryHeal()` repairs orphaned entities, deduplicates, standardizes IDs, and recalculates cached properties.
-- **Import/export:** `importLibraryData()` restores from JSON backup with episode progress preservation.
-- **Episode completion:** `markAllEpisodesAsWatched()` handles auto-watch for completed TV shows.
-
-**Thermal awareness:** All refresh operations check `isThermalThrottled` and skip under serious/critical thermal states or Low Power Mode.
-
-### 4.3 MediaFilterActor (`@ModelActor`)
-
-**File:** `MediaFilterActor.swift` (578 lines)
-
-The core query engine for the library:
-- **SQL+Swift hybrid filtering:** Pushes simple predicates to SQLite via `#Predicate`, runs complex filters (network, language, genre, year, state, badge, search text, smart rules) in-memory.
-- **Paginated results:** Returns `PaginatedResult` with `displayed`, `featuredUpcoming`, `recentlyAdded`, `homeContinueWatching`, `spotlightHero`, `grouped`, and `totalCount`.
-- **Home category processing:** Delegates to `processHomeCategory()` (in `MediaFilterHomeProcessor.swift`) for the curated home page with streaming highlights, transitions, active items, and recent wishlist items.
-- **Smart collection support:** Applies smart rules when filtering for smart collections.
-- **Single-item match:** `fetchMetadataIfMatches()` checks if a specific item matches current filters (used for in-place UI updates after state changes).
-
-**Helper files:**
-- `MediaFilterPredicates.swift` — Predicate builder functions.
-- `MediaFilterSorter.swift` — Sort descriptor builder + in-memory sort utility.
-- `MediaFilterGrouper.swift` — Grouping logic (by network, genre, year, decade).
-
-### 4.4 BadgeEngine
-
-**File:** `BadgeEngine.swift` (154 lines)
-
-A static pipeline that calculates smart badges for media items:
-
-```
-calculateBadge(item, now)
-  ├── milestoneBadge()  → PREMIERE, FINALE, BINGE DROP
-  ├── releaseWindowBadge() → PREMIERE (movie), NEW, SOON
-  └── engagementBadge() → BINGE, BEHIND, CATCH UP
-```
-
-The badge pipeline is prioritized: milestone badges take precedence over release window badges, which take precedence over engagement badges.
-
-**Episode scan:** For TV shows, `scanEpisodes()` performs a single O(n) pass through all seasons/episodes collecting: next episode number, season episode count, next air date, same-day air count, and recently watched count.
-
-### 4.5 TasteActor (`@ModelActor`)
-
-**File:** `TasteActor.swift`
-
-Recommendation engine that analyzes completed/liked items to find suggestions in the watchlist:
-1. Builds affinity maps of preferred genres, networks, languages, creators, and actors.
-2. Scores watchlist items against these preferences using weighted scoring.
-3. Returns top recommendations with explanations.
-4. Caches results for 24 hours.
-
-**Season-based cast affinity:** Cast affinity for TV shows is now derived from per-season cast data (`SeasonCastMember`) rather than top-billed titles. Each actor's score sums the effective season taste across the seasons they appear in (Love = 2, Like = 1, Dislike = 0), applying a "counts a season" floor of `> min(2, 10% of season episodes)` and excluding Season 0. The effective season taste (`override ?? show taste`, inherited only for **fully watched** seasons) is centralized in `TasteMath.effectiveSeasonTasteRaw(...)` and shared with the UI.
-
-**`TasteMath` (`static`)** — central taste math: `titleWeight(seasonCount:)`/`titleWeight(for:)` (movie 1, show 1–2/3–6/7+ tier), `seasonWeight(_:)`, `effectiveSeasonTasteRaw(...)`, plus shared `accumulateGenres(...)`/`accumulateTopBilledCast(...)` helpers used by the aggregation actors.
-
-### 4.6 MediaStateService (`@MainActor @Observable`)
-
-**File:** `MediaStateService.swift` (38 lines)
-
-A centralized observable broadcaster that replaces `NotificationCenter` for media state changes:
-- `needsFullRefreshCount` — monotonically incrementing counter triggering full library refresh.
-- `refreshedItemID` — specific item that was refreshed from the API.
-- `lastChangedItemID` — specific item that was changed locally.
-
-Views observe these properties via `.onChange(of:)` to react to data changes without `NotificationCenter`.
-
-### 4.7 DiscoverySyncService (`@ModelActor`)
-
-**File:** `DiscoverySyncService.swift`
-
-Maintains a denormalized entity store (NetworkEntity, GenreEntity, LanguageEntity, BadgeEntity) for fast discovery hub queries. Batches library items in 500-item pages, extracts networks, genres, languages, and badges, and upserts them into the entity store.
-
-### 4.8 SaveCoordinator (`@MainActor`)
-
-**File:** `SaveCoordinator.swift`
-
-Debounces SwiftData save requests (350ms by default) to prevent IO bottlenecks during rapid state changes (e.g., toggling multiple episodes watched). Supports `forceSave()` for immediate writes.
-
-### 4.9 AppLockService (`@MainActor @Observable`)
-
-**File:** `AppLockService.swift`
-
-Biometric (Touch ID) app lock using `LocalAuthentication`. Locks on launch and on `.inactive`/`.background`; the `LockScreenView` overlay prompts for Touch ID. Enabled via **Settings > General**. It is a UI privacy gate only — it no-ops if Touch ID becomes unavailable so the user is never trapped. No passcode, no disk encryption (at-rest protection relies on FileVault).
-
----
-
-## 5. UI Layer
-
-### 5.1 Navigation Hierarchy
-
-```
-ContentView
-  └─ NavigationSplitView
-       ├─ SidebarNavigation (categories, pinned collections, user collections)
-       └─ LibraryDetailView
-            └─ NavigationStack
-                 └─ CategoryRouterView (routes by viewModel.selectedCategory)
-                      ├─ SearchView (when isSearchActive)
-                      ├─ DiscoveryHubView (.discover)
-                      ├─ ReleaseCalendarView (.upcoming)
-                      ├─ InsightsView (.insights)
-                      ├─ SmartCollectionsHubView (.smartHub + no collection selected)
-                      └─ MainLibraryView (all other categories)
-```
-
-### 5.2 Observation Model
-
-The app uses SwiftUI's Observation framework (iOS 17+/macOS 14+):
-
-```
-@Observable classes:
-  ├── MediaViewModel (24 properties) — central view state
-  ├── DataService — refresh state, maintenance state
-  ├── MediaStateService — refresh counters, change IDs
-  └── AppThemeCoordinator — mood/dynamic color theme
-```
-
-**Critical observation paths:**
-
-| Observer | Observed Property | Trigger |
-|----------|------------------|---------|
-| `ContentView.filterSubject.debounce(250ms)` | Manual `.send()` calls | Category change, filter change, search text, sidebar selection |
-| `.task(id: viewModel.searchText)` | `searchText` | Keystroke → `filterSubject.send()` |
-| `.onChange(of: needsFullRefreshCount)` | `MediaStateService.needsFullRefreshCount` | Any media state change |
-| `.onChange(of: sidebarSelection)` | `sidebarSelection` | Sidebar navigation |
-
-### 5.3 Key Views
-
-| View | File | Purpose |
-|------|------|---------|
-| `ContentView` | `ContentView.swift` | Root split view, orchestrates data loading |
-| `LibraryDetailView` | `ContentView.swift` | Navigation stack + toolbar + data coordination |
-| `CategoryRouterView` | `CategoryRouterView.swift` | Routes to category-specific views |
-| `MainLibraryView` | `MainLibraryView.swift` | Primary grid with hero carousel, continue watching, recently added |
-| `MainMediaGrid` | `MainMediaGrid.swift` | Core media grid with FilteredLibraryGridView |
-| `GroupedMediaGrid` | `GroupedMediaGrid.swift` | Grid with section headers |
-| `DetailView` | `DetailView.swift` | Media detail with liquid glass, dynamic colors |
-| `HomeHeroCard` | `HomeHeroCard.swift` | Spotlight card on home |
-| `DiscoveryHubView` | `DiscoveryHubView.swift` | Network/genre/language exploration |
-| `ReleaseCalendarView` | `ReleaseCalendarView.swift` | Calendar-based upcoming releases |
-| `InsightsView` | `InsightsView.swift` | "Cinema DNA" analytics dashboard |
-| `SearchView` | `SearchView.swift` | TMDB search + local results |
-| `SettingsView` | `SettingsView.swift` | Preferences, API key, maintenance |
-| `CachedImage` | `ImageCache.swift` | Async cached image with blur-up placeholders |
-
----
-
-## 6. Concurrency Model
-
-### 6.1 Actor Hierarchy
-
-```
-MainActor
-  ├── DataService (Observable singleton)
-  ├── MediaStateService (Observable singleton)
-  ├── ImageCache (singleton)
-  ├── SaveCoordinator (singleton)
-  ├── AppErrorState
-  ├── AppThemeCoordinator
-  ├── BackgroundTaskManager
-  ├── MemoryPressureMonitor
-  └── MediaViewModel (Observable)
-
-ModelActor (each has its own ModelContext)
-  ├── MediaFilterActor
-  ├── BackgroundDataService
-  ├── TasteActor
-  ├── DiscoverySyncService
-  ├── CalendarFilterActor
-  ├── LibraryStatsActor
-  └── FileIOActor
-
-actor (standalone)
-  ├── APIClient (singleton)
-  └── SyncCoordinator (singleton)
-```
-
-### 6.2 Data Flow Pattern
-
-```
-User Action (e.g., mark episode watched)
-  │
-  ▼
-SwiftUI View (MainActor)
-  │
-  ▼
-@Observable property change (MainActor)
-  │
-  ▼
-.onChange(of:) / filterSubject.send()
-  │
-  ▼
-Task.detached / BackgroundDataService (@ModelActor)
-  │  └─ Network request via APIClient actor
-  │  └─ SwiftData write via ModelContext
-  │
-  ▼
-MediaStateService.postItemRefreshed() (MainActor)
-  │
-  ▼
-ContentView.onChange(of: needsFullRefreshCount)
-  │
-  ▼
-updateSingleItemInContentView() → MediaFilterActor.fetchMetadataIfMatches()
-  │
-  ▼
-viewModel.displayedItems updated → SwiftUI re-render
-```
-
-### 6.3 ModelActor Pattern
-
-`@ModelActor` macros create an actor with an isolated `modelContext`. Each actor has its own `ModelContext` connected to the shared `ModelContainer`. This provides:
-- Thread-safe SwiftData access without locking.
-- Isolated change sets that can be selectively saved or discarded.
-- Automatic serialization of operations on the same actor.
-
-**Important limitation:** Cross-actor model references are not directly possible. Results are passed as `PersistentIdentifier` or lightweight metadata structs (e.g., `MediaThumbnailMetadata`).
-
-### 6.4 Task Management
-
-- **Debounced filter updates:** `filterSubject.debounce(for: 250ms)` coalesces rapid filter changes.
-- **Coalesced metadata refresh:** `DataService.refreshMetadata` batches IDs into a 1.5s window before starting refresh.
-- **In-flight task coalescing:** `APIClient` deduplicates concurrent requests for the same resource.
-- **SyncCoordinator:** An actor that prevents duplicate asynchronous tasks for the same resource key.
-
----
-
-## 7. Performance Architecture
-
-### 7.1 Optimizations Applied
-
-| Category | Optimization | Location |
-|----------|-------------|----------|
-| **Memory** | NSCache (256MB/1500 count) for decoded images | ImageCache |
-| **Memory** | SwiftData SQLite for disk image cache (500MB cap) | ImageCache |
-| **Memory** | Memory pressure monitoring with automatic compaction | MemoryPressureMonitor |
-| **Memory** | String interning via StringPool actor | StringPool |
-| **Query** | Denormalized cached properties on MediaItem | MediaItem (23-41) |
-| **Query** | SQL pushdown for simple predicates | MediaFilterPredicates |
-| **Query** | In-flight task coalescing for duplicate network requests | APIClient (Networking.swift) |
-| **Query** | Batch-fetched seasons/episodes (was N+1) | BackgroundDataService |
-| **Query** | Pre-built dictionary for TVMaze O(1) lookups (was O(n*m)) | BackgroundDataService |
-| **Query** | Session-level refresh deduplication | DataService |
-| **UI** | Scroll-velocity-aware thumbnail quality | ScrollVelocityTracker |
-| **UI** | Debounced filter updates (250ms) | ContentView |
-| **UI** | Coalesced metadata refresh (1.5s window) | DataService |
-| **UI** | Thumbnail metadata structs (lightweight, Sendable) | MediaThumbnailMetadata |
-| **UI** | Synchronous cache snap in CachedImage initializer | CachedImage |
-| **Network** | Disk cache with 7-day TTL for TMDB responses | APIClient |
-| **Network** | In-flight task coalescing for all TMDB endpoints | APIClient |
-| **Network** | Exponential backoff retry for rate limiting | APIClient |
-| **Power** | Thermal state awareness (skip refresh when hot) | BackgroundDataService |
-| **Power** | Low Power Mode detection | BackgroundDataService |
-| **Concurrency** | @ModelActor for background DB operations | Multiple |
-| **CPU** | Badge pipeline single-pass episode scan | BadgeEngine |
-
-### 7.2 Background Task Management
-
-**File:** `BackgroundTaskManager.swift`
-
-The app schedules periodic background work:
-- **Drip sync (60s timer):** Lightweight incremental library sync to keep discovery entities current.
-- **Full sync:** Triggered on app launch and after significant library changes.
-- **Badge refresh:** Stale badge recalculation every 5 minutes.
-- **Library backup:** Automatic JSON export to Application Support.
-
-All background tasks respect thermal state and idle/sleep conditions.
-
----
-
-## 8. Build & Deployment
-
-### 8.1 Build System
-
-- **Swift Package Manager** (no Xcode project).
-- **Swift 6.0** with strict concurrency checking.
-- **macOS 14.0** deployment target.
-- **Apple Silicon (arm64) and Intel (x86_64)** — the release workflow builds both.
-
-### 8.2 Build Commands
+A full **Xcode** install is required — Command Line Tools alone cannot expand the
+SwiftData `@Model` macro.
 
 ```bash
-# Development build
-swift build
-
-# Release build (single arch)
-swift build -c release --arch arm64
-
-# Release build (universal / both arches, as CI does)
-swift build -c release --arch arm64
-swift build -c release --arch x86_64
-
-# Run tests
-swift test
-
-# Install to /Applications
-bash install.sh
+swift build                 # debug
+swift build -c release      # release
+swift test                  # full suite
+bash install.sh             # build .app and install to /Applications
+bash install.sh --debug-app # debug binary packaged as a real .app
 ```
 
-### 8.3 Project Structure
+`install.sh` resolves the toolchain (Xcode-beta first), reads `MARKETING_VERSION`
+from `project.yml` so the bundle can't drift, and signs with the local identity from
+`Dev/setup-signing.sh`.
 
-```
-Sources/MediaTracker/
-├── App.swift                    # @main entry point
-├── ContentView.swift            # Root navigation + data coordination
-├── DataService.swift            # Refresh orchestration
-├── MediaViewModel.swift         # Central view state
-├── MediaStateService.swift      # State broadcast
-├── SaveCoordinator.swift        # Debounced saves
-├── SyncCoordinator.swift        # Task deduplication
-├── BackgroundDataService.swift  # Background TMDB ops
-├── MediaFilterActor.swift       # Query engine
-├── MediaFilterPredicates.swift  # Predicate builders
-├── MediaFilterSorter.swift      # Sort logic
-├── MediaFilterGrouper.swift     # Grouping logic
-├── MediaFilterHomeProcessor.swift # Home page curation
-├── BadgeEngine.swift            # Smart badge logic
-├── TasteActor.swift             # Recommendations + season-based cast affinity
-├── TasteMath.swift              # Taste weights + effective-season-taste rule
-├── AppLockService.swift         # Biometric (Touch ID) app lock
-├── DiscoverySyncService.swift   # Discovery entity sync
-├── BackgroundTaskManager.swift  # Periodic background work
-├── CalendarFilterActor.swift    # Calendar data
-├── LibraryStatsActor.swift      # Library statistics
-├── ScopedStatsActor.swift       # Per-filter scoped stats
-├── FileIOActor.swift            # File system operations
-├── Networking.swift             # APIClient actor
-├── ImageCache.swift             # Image caching system
-├── ImageCacheEntity.swift       # Disk cache SwiftData model
-├── MediaItem.swift              # Core SwiftData model
-├── MediaItem+Sync.swift         # Cached property sync
-├── MediaCollection.swift        # Collection model
-├── MovieDetails.swift           # Movie metadata model
-├── TVShowDetails.swift          # TV metadata + progress
-├── TVSeason.swift               # Season model (MediaModels.swift)
-├── TVEpisode.swift              # Episode model
-├── SeasonCastMember.swift       # Per-season aggregate cast
-├── CastMember.swift             # Cast model
-├── EntityModels.swift           # Discovery + utility entities
-├── MovieModels.swift            # TMDB movie API models
-├── TVModels.swift               # TMDB TV API models
-├── TMDBModels.swift             # Shared TMDB models
-├── TVMazeModels.swift           # TVMaze API models
-├── CommonModels.swift           # Shared structs/DTOs
-├── SchemaMigration.swift        # Versioning + migration
-├── StringPool.swift             # String interning
-├── DateUtils.swift              # Date parsing helpers
-├── LanguageUtils.swift          # Language name resolution
-├── GenreMapper.swift            # Genre ID→name mapping
-├── AppLogger.swift              # Unified logging
-├── ColorExtractor.swift         # Poster color extraction
-├── NetworkThemeManager.swift    # Brand color themes
-├── AppThemeCoordinator.swift    # Dynamic mood colors
-├── PrefetchManager.swift        # Image prefetching
-├── ScrollVelocityTracker.swift  # Scroll speed detection
-├── MemoryPressureMonitor.swift  # System memory monitoring
-├── SleepManager.swift           # App idle/sleep state
-├── NotificationManager.swift    # Local notifications
-├── FeedbackManager.swift        # User feedback
-├── LibraryImportExport.swift    # JSON backup/restore
-├── UserDefaultsKeys.swift       # Centralized keys
-├── AppTheme.swift               # Design system tokens
-├── UIExtensions.swift           # SwiftUI extensions
-├── ... (40+ view files)         # UI layer
-└── Resources/                   # Resource bundle
-```
-
-### 8.4 CI/CD
-
-Two GitHub Actions workflows:
-
-**`release.yml`** — triggered by `v*` tags.
-- Builds both ARM64 and x86_64 releases, generates the app icon, packages `.app` bundles.
-- Creates DMGs and publishes a GitHub Release with them.
-
-**`build-only.yml`** — manual `workflow_dispatch` (Actions tab).
-- Builds both arch DMGs and uploads them as **artifacts only** (no release). The app version is a workflow input (defaults to the latest release).
+Release flow: `develop` → PR → `main` (squash only; `required_linear_history`),
+then a `v*` tag triggers `release.yml`, which builds both architectures, signs with
+the self-signed identity when `CERT_P12_BASE64` is present (ad-hoc with a warning
+otherwise), and publishes DMGs. Notarization is deliberately not attempted.
+`build-only.yml` produces artifacts for a branch without releasing. `ci.yml` runs a
+build and the **full** test suite as the merge gate.
 
 ---
 
-## 9. Key Design Decisions
+## 3. Architecture
 
-### Why denormalized cache properties on MediaItem?
+```
+Views → ViewModels → Services → Models
+App owns composition, store startup and lifecycle
+```
 
-**Trade-off:** Write complexity for read speed. Filtering, sorting, and grouping are the most frequent operations. Reading from 14 stored properties on `MediaItem` is faster than traversing relationships to `MovieDetails`/`TVShowDetails` for every grid render. The cost is `syncCachedProperties()` which must be called on every data mutation.
+- **Views** render and own local visual state.
+- **ViewModels** (`MediaViewModel`, `DisplayCache`, `FilterState`, `PaginationState`,
+  `CollectionState`, `DiscoveryCache`) own presentation state and task lifetime.
+- **Services** own domain operations and infrastructure.
+- **Models** own persistence and invariants.
 
-### Why separate ModelActor per service?
+Shared code must not depend on a feature; persistence adapters sit at the shared
+edge. Mutations that must stay consistent across screens go through
+`TrackingCommands`, `LibraryCommands`, `EpisodeCatalogService` or
+`WatchHistoryCoordinator` rather than being written inline in a view.
 
-Each `@ModelActor` (MediaFilterActor, BackgroundDataService, TasteActor, etc.) gets its own `ModelContext`. This allows concurrent read/write operations on different models without blocking, at the cost of cross-actor coordination via `PersistentIdentifier` and lightweight structs.
+Entry points:
 
-### Why Combine filterSubject instead of only Observation?
+| File | Role |
+|---|---|
+| `App.swift` | scenes, container, theme, app lock, deferred startup |
+| `Features/Library/Views/ContentView.swift` | split view, sidebar routing, refresh orchestration |
+| `ViewModels/MediaViewModel.swift` | filters, pagination, display and discovery state |
+| `Features/Library/Coordinators/LibraryRefreshCoordinator.swift` | update / load-more / load-previous tasks |
+| `Services/StoreFactory.swift` | container construction and migration-failure recovery |
 
-The 250ms debounce behavior requires Combine's `debounce(for:scheduler:)` operator. SwiftUI's Observation framework does not natively support time-based coalescing of change notifications. The `PassthroughSubject` is encapsulated within `MediaViewModel` and only exposed for coordination.
+---
 
-### Why TMDB + TVMaze dual API?
+## 4. Concurrency
 
-TMDB provides comprehensive metadata (cast, crew, genres, release dates). TVMaze provides higher-precision airstamps with timezone-aware scheduling. The TV show refresh pipeline first fetches TMDB data for structure, then overlays TVMaze airstamps for episode-level air date precision.
+- UI state is `@Observable` on `@MainActor`.
+- Heavy work runs in `@ModelActor`s (17 of them) with their own `ModelContext`.
+- Values cross actor boundaries as `PersistentIdentifier` or Sendable snapshots
+  (`MediaThumbnailMetadata`, `PaginatedResult`, `SimpleCastMember`) — never as models.
+- Main-context autosave is **disabled**. `SaveCoordinator` is the only save path:
+  350 ms debounce, `forceSave` for destructive work, `flushAll` on background and
+  `willTerminate`.
+- `MediaStateService` broadcasts counters (`needsFullRefreshCount`,
+  `needsSingleItemUpdateCount`, taste/discovery/recommendation counters) with a
+  120 ms full-refresh debounce and a 500 ms derived-cache invalidation debounce.
+  Views observe only the counter they need through `MediaStateLeafObserver`.
+- Startup is deferred 2.5 s so the first frame renders before background tasks,
+  facet-index rebuild, search-text backfill and notification scheduling begin.
+- `SleepManager` marks the app idle after 60 s, prioritises background work, and
+  holds reference-counted sleep assertions.
 
-### Why three cast representations?
+---
 
-1. **TMDB API models** (`TMDBMovieCastMember`, `TMDBAggregateCastMember`) — decode JSON responses.
-2. **SwiftData entities** (`CastMember`) — persistent storage with relationships.
-3. **UI models** (`SimpleCastMember`) — lightweight Sendable structs for grid/filter display.
+## 5. Data model
 
-This separation avoids coupling the API schema to the persistence layer and the persistence layer to the UI.
+19 `@Model` entities. Full detail is in the audit; the shape:
+
+| Group | Entities |
+|---|---|
+| Library | `MediaItem`, `MovieDetails`, `TVShowDetails`, `TVSeason`, `TVEpisode` |
+| Credits | `CastMember`, `SeasonCastMember` |
+| Organisation | `MediaCollection`, `MediaFacetIndex` |
+| Discovery | `NetworkEntity`, `GenreEntity`, `LanguageEntity`, `BadgeEntity`, `ProviderEntity`, `StudioAliasEntity` |
+| Caches | `SearchCacheEntity`, `PersonImageEntity` |
+| Ledger | `WatchCycle`, `WatchEvent` |
+
+**Identifiers.** `MediaItem.id = "{movie|tv}_{tmdbID}"` is unique. Episodes are
+canonically `tv_{show}_s{season}_e{episode}`; the legacy `{show}_{s}_{e}` form is
+accepted and normalised by `EpisodeIdentifier`.
+
+**Denormalization.** `MediaItem` stores ~25 derived fields (genres, network,
+providers, runtimes, counts, progress, badge, `searchableText`, `storedCast`) so
+filters, sorts and cards never fault relationships. Every mutation path must satisfy
+`syncCachedProperties(dirty:)`, `recalculateCachedProperties` and
+`applyWatchedState`. Property-subset lists (`thumbnailProperties`,
+`refinementProperties`, `searchRefinementProperties`, `homeCandidateProperties`,
+`smartRuleProperties`) bound fetch I/O — a new derived field must be added to the
+right list.
+
+**Watch ledger.** `WatchCycle` is one viewing pass (a show can have several open
+cycles by design). `WatchEvent` is an immutable occurrence; un-watching **voids** an
+event instead of deleting it so the void can sync. `firstWatchedDate` is durable;
+`watchedDate` / `lastWatchedDate` are the disposable projection. Rewatch entry is
+manual-only, and an untouched 0 % rewatch is auto-abandoned.
+
+**Migrations.** `SchemaV1` + `MediaTrackerMigrationPlan` (zero stages today, so
+lightweight SwiftData migration). Separately, 20+ one-shot data migrations in
+`DatabaseMigrations` are gated by `UserDefaults` flags. Store-open failures copy the
+store with WAL/SHM, validate the copy before deleting anything, and fall back to a
+fresh store with a user-visible flag.
+
+---
+
+## 6. Query engine
+
+`MediaFilterActor.filterAndSort` is the single read path:
+
+1. Tokenise search and build a full filter-identity cache key.
+2. Home short-circuits to `HomeCategoryProcessor`.
+3. Ungrouped page loads reuse a cached refined ID order (page-only fast path).
+4. Collection overrides, then facet-index candidates for genre/network/provider
+   when the candidate set is ≤500.
+5. SQL predicate pushdown for category, search text, state, badge, language.
+6. A complete 500-row batched drain only when Swift-side refinement is required
+   (network, genre, language, year, provider, smart rules, search).
+7. Refined-order and SQL-count caches, two LRU slots each, keyed by library version.
+8. Hydrate only the visible page with thumbnail projections.
+
+Caps: refinement batch 500; facet candidate limit 500; stats/calendar/metadata/
+smart-collection scans 2,000; page 50; retained window 250.
+
+Sorting and grouping live in `MediaSorting` / `MediaGrouping`; the in-memory
+category parity rules in `MediaCategoryMatcher` must match `MediaFilterPredicates`.
+
+---
+
+## 7. Image pipeline
+
+- NSCache keyed `url_widthxheight`; RAM-tiered (≥16 GB: 1,500 items / 256 MB;
+  below: 400 / 64 MB).
+- Decoding downsamples at `maxDimension × backingScaleFactor`; SVGs render through
+  `NSImage`.
+- Single-flight per cache key; 24 in-flight requests, 6 concurrent decodes; failed
+  HTTP responses are not cached.
+- Prewarming is session-scoped (`.libraryViewport`, `.libraryPagination`,
+  `.recommendations`, `.detail`) so a load-more can't cancel first-page warming.
+- Memory-pressure events clear the cache; `CachedImage` seeds synchronously from
+  memory and drops artwork while asleep.
+
+---
+
+## 8. Taste, recommendations and stats
+
+- **Affinity**: Bayesian `(loved + 0.5·liked − 0.5·disliked + 2.5) / (rated + 5)`;
+  creator affinity adds a volume term; title weight by season count (1–2 = 1,
+  3–6 = 2, 7+ = 3).
+- **Effective season taste**: explicit override wins; otherwise the show's taste
+  inherits only when the season is fully watched (`TasteMath`).
+- **Per-season cast affinity** from `SeasonCastMember`, with a "counts a season"
+  floor and a top-billed fallback.
+- **Recommendations**: weighted genre/creator/cast/network/language fit, three
+  synergy bonuses, asymmetric time decay, top 10, persisted with the taste version.
+- **Stats**: `LibraryStatsActor` (1 h cache, memory → JSON → compute, 500-row
+  batches) and `ScopedStatsActor` (24-entry LRU per filter). Genre DNA requires ≥10
+  titles and ≥5 rated.
+
+---
+
+## 9. Cloud sync (optional)
+
+Tracking state only. Titles, artwork, cast, the episode catalog, `firstWatchedAt`,
+rewatch counts and derived caches are rebuilt locally from TMDB.
+
+| Data | Conflict rule |
+|---|---|
+| Media | Last user edit wins, clamped remote timestamps |
+| Episodes | Newest watch date; unwatch wins |
+| Collections | `updatedAt` vs remote, tombstone deletion |
+| Membership | Desired-set upsert + tombstones |
+| Cycles | Only completion moves |
+| Events | Union by UUID; void is forward-only |
+
+Watermarks are `updated_at` cursors with a 5 s backoff; the checkpoint is only
+advanced after a successful save and never when a row failed to decode. Deletes are
+soft (one-day undo window) then purged locally; only flags/tombstones travel.
+
+Known sync caveats are listed in the audit — notably the TV-vs-movie type mismatch
+on pull, artwork-only changes not triggering a push, and history orphaned by a hard
+purge.
+
+---
+
+## 10. Backups and import/export
+
+- JSON export: items, collections, watched episode IDs and dates, season taste
+  overrides, scalar metadata. The ledger is **not** included.
+- Restore streams the file, validates all of it before writing, and supports
+  `.skip` / `.merge` / `.overwrite`.
+- Automated backups every 7 days in `AutoBackups/`, newest 5 kept.
+- Retention elsewhere: 3 recovery backups, 3 pre-change store copies, 2 legacy root
+  copies.
+
+---
+
+## 11. Design system
+
+- All tokens in `AppTheme`: spacing 4–40, radii 4–28, ~24 type tiers, three shadow
+  presets, 20+ named animations.
+- Six palettes: Mac, Trippy, Chill, Epic, Emotional, Sunset.
+- Theming pipeline: per-title CIELAB k-means palette → per-network logo colour →
+  category mood colour → detail radial blooms, all observed through
+  `AppThemeCoordinator`.
+- One accessibility gate (`isReducingVisualEffects`) covers the in-app toggle, macOS
+  Reduce Motion and Reduce Transparency; opacity-only crossfades intentionally
+  bypass it.
+- Shared components: `GlassCard`, `HoverScaleEffect`, `CardHoverChrome`,
+  `MediaThumbnailView`, `ScrollingHStack`, `StaggerModifier`, `PosterView`,
+  `CachedImage`, `SmartBadgeView`, `SectionHeader`, `ModularSection`, `FlowLayout`,
+  `AnimatedCarousel`, `InteractiveButtonStyle`, `LibraryBackgroundView`, plus the
+  Settings primitives.
+
+---
+
+## 12. Feature map
+
+| Surface | Notes |
+|---|---|
+| Home | Continue Watching, Coming Soon, Recently Added, lazy For You / Recently Watched / Pick of the Day / Trending. No hero. |
+| Library | Categories, six filters, four sorts, seven groupings, 50/250 paging window, collections, 5 s delete undo. |
+| Search | Local + global, ownership filtering, Cast & Crew filmographies, recents, 200/250 ms debounce. |
+| Discovery | Badges, networks/studios, genres, languages, providers; filtered grids with scoped stats. |
+| Detail | Single scrolling page, lazy artwork pickers, status/taste/mood, seasons, cast scope, recommendations, share cards. |
+| TV tracking | Season tabs, range pills, bulk mark/reset/date, season taste, episode share. |
+| Calendar | Month heatmap, week strip, day/month list, ±1 month cache. |
+| Snapshot | Cinema DNA barcode, hero stats, taste profile, Hall of Fame, Passport share. |
+| Year in Review | Current year only; month/day panels, mosaic picking, scored share card. |
+| Smart Hub | System smart cards, custom smart/manual collections, bulk manager, notes. |
+| Settings | General, Services, Discovery, Data, Shortcuts, About. |
+
+---
+
+## 13. Configuration and security
+
+- Preferences are catalogued in `Configuration/PreferenceKey.swift`; developer-only
+  switches in `Configuration/AppFeature.swift`. Migrations, cache state, watermarks
+  and credentials are not preferences.
+- Five credentials (`tmdb`, `omdb`, `mooreMetrics`, `cloudSyncKey`,
+  `cloudSyncAnonKey`) live in an AES-GCM vault in Application Support, unlocked by a
+  single prompt-free Keychain master key. Migrations verify before deleting the
+  source; a corrupt envelope is quarantined, never overwritten.
+- App lock uses Touch ID with account-password fallback, blurs **and** disables hit
+  testing, and gates the separate Settings scene.
+
+---
+
+## 14. Tests
+
+70 XCTest files, 615 test functions, run as the CI merge gate. The suite uses
+in-memory SwiftData containers and `MockURLProtocol`; no test makes real network
+calls. `MTTestCase` cancels pending saves and resets shared state between tests.
+
+`LibraryBenchmarkTests` is opt-in and uses disposable on-disk stores:
+
+```bash
+MEDIATRACKER_BENCH=1 swift test -c release --filter LibraryBenchmarkTests
+MEDIATRACKER_BENCH=1 MEDIATRACKER_BENCH_STRESS=1 swift test -c release --filter LibraryBenchmarkTests
+```
+
+---
+
+## 15. Where to go next
+
+- Defects and priorities: `AUDIT-2026-12-12.md`.
+- Contributor rules and known gotchas: `AGENTS.md`.
+- Historical design narrative: `ARCHITECTURE.md` (below the divider, v6-era).
+</content>

@@ -65,7 +65,7 @@ struct RecommendationCard: View {
             Spacer(minLength: 8)
 
             // Bottom accent bar
-            RoundedRectangle(cornerRadius: 1.5)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                 .fill(
                     LinearGradient(
                         colors: [accent, accent.opacity(0.3)],
@@ -75,7 +75,7 @@ struct RecommendationCard: View {
                 )
                 .frame(height: 3)
         }
-        .padding(14)
+        .padding(AppTheme.Spacing.medium)
         .frame(width: 220, height: 120)
         .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous))

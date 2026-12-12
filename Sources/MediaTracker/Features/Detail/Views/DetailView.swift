@@ -19,7 +19,6 @@ struct DetailView: View {
     @State private var showingCollectionPicker = false
     @State private var showDeleteConfirmation = false
     @State private var showNavTitle = false
-    @State private var showMoodBanner = false
     @State private var showSharePreview = false
     @State private var showSynopsisReader = false
     @State private var isHoveringRefresh = false
@@ -257,43 +256,17 @@ struct DetailView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
                     headerSection
-                    if showMoodBanner {
-                        MoodCaptureBanner(
-                            mediaType: viewModel.item.type,
-                            onSelectMood: { mood in
-                                // Dismiss first so the banner reacts on the click frame.
-                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
-                                    showMoodBanner = false
-                                }
-                                viewModel.item.mood = mood.rawValue
-                                FeedbackManager.shared.trigger(.moodSelected(mood))
-                                Task { @MainActor in
-                                    viewModel.item.commitChange(dirty: [.badge])
-                                    AppErrorState.shared.showToast("Mood: \(mood.rawValue)", style: .info)
-                                }
-                            },
-                            onDismiss: {
-                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
-                                    showMoodBanner = false
-                                }
-                            }
-                        )
-                        .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                        .if(!AppThemeCoordinator.isReducingVisualEffects) {
-                            $0.transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                    }
                     tmdbWarningSection
                     castAndTrackingSection
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                .padding(.vertical, AppTheme.Spacing.section)
+                .padding(.vertical, AppTheme.Spacing.pageMargin)
             }
             .scrollBounceBehavior(.always)
             .scrollIndicators(.hidden)
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y > (AppTheme.Spacing.section - 30)
+                geometry.contentOffset.y > (AppTheme.Spacing.pageMargin - 30)
             } action: { _, shouldShow in
                 if showNavTitle != shouldShow {
                     showNavTitle = shouldShow
@@ -302,7 +275,7 @@ struct DetailView: View {
 
             floatingActionBar
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-            .padding(.bottom, 16)
+            .padding(.bottom, AppTheme.Spacing.medium)
             .allowsHitTesting(!showDeleteConfirmation && !showSharePreview && !showSynopsisReader)
 
             Button("") { dismiss() }
@@ -504,7 +477,7 @@ struct DetailView: View {
                         },
                         selectedSeasonNumber: $selectedSeasonNumber
                     )
-                    .padding(.top, 4)
+                    .padding(.top, AppTheme.Spacing.micro)
                 }
             }
 
@@ -522,7 +495,7 @@ struct DetailView: View {
                                 $0.transition(.opacity)
                             }
                     }
-                    .padding(.top, 4)
+                    .padding(.top, AppTheme.Spacing.micro)
                     .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: castKey)
                 }
                 .onChange(of: castScope) { _, newScope in
@@ -579,7 +552,7 @@ struct DetailView: View {
 
                 Divider()
                     .frame(height: 14)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, AppTheme.Spacing.micro)
 
                 Button {
                     AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showSharePreview = true }
@@ -601,7 +574,7 @@ struct DetailView: View {
 
                 Divider()
                     .frame(height: 14)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, AppTheme.Spacing.micro)
 
                 Button(role: .destructive) {
                     if AppThemeCoordinator.isReducingVisualEffects {
@@ -629,8 +602,8 @@ struct DetailView: View {
                 .accessibilityAddTraits(.isButton)
                 .onHover { isHoveringDelete = $0 }
             }
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
+            .padding(.horizontal, AppTheme.Spacing.micro)
+            .padding(.vertical, AppTheme.Spacing.micro)
                 .background(
                     Capsule()
                         .fill(AppTheme.Colors.surfaceMuted(for: colorScheme))
@@ -730,8 +703,8 @@ struct DetailView: View {
                 )
             }
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
+        .padding(.horizontal, AppTheme.Spacing.medium)
+        .padding(.vertical, AppTheme.Spacing.tiny)
             .background {
                 // Flat accent-tinted capsule — dual material+gradient shadows
                 // on the floating bar were re-composited every scroll frame.
@@ -895,15 +868,15 @@ struct DetailView: View {
             }
             .transition(.opacity)
 
-            VStack(spacing: AppTheme.Spacing.compact) {
+            VStack(spacing: AppTheme.Spacing.small) {
                 if let posterURL = viewModel.item.effectivePosterURL, let url = URL(string: posterURL) {
                     CachedImage(url: url, targetSize: AppTheme.Thumbnail.tiny) { _ in } placeholder: {
-                        RoundedRectangle(cornerRadius: 10)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
                             .fill(Color.secondary.opacity(0.1))
                     }
                     .frame(width: 80, height: 120)
-                    .clipShape(RoundedRectangle(cornerRadius: 10))
-                    .padding(.bottom, 4)
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium))
+                    .padding(.bottom, AppTheme.Spacing.micro)
                 }
 
                 Text("Are you sure?")
@@ -944,7 +917,7 @@ struct DetailView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .padding(.top, 6)
+                .padding(.top, AppTheme.Spacing.tiny)
             }
             .padding(AppTheme.Spacing.large)
             .frame(maxWidth: 280)
@@ -1041,8 +1014,8 @@ private struct ActionChipButton: View {
                 Text(label)
                     .font(AppTheme.Font.caption)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 5)
+            .padding(.horizontal, AppTheme.Spacing.small)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .background {
                 Capsule()
                     .fill(isHovered
@@ -1098,7 +1071,7 @@ private struct CastScopeToggle: View {
                 scopePill(option)
             }
         }
-        .padding(3)
+        .padding(AppTheme.Spacing.micro)
         .background {
             Capsule()
                 .fill(.ultraThinMaterial)
@@ -1119,7 +1092,7 @@ private struct CastScopeToggle: View {
                 Text(label(value))
             }
             .font(AppTheme.Font.caption)
-            .padding(.horizontal, AppTheme.Spacing.smallMedium)
+            .padding(.horizontal, AppTheme.Spacing.medium)
             .padding(.vertical, AppTheme.Spacing.tiny)
             .foregroundStyle(isSelected ? contrast : .secondary)
             .background {
@@ -1222,7 +1195,7 @@ private struct DetailRecommendationsSection: View {
                             .foregroundStyle(.secondary)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.vertical, 8)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                 } else if (recProvider == .tmdb ? viewModel.tmdbRecommendations.isEmpty : viewModel.recommendations.isEmpty) {
                     Button {
                         viewModel.fetchRecommendations()
@@ -1234,8 +1207,8 @@ private struct DetailRecommendationsSection: View {
                                 .font(AppTheme.Font.caption)
                         }
                         .foregroundStyle(viewModel.themeColor.highContrastAccent(colorScheme: colorScheme))
-                        .padding(.horizontal, 14)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, AppTheme.Spacing.medium)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(viewModel.themeColor.opacity(colorScheme == .dark ? 0.15 : 0.12))
                         .clipShape(Capsule())
                     }
@@ -1259,7 +1232,7 @@ private struct DetailRecommendationsSection: View {
                                     }
                             }
                         }
-                        .padding(.vertical, 6)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                     }
                 } else {
                     RecommendationSectionView(

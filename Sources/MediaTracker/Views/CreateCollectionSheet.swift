@@ -150,9 +150,9 @@ struct CreateCollectionSheet: View {
                  .keyboardShortcut(.defaultAction)
 
             }
-            .padding(.top, 10)
+            .padding(.top, AppTheme.Spacing.small)
         }
-        .padding(32)
+        .padding(AppTheme.Spacing.xLarge)
         .frame(minWidth: 420, idealWidth: 520, maxWidth: 640, minHeight: 560, idealHeight: 680)
         // 2A: Esc clears focused icon search first; second Esc dismisses sheet.
         .onExitCommand {
@@ -295,18 +295,18 @@ struct CreateCollectionSheet: View {
                                 .accessibilityLabel("Remove \(rule.summaryLabel)")
                                 .help("Remove rule")
                             }
-                            .padding(.horizontal, 12)
-                            .padding(.vertical, 8)
+                            .padding(.horizontal, AppTheme.Spacing.small)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                             .background(Color.primary.opacity(0.05))
                             .cornerRadius(10)
 
                             if expandedRuleIndex == idx {
                                 RuleEditorRow(rule: binding(for: idx), metadata: metadata)
-                                    .padding(.horizontal, 12)
-                                    .padding(.vertical, 10)
+                                    .padding(.horizontal, AppTheme.Spacing.small)
+                                    .padding(.vertical, AppTheme.Spacing.small)
                                     .background(Color.primary.opacity(0.03))
                                     .cornerRadius(10)
-                                    .padding(.top, 6)
+                                    .padding(.top, AppTheme.Spacing.tiny)
                                     .transition(
                                         AppThemeCoordinator.isReducingVisualEffects
                                             ? .opacity
@@ -333,7 +333,7 @@ struct CreateCollectionSheet: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, 6)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springGentle), value: previewCount)
                 }
             }
@@ -547,7 +547,7 @@ struct IconPickerGridView: View {
                     .accessibilityAddTraits(selectedIcon == iconName ? .isSelected : [])
                 }
             }
-            .padding(.vertical, 4)
+            .padding(.vertical, AppTheme.Spacing.micro)
         }
         .scrollIndicators(.hidden)
         .scrollBounceBehavior(.basedOnSize)

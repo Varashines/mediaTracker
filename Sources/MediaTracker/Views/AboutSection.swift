@@ -13,8 +13,8 @@ struct AboutSection: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
             SettingsCard {
-                VStack(spacing: AppTheme.Spacing.smallMedium) {
-                    HStack(spacing: AppTheme.Spacing.smallMedium) {
+                VStack(spacing: AppTheme.Spacing.medium) {
+                    HStack(spacing: AppTheme.Spacing.medium) {
                         Image(nsImage: NSApp.applicationIconImage)
                             .resizable()
                             .frame(width: 64, height: 64)
@@ -38,7 +38,7 @@ struct AboutSection: View {
                     Divider()
                         .padding(.vertical, AppTheme.Spacing.small)
 
-                    VStack(alignment: .leading, spacing: AppTheme.Spacing.smallMedium) {
+                    VStack(alignment: .leading, spacing: AppTheme.Spacing.medium) {
                         Label("Data & Credits", systemImage: "books.vertical.fill")
                             .font(AppTheme.Font.bodyMedium)
                             .foregroundStyle(.primary)

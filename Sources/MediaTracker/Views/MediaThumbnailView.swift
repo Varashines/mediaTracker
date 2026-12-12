@@ -279,12 +279,6 @@ struct MediaThumbnailView: View, Equatable {
                     for: id, type: capturedType, state: capturedState, progress: capturedProgress)
             }
         }
-        .onDisappear {
-            if effectiveFastScrolling, let url = posterURL {
-                let targetSize: CGSize = mode == .hero ? .thumbMedium : .thumbSmall
-                ImageCache.shared.evictOffscreenImage(forKey: url, targetSize: targetSize)
-            }
-        }
     }
 
     private var accessibilityLabel: String {
@@ -355,7 +349,7 @@ struct MediaThumbnailView: View, Equatable {
                 }
                 Spacer()
             }
-            .padding(8)
+            .padding(AppTheme.Spacing.tiny)
             .opacity(isHovered ? 0 : 1)
             .offset(x: isHovered ? -4 : 0, y: isHovered ? -4 : 0)
 
@@ -371,14 +365,14 @@ struct MediaThumbnailView: View, Equatable {
                         if isCompletedInCollection {
                             Image(systemName: "checkmark.circle.fill")
                                 .foregroundStyle(.white)
-                                .padding(4)
+                                .padding(AppTheme.Spacing.micro)
                                 .background(AppTheme.Colors.accent)
                                 .clipShape(Circle())
                         }
                     }
                     Spacer()
                 }
-                .padding(8)
+                .padding(AppTheme.Spacing.tiny)
                 .opacity(isHovered ? 0 : 1)
                 .offset(x: isHovered ? 4 : 0, y: isHovered ? -4 : 0)
             }
@@ -432,8 +426,8 @@ struct MediaThumbnailView: View, Equatable {
                         }
                     }
                 }
-                .padding(.bottom, 12)
-                .padding(.horizontal, 8)
+                .padding(.bottom, AppTheme.Spacing.small)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: effectiveHover)
             }
 
@@ -448,8 +442,8 @@ struct MediaThumbnailView: View, Equatable {
                     }
                     HoverPill(text: detail, style: .meta)
                 }
-                .padding(.bottom, 12)
-                .padding(.horizontal, 8)
+                .padding(.bottom, AppTheme.Spacing.small)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: effectiveHover)
             }
         }
@@ -531,8 +525,8 @@ struct MediaThumbnailView: View, Equatable {
             }
         }
             .font(AppTheme.Icon.small)
-            .padding(.horizontal, 7)
-            .padding(.vertical, 4)
+            .padding(.horizontal, AppTheme.Spacing.tiny)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .foregroundStyle(.white)
             .background {
                 Capsule().fill(Color.black.opacity(colorScheme == .dark ? 0.65 : 0.75))
@@ -796,7 +790,7 @@ struct ThumbnailSearchOverlay: View {
                         .font(.system(size: 30))
                         .foregroundStyle(.white)
                         .shadow(radius: 4)
-                        .padding(12)
+                        .padding(AppTheme.Spacing.small)
                 }
             }
             .background(

@@ -59,6 +59,9 @@ struct CategoryRouterView: View {
         } else if viewModel.filter.selectedCategory == .upcoming {
             ReleaseCalendarView(viewModel: viewModel, refreshID: refreshID, isSearchActive: isSearchActive)
                 .transition(slideTransition)
+        } else if viewModel.filter.selectedCategory == .onThisWeek {
+            ThisWeekInHistoryView(modelContainer: modelContainer, refreshID: refreshID)
+                .transition(slideTransition)
         } else if viewModel.filter.selectedCategory == .insights {
             InsightsView(refreshID: refreshID)
                 .transition(slideTransition)

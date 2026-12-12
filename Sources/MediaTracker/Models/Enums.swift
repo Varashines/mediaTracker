@@ -50,7 +50,7 @@ enum NavigationCategory: String, CaseIterable, Identifiable, Sendable {
         case .catchUp: return "Catch Up"
         case .releaseRadar: return "Release Radar"
         case .smartUpcoming: return "Premiere Radar"
-        case .onThisWeek: return "Released This Week"
+        case .onThisWeek: return "This Week in History"
         }
     }
 
@@ -81,7 +81,7 @@ enum NavigationCategory: String, CaseIterable, Identifiable, Sendable {
 
     var isSmartCategory: Bool {
         switch self {
-        case .releaseRadar, .smartUpcoming, .catchUp, .loved, .binge, .quickBites, .archive, .onThisWeek:
+        case .releaseRadar, .smartUpcoming, .catchUp, .loved, .binge, .quickBites, .archive:
             return true
         default:
             return false

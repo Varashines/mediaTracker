@@ -17,6 +17,7 @@ enum DatabaseMigrations {
         await runGenreDeconstructionIfNeeded(container: container)
         await runSearchableLanguageIfNeeded(container: container)
         await runTasteCanonicalizationIfNeeded(container: container)
+        await deduplicateCollectionsIfNeeded(container: container)
         await runWatchHistoryBackfillIfNeeded(container: container)
         await runWatchHistoryRepairIfNeeded(container: container)
         await runWatchHistoryDedupIfNeeded(container: container)
@@ -416,11 +417,19 @@ enum DatabaseMigrations {
         let flag = UserDefaultsKeys.genreDeconstructionV1.rawValue
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        try? await BackgroundOperationGate.shared.performHeal(label: "genreMigration", container: container) {
-            let service = BackgroundDataService(modelContainer: container)
-            try await service.performLibraryHeal()
+        do {
+            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+                label: "genreMigration", container: container
+            ) {
+                let service = BackgroundDataService(modelContainer: container)
+                try await service.performLibraryHeal()
+            }
+            // Skipped because another operation owns the store: retry next launch.
+            guard didRun else { return }
+            UserDefaults.standard.set(true, forKey: flag)
+        } catch {
+            AppLogger.error("Genre deconstruction migration failed: \(error.localizedDescription)", logger: AppLogger.background)
         }
-        UserDefaults.standard.set(true, forKey: flag)
     }
 
     /// Phase 8: Searchable language migration
@@ -428,11 +437,18 @@ enum DatabaseMigrations {
         let flag = UserDefaultsKeys.searchableLanguageV1.rawValue
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        try? await BackgroundOperationGate.shared.performHeal(label: "searchableLanguage", container: container) {
-            let service = BackgroundDataService(modelContainer: container)
-            try await service.performSearchableLanguageMigration()
+        do {
+            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+                label: "searchableLanguage", container: container
+            ) {
+                let service = BackgroundDataService(modelContainer: container)
+                try await service.performSearchableLanguageMigration()
+            }
+            guard didRun else { return }
+            UserDefaults.standard.set(true, forKey: flag)
+        } catch {
+            AppLogger.error("Searchable-language migration failed: \(error.localizedDescription)", logger: AppLogger.background)
         }
-        UserDefaults.standard.set(true, forKey: flag)
     }
 
     /// Rewrites legacy taste spellings to the canonical vocabulary.
@@ -447,21 +463,97 @@ enum DatabaseMigrations {
         let flag = UserDefaultsKeys.tasteCanonicalizationV1.rawValue
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        try? await BackgroundOperationGate.shared.performHeal(label: "tasteCanonicalization", container: container) {
-            let context = ModelContext(container)
-            let legacy = ["Loved", "Liked", "Disliked"]
-            let descriptor = FetchDescriptor<MediaItem>(
-                predicate: #Predicate<MediaItem> { item in legacy.contains(item.tasteValue) }
-            )
-            let items = (try? context.fetch(descriptor)) ?? []
-            guard !items.isEmpty else { return }
-            for item in items {
-                item.tasteValue = TasteValue.canonicalRaw(item.tasteValue)
+        do {
+            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+                label: "tasteCanonicalization", container: container
+            ) {
+                let context = ModelContext(container)
+                let legacy = ["Loved", "Liked", "Disliked"]
+                let descriptor = FetchDescriptor<MediaItem>(
+                    predicate: #Predicate<MediaItem> { item in legacy.contains(item.tasteValue) }
+                )
+                let items = (try? context.fetch(descriptor)) ?? []
+                guard !items.isEmpty else { return }
+                for item in items {
+                    item.tasteValue = TasteValue.canonicalRaw(item.tasteValue)
+                }
+                context.saveReportingFailure()
+                AppLogger.data.info("Canonicalised \(items.count, privacy: .public) legacy taste value(s)")
             }
-            context.saveReportingFailure()
-            AppLogger.data.info("Canonicalised \(items.count, privacy: .public) legacy taste value(s)")
+            guard didRun else { return }
+            UserDefaults.standard.set(true, forKey: flag)
+        } catch {
+            AppLogger.error("Taste canonicalisation migration failed: \(error.localizedDescription)", logger: AppLogger.background)
         }
-        UserDefaults.standard.set(true, forKey: flag)
+    }
+
+    /// One-shot repair for duplicate collection UUIDs created by a cloud race.
+    ///
+    /// SwiftData cannot express a staged unique constraint while both schema versions
+    /// share one model class, so duplicates are prevented at the sync boundary
+    /// (deterministic lookup chooses one row) and merged here. The keeper is the
+    /// oldest row; membership, seen-state, pinning and notes are unioned into it.
+    static func deduplicateCollectionsIfNeeded(container: ModelContainer) async {
+        let flag = UserDefaultsKeys.collectionDedupeV1.rawValue
+        guard !UserDefaults.standard.bool(forKey: flag) else { return }
+
+        do {
+            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+                label: "collectionDedupe", container: container
+            ) {
+                let context = ModelContext(container)
+                let merged = try Self.deduplicateCollections(in: context)
+                if merged > 0 {
+                    AppLogger.info("Merged \(merged) duplicate collection(s)", logger: AppLogger.data)
+                }
+            }
+            guard didRun else { return }
+            UserDefaults.standard.set(true, forKey: flag)
+        } catch {
+            AppLogger.error("Collection dedupe failed: \(error.localizedDescription)", logger: AppLogger.data)
+        }
+    }
+
+    /// Merges rows that share a `MediaCollection.id` into the oldest one.
+    /// Returns the number of rows deleted.
+    @discardableResult
+    static func deduplicateCollections(in context: ModelContext) throws -> Int {
+        let descriptor = FetchDescriptor<MediaCollection>(
+            sortBy: [SortDescriptor(\MediaCollection.updatedAt, order: .forward)]
+        )
+        let collections = try context.fetch(descriptor)
+
+        var keepers: [UUID: MediaCollection] = [:]
+        var duplicates: [MediaCollection] = []
+
+        for collection in collections {
+            guard let keeper = keepers[collection.id] else {
+                keepers[collection.id] = collection
+                continue
+            }
+
+            let existingItemIDs = Set(keeper.items.map(\.id))
+            for item in collection.items where !existingItemIDs.contains(item.id) {
+                keeper.items.append(item)
+            }
+
+            let existingCompleted = Set(keeper.completedItemIDs)
+            keeper.completedItemIDs += collection.completedItemIDs.filter { !existingCompleted.contains($0) }
+            keeper.isPinned = keeper.isPinned || collection.isPinned
+            if (keeper.notes ?? "").isEmpty, let notes = collection.notes, !notes.isEmpty {
+                keeper.notes = notes
+            }
+            let keeperDate = keeper.updatedAt ?? .distantPast
+            let duplicateDate = collection.updatedAt ?? .distantPast
+            if duplicateDate > keeperDate { keeper.updatedAt = collection.updatedAt }
+
+            duplicates.append(collection)
+        }
+
+        guard !duplicates.isEmpty else { return 0 }
+        for duplicate in duplicates { context.delete(duplicate) }
+        context.saveReportingFailure()
+        return duplicates.count
     }
 
     /// Backfills the durable first-watch dates (`TVEpisode.firstWatchedDate`,

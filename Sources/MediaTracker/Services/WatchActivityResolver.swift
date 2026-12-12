@@ -60,28 +60,28 @@ enum WatchActivityResolver {
         }
 
         if !showIDs.isEmpty {
-            // `showID` is not indexed, so avoid a huge optional-IN predicate.
-            // Page through the unique-ID index and release each batch before
-            // fetching the next one instead of retaining every watched episode.
-            var episodeDescriptor = FetchDescriptor<TVEpisode>(
-                predicate: #Predicate<TVEpisode> { $0.isWatched == true }
-            )
-            episodeDescriptor.propertiesToFetch = [\.uniqueID, \.showID, \.isWatched, \.watchedDate, \.lastWatchedDate]
-            episodeDescriptor.sortBy = [SortDescriptor<TVEpisode>(\.uniqueID, order: .forward)]
-            var offset = 0
-            while true {
-                var batchDescriptor = episodeDescriptor
-                batchDescriptor.fetchLimit = chunkSize
-                batchDescriptor.fetchOffset = offset
-                guard let episodes = try? context.fetch(batchDescriptor), !episodes.isEmpty else { break }
+            // Push the show set into the predicate instead of draining every
+            // watched episode in the library and filtering in memory. `showID`
+            // is not indexed yet, so this is one table pass per chunk rather
+            // than N paged round-trips over all watched episodes.
+            let showChunkSize = 200
+            let showIDArray = Array(showIDs)
+            for start in stride(from: 0, to: showIDArray.count, by: showChunkSize) {
+                let chunk = Array(showIDArray[start..<min(start + showChunkSize, showIDArray.count)])
+                let chunkSet: Set<Int?> = Set(chunk.map { $0 as Int? })
+                var episodeDescriptor = FetchDescriptor<TVEpisode>(
+                    predicate: #Predicate<TVEpisode> { episode in
+                        episode.isWatched == true && chunkSet.contains(episode.showID)
+                    }
+                )
+                episodeDescriptor.propertiesToFetch = [\.uniqueID, \.showID, \.isWatched, \.watchedDate, \.lastWatchedDate]
+                guard let episodes = try? context.fetch(episodeDescriptor) else { continue }
                 for episode in episodes {
                     guard let showID = episode.showID, showIDs.contains(showID),
                           let date = episode.watchedDate ?? episode.lastWatchedDate else { continue }
                     let mediaID = "tv_\(showID)"
                     dates[mediaID] = max(dates[mediaID] ?? .distantPast, date)
                 }
-                if episodes.count < chunkSize { break }
-                offset += episodes.count
             }
         }
 

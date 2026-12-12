@@ -130,9 +130,11 @@ class SearchViewModel {
     }
 
     private func setupSearchDebounce() {
-        // Fast local library search: responsive 50ms debounce
+        // Local library search: 200ms debounce. 50ms fired a full refinement on
+        // nearly every keystroke burst while the shared filter actor also serves
+        // load-more and Home.
         localSearchSubject
-            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] text, selectedType in
                 self?.searchTask?.cancel()
                 self?.searchTask = Task {
@@ -254,9 +256,10 @@ class SearchViewModel {
         
         // Fetch latest library TMDB IDs directly from SQLite to guarantee accurate filtering.
         let filterActor = getFilterActor()
-        let libraryVersion = MediaStateService.shared.needsFullRefreshCount
-            &+ MediaStateService.shared.needsSingleItemUpdateCount
-            &+ MediaStateService.shared.discoveryResyncCount
+        // Must match `performLocalSearch`: the actor caches this set against
+        // `libraryChangeToken`. A different formula here meant the cache was
+        // either wrongly hit (stale IDs) or always missed.
+        let libraryVersion = MediaStateService.shared.libraryChangeToken
         if let dbLibraryIDs = try? await filterActor.allLibraryTMDBIDs(version: libraryVersion) {
             await MainActor.run {
                 if let display = self.displayCache {

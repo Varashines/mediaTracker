@@ -43,7 +43,7 @@ struct GeneralSection: View {
                         subtitle: AppThemeCoordinator.presets[safe: themePreset]?.name ?? "Mac",
                         showDivider: true
                     ) {
-                        HStack(spacing: AppTheme.Spacing.smallMedium) {
+                        HStack(spacing: AppTheme.Spacing.medium) {
                             ForEach(0..<AppThemeCoordinator.presets.count, id: \.self) { index in
                                 let preset = AppThemeCoordinator.presets[index]
                                 let isSelected = themePreset == index

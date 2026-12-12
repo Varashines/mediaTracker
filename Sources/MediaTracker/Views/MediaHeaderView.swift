@@ -27,7 +27,7 @@ struct MediaHeaderView: View {
 
     var body: some View {
         if item.modelContext != nil {
-            HStack(alignment: .top, spacing: AppTheme.Spacing.section) {
+            HStack(alignment: .top, spacing: AppTheme.Spacing.pageMargin) {
                 PosterView(
                     item: item,
                     themeColor: themeColor,

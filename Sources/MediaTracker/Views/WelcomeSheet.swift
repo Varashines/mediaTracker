@@ -64,8 +64,8 @@ struct WelcomeSheet: View {
                             .font(AppTheme.Font.caption)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 24)
-                    .padding(.vertical, 12)
+                    .padding(.horizontal, AppTheme.Spacing.large)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .background(AppTheme.Colors.accent)
                     .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium))
                     .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium))
@@ -89,8 +89,8 @@ struct WelcomeSheet: View {
                     Text("I already have a key — open Settings to add it")
                         .font(AppTheme.Font.bodyMedium)
                         .foregroundStyle(.secondary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, AppTheme.Spacing.medium)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(
                             RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                                 .fill(isSecondaryHovered ? AppTheme.Colors.accent.opacity(0.08) : .clear)
@@ -116,8 +116,8 @@ struct WelcomeSheet: View {
                             .font(AppTheme.Font.body)
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(
                         RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                             .fill(isImportHovered ? AppTheme.Colors.accent.opacity(0.08) : .clear)
@@ -138,8 +138,8 @@ struct WelcomeSheet: View {
                     Text("Start with empty library")
                         .font(AppTheme.Font.body)
                         .foregroundStyle(.tertiary)
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 8)
+                        .padding(.horizontal, AppTheme.Spacing.medium)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(
                             RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                                 .fill(isEmptyHovered ? AppTheme.Colors.surfaceGhost(for: colorScheme) : .clear)
@@ -161,7 +161,7 @@ struct WelcomeSheet: View {
             Text("You can always set this up later in Settings → Services")
                 .font(AppTheme.Font.caption)
                 .foregroundStyle(.tertiary)
-                .padding(.bottom, 24)
+                .padding(.bottom, AppTheme.Spacing.large)
         }
         .frame(width: 380, height: 520)
         .background(AppTheme.Colors.surface(for: colorScheme))

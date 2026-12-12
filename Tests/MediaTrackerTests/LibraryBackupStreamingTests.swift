@@ -323,6 +323,80 @@ final class LibraryBackupStreamingTests: MTTestCase {
         XCTAssertTrue(progress.last?.isCancelled == false)
     }
 
+    // MARK: - Watch ledger and format version
+
+    func testBackupRoundTripRestoresWatchLedger() async throws {
+        let sourceContainer = try makeContainer()
+        let sourceContext = sourceContainer.mainContext
+        let watchedAt = Date(timeIntervalSince1970: 1_700_000_500)
+        let item = MediaItem(
+            id: "movie_1", title: "Ledger Film", overview: "",
+            posterURL: nil, releaseDate: nil, type: .movie
+        )
+        sourceContext.insert(item)
+        let cycle = WatchCycle(
+            mediaID: "movie_1", kind: .movie,
+            startedAt: watchedAt, completedAt: watchedAt,
+            state: .completed, isRewatch: true, isComplete: true
+        )
+        sourceContext.insert(cycle)
+        let event = WatchEvent(
+            cycleID: cycle.id, mediaID: "movie_1", watchedAt: watchedAt,
+            source: .manual, deduplicationKey: "\(cycle.id):movie_1:watch"
+        )
+        sourceContext.insert(event)
+        try sourceContext.save()
+
+        let backup = LibraryBackupBuilder.build(items: [item], context: sourceContext)
+        XCTAssertEqual(backup.version, LibraryBackup.currentVersion)
+        XCTAssertEqual(backup.watchCycles?.count, 1)
+        XCTAssertEqual(backup.watchEvents?.count, 1)
+
+        let data = try LibraryBackupBuilder.encode(backup, prettyPrinted: true)
+        let decoded = try LibraryBackup.createDecoder().decode(LibraryBackup.self, from: data)
+        XCTAssertEqual(decoded.version, 2)
+        XCTAssertEqual(decoded.watchCycles?.first?.id, cycle.id)
+        XCTAssertEqual(decoded.watchEvents?.first?.id, event.id)
+
+        let targetContainer = try makeContainer()
+        let service = BackgroundDataService(modelContainer: targetContainer)
+        let source = try LibraryBackupSource(data: data)
+        _ = try await service.importLibraryData(
+            source: source, strategy: .skip, triggerPostImportBackfill: false
+        )
+
+        let targetContext = targetContainer.mainContext
+        let cycles = try targetContext.fetch(FetchDescriptor<WatchCycle>())
+        let events = try targetContext.fetch(FetchDescriptor<WatchEvent>())
+        XCTAssertEqual(cycles.map(\.id), [cycle.id])
+        XCTAssertEqual(events.map(\.id), [event.id])
+        XCTAssertEqual(cycles.first?.isRewatch, true)
+        XCTAssertEqual(cycles.first?.isComplete, true)
+        XCTAssertEqual(events.first?.watchedAt, watchedAt)
+        XCTAssertEqual(events.first?.mediaID, "movie_1")
+    }
+
+    func testBackupSourceRejectsNewerFormatVersion() {
+        let data = Data("{\"items\": [], \"version\": 99}".utf8)
+        XCTAssertThrowsError(try LibraryBackupSource(data: data)) { error in
+            XCTAssertTrue(error is LibraryBackupCompatibilityError)
+        }
+    }
+
+    func testLegacyReferenceDateAfter2032IsNotMisreadAsEpoch() throws {
+        // 1_010_000_000 seconds after the 2001 reference date is 2033-01-25.
+        // The old `> 1e9` heuristic decoded it as 1970 + 1.01e9 = 2002.
+        let data = Data(#"{"items":[{"id":"movie_1","title":"t","type":"Movie","state":"Wishlist","dateAdded":1010000000}],"version":1}"#.utf8)
+        let backup = try LibraryBackup.createDecoder().decode(LibraryBackup.self, from: data)
+        XCTAssertEqual(Calendar.current.component(.year, from: backup.items[0].dateAdded), 2033)
+    }
+
+    func testEpochNumericDatesStillDecode() throws {
+        let data = Data(#"{"items":[{"id":"movie_1","title":"t","type":"Movie","state":"Wishlist","dateAdded":1700000000}],"version":1}"#.utf8)
+        let backup = try LibraryBackup.createDecoder().decode(LibraryBackup.self, from: data)
+        XCTAssertEqual(Calendar.current.component(.year, from: backup.items[0].dateAdded), 2023)
+    }
+
     private func makeSyntheticBackupData(
         itemCount: Int,
         collectionID: UUID = UUID(uuidString: "6E2245D2-B6E4-4A7B-9B70-32A3D67F2222")!

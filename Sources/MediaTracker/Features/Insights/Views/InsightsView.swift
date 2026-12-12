@@ -143,7 +143,7 @@ struct InsightsView: View {
                                 AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showPassportPreview = false }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 18))
+                                    .font(AppTheme.Font.bodyLarge)
                                     .foregroundStyle(.white.opacity(0.4), .white.opacity(0.12))
                             }
                             .buttonStyle(.plain)
@@ -187,10 +187,10 @@ struct InsightsView: View {
                                 isRenderingPassport ? "Rendering…" : "Share Passport",
                                 systemImage: "square.and.arrow.up"
                             )
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppTheme.Font.bodyBold)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, 10)
+                            .padding(.horizontal, AppTheme.Spacing.large)
+                            .padding(.vertical, AppTheme.Spacing.small)
                             .background(Capsule().fill(AppTheme.Colors.accent))
                         }
                         .buttonStyle(.plain)
@@ -198,13 +198,13 @@ struct InsightsView: View {
                         .disabled(isRenderingPassport)
                         .shadow(color: AppTheme.Colors.accent.opacity(0.35), radius: 8, y: 4)
                     }
-                    .padding(20)
+                    .padding(AppTheme.Spacing.grid)
                     .frame(width: 410)
                     .background(
                         ZStack {
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                                 .fill(Color(white: 0.08).opacity(0.95))
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                                 .stroke(Color.white.opacity(0.15), lineWidth: 1)
                         }
                         .shadow(color: .black.opacity(0.6), radius: 30, y: 15)

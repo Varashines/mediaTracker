@@ -93,17 +93,17 @@ struct DiscoveryCard: View {
             ZStack {
                 if let logo = node.logoPath, let urlString = APIClient.tmdbImageURL(path: logo, size: "w300"), let url = URL(string: urlString) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(Color.white)
                             .shadow(color: AppTheme.Colors.shadowElevated(for: colorScheme), radius: 2, y: 1)
 
                         CachedImage(url: url, targetSize: .networkLogo, priority: .low) { _ in } placeholder: {
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                 .fill(Color.secondary.opacity(0.08))
                         }
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 75, height: 32)
-                        .padding(4)
+                        .padding(AppTheme.Spacing.micro)
                     }
                     .frame(width: 85, height: 40)
                     .opacity(isHovered ? 0.0 : 1.0)
@@ -114,7 +114,7 @@ struct DiscoveryCard: View {
                         .foregroundStyle(accent)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
-                        .padding(.horizontal, 8)
+                        .padding(.horizontal, AppTheme.Spacing.tiny)
                         .opacity(isHovered ? 1.0 : 0.0)
                 } else {
                     Text(node.name)
@@ -122,7 +122,7 @@ struct DiscoveryCard: View {
                         .foregroundStyle(accent)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
-                        .padding(.horizontal, 10)
+                        .padding(.horizontal, AppTheme.Spacing.small)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -132,11 +132,11 @@ struct DiscoveryCard: View {
                     .font(AppTheme.Font.small.monospacedDigit())
                     .contentTransition(.numericText())
                     .foregroundStyle(accent.opacity(0.8))
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, AppTheme.Spacing.micro)
                     .padding(.vertical, 2.5)
                     .background(themeColor.opacity(colorScheme == .dark ? 0.12 : 0.05))
                     .clipShape(Capsule())
-                    .padding(6)
+                    .padding(AppTheme.Spacing.tiny)
             }
         }
     }

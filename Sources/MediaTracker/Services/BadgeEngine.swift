@@ -58,6 +58,9 @@ struct BadgeEngine {
     /// A short expiry keeps time-sensitive engagement signals, such as HOOKED,
     /// accurate even if no episode state changes occur.
     private static let episodeScanCacheLifetime = TimeInterval.secondsInHour / 2
+    /// Bound the cache so a long session that touches every show cannot grow it
+    /// without limit; expiry alone only pruned entries that were read again.
+    private static let episodeScanCacheLimit = 400
     private static let episodeScanCache = OSAllocatedUnfairLock<[PersistentIdentifier: CachedEpisodeScan]>(uncheckedState: [:])
 
     nonisolated static func invalidateScan(for showID: PersistentIdentifier) {
@@ -80,8 +83,16 @@ struct BadgeEngine {
     }
 
     nonisolated private static func writeScanCache(_ showID: PersistentIdentifier, scan: EpisodeScan, now: Date) {
-        episodeScanCache.withLock {
-            $0[showID] = CachedEpisodeScan(
+        episodeScanCache.withLock { cache in
+            // Sweep expired entries and evict oldest if still over the cap.
+            if cache.count >= episodeScanCacheLimit {
+                cache = cache.filter { $0.value.expiresAt > now }
+                while cache.count >= episodeScanCacheLimit {
+                    guard let oldest = cache.min(by: { $0.value.expiresAt < $1.value.expiresAt })?.key else { break }
+                    cache.removeValue(forKey: oldest)
+                }
+            }
+            cache[showID] = CachedEpisodeScan(
                 scan: scan,
                 expiresAt: now.addingTimeInterval(episodeScanCacheLifetime)
             )

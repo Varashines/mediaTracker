@@ -37,8 +37,8 @@ struct HoverMetadataPills: View, Equatable {
                     }
                 }
             }
-            .padding(.bottom, 12)
-            .padding(.horizontal, 8)
+            .padding(.bottom, AppTheme.Spacing.small)
+            .padding(.horizontal, AppTheme.Spacing.tiny)
             .transition(.opacity.combined(with: .offset(y: 12)))
             .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         }
@@ -66,7 +66,7 @@ struct HoverPill: View {
         .font(style == .title ? AppTheme.Font.caption2 : AppTheme.Font.metadataChip)
             // Capsule fill is always near-black — .primary would be black-on-black in light mode.
             .foregroundStyle(.white)
-            .padding(.horizontal, style == .title ? AppTheme.Spacing.tiny : AppTheme.Spacing.mini)
+            .padding(.horizontal, style == .title ? AppTheme.Spacing.tiny : AppTheme.Spacing.tiny)
             .padding(.vertical, style == .title ? AppTheme.Spacing.micro : 3)
             // Flat translucent fill — only rendered on hover now, but a
             // material here still forces an offscreen pass per pill.

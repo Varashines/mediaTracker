@@ -6,6 +6,9 @@ enum WatchEventSource: String, Codable, Sendable {
     case automatic
     case imported
     case migration
+    /// Applied from another device's sync row. The occurrence is already in the
+    /// remote ledger, so this only updates local projection and cycle state.
+    case remote
 }
 
 @Model

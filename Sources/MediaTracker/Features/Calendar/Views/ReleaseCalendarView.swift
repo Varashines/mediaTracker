@@ -200,8 +200,8 @@ struct ReleaseCalendarView: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(AppTheme.Font.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -222,8 +222,8 @@ struct ReleaseCalendarView: View {
                 Text(currentDisplayMonth.formatted(.dateTime.month(.wide).year()))
                     .font(AppTheme.Font.caption)
                     .foregroundStyle(isSelected ? AppTheme.Colors.accent : .secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background {
                         if isSelected {
                             Capsule()
@@ -255,7 +255,7 @@ struct ReleaseCalendarView: View {
                     Label("Today", systemImage: "calendar")
                         .font(AppTheme.Font.caption)
                         .padding(.horizontal, AppTheme.Spacing.small)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(Color.primary.opacity(0.06))
                         .clipShape(Capsule())
                         .contentShape(Capsule())
@@ -269,8 +269,8 @@ struct ReleaseCalendarView: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(AppTheme.Font.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -331,7 +331,7 @@ struct ReleaseCalendarView: View {
                 .accessibilityAddTraits(isSelected ? .isSelected : [])
             }
         }
-        .padding(3)
+        .padding(AppTheme.Spacing.micro)
         .background(AppTheme.Colors.surfaceSubtle(for: colorScheme), in: Capsule())
         .overlay {
             Capsule()
@@ -475,7 +475,7 @@ struct ReleaseCalendarView: View {
         
         VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 6) {
-                ForEach(["S", "M", "T", "W", "T", "F", "S"], id: \.self) { day in
+                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, day in
                     Text(day)
                         .font(AppTheme.Font.small)
                         .frame(width: 38)
@@ -492,7 +492,7 @@ struct ReleaseCalendarView: View {
                             if let day = week.days[dayIdx] {
                                 calendarCell(day: day, oklch: accentOKLCH)
                             } else {
-                                RoundedRectangle(cornerRadius: 5)
+                                RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                     .fill(Color.clear)
                                     .frame(width: 38, height: 38)
                             }
@@ -505,13 +505,13 @@ struct ReleaseCalendarView: View {
                 Text("Fewer releases").font(AppTheme.Font.caption2).foregroundStyle(.secondary)
                 let legendColors = Self.legendColors(for: colorScheme)
                 ForEach(0..<5) { i in
-                    RoundedRectangle(cornerRadius: 2)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                         .fill(legendColors[i])
                         .frame(width: 10, height: 10)
                 }
                 Text("More releases").font(AppTheme.Font.caption2).foregroundStyle(.secondary)
             }
-            .padding(.top, 10)
+            .padding(.top, AppTheme.Spacing.small)
         }
         .id(currentDisplayMonth)
         .if(!AppThemeCoordinator.isReducingVisualEffects) {
@@ -692,7 +692,9 @@ struct ReleaseCalendarView: View {
         }
         let sortedDays = groupedByDay.keys.sorted()
         
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
+        // Lazy: day sections are built on demand while scrolling the right pane
+        // instead of eagerly constructing every day's grid at once.
+        LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
             ForEach(sortedDays, id: \.self) { day in
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                     HStack {
@@ -751,7 +753,7 @@ private struct ReleaseThumbnailCard: View {
             
             Text(item.releaseContext)
                 .font(AppTheme.Font.small)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .padding(.vertical, 3.5)
                 .background(accent.opacity(0.12))
                 .foregroundStyle(accent)
@@ -780,7 +782,7 @@ private struct CalendarCellView: View {
 
     var body: some View {
         Button(action: onTap) {
-            RoundedRectangle(cornerRadius: 5)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                 .fill(cellColor)
                 .frame(width: 38, height: 38)
                 .scaleEffect(isHovered ? 1.12 : 1.0)
@@ -797,7 +799,7 @@ private struct CalendarCellView: View {
                             .offset(y: 13)
                     }
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                             .stroke(accent, lineWidth: 2)
                             .padding(-2)
                     }
@@ -806,7 +808,7 @@ private struct CalendarCellView: View {
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .padding(-AppTheme.Spacing.mini / 2)
+        .padding(-AppTheme.Spacing.tiny / 2)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { isHovered = $0 }
         .accessibilityLabel("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(day.items.count) releases")
