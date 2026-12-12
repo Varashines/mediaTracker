@@ -90,7 +90,7 @@
   .day .dn{font-size:21px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin-top:2px}
   .day .ct{font-size:9.5px;color:var(--dim);margin-top:1px}
   .day .dot{width:5px;height:5px;border-radius:50%;background:var(--accent);margin-top:6px;opacity:.85}
-  .day.zero .dot{background:var(--line-strong)}
+  .day.today .dot{background:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
   .day.h1{background:linear-gradient(180deg,rgba(95,127,107,.10),var(--panel) 72%)}
   .day.h2{background:linear-gradient(180deg,rgba(95,127,107,.18),var(--panel) 74%)}
   .day.h3{background:linear-gradient(180deg,rgba(95,127,107,.27),var(--panel) 76%)}
@@ -312,7 +312,7 @@ function renderStrip(){
       <span class="dw">${d.short}</span>
       <span class="dn">${d.n}</span>
       <span class="ct">${count === 0 ? '—' : count}</span>
-      <span class="dot"></span>
+      ${d.today ? '<span class="dot"></span>' : ''}
     </button>`;
   }).join('');
   strip.querySelectorAll('.day').forEach(btn => {
@@ -387,7 +387,7 @@ function renderWeek(){
   }).join('');
 
   if (selected === null) {
-    hint.innerHTML = '<span>Heat shows how many releases each day has · tap a day to filter</span>';
+    hint.innerHTML = '<span>Fill shows how many releases each day has · dot marks today · tap a day to filter</span>';
   } else {
     hint.innerHTML = `<span>Showing ${DAYS[selected].dow} only</span><button class="linkbtn" id="show-all-week">Show all week</button>`;
     document.getElementById('show-all-week')?.addEventListener('click', () => {
