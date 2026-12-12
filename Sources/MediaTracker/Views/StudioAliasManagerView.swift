@@ -57,7 +57,7 @@ struct StudioAliasManagerView: View {
         }
         .foregroundStyle(.tertiary)
         .frame(maxWidth: .infinity)
-        .padding(.vertical, 30)
+        .padding(.vertical, AppTheme.Spacing.xLarge)
     }
 
     @ViewBuilder
@@ -113,8 +113,8 @@ struct StudioAliasManagerView: View {
                     } label: {
                         Text(net)
                             .font(isSelected ? AppTheme.Font.caption : AppTheme.Font.label)
-                            .padding(.horizontal, AppTheme.Spacing.compact)
-                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .padding(.horizontal, AppTheme.Spacing.small)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                             .background(isSelected ? .secondary.opacity(0.15) : AppTheme.Colors.surfaceGhost(for: scheme))
                             .clipShape(Capsule())
                             .overlay {
@@ -135,8 +135,8 @@ struct StudioAliasManagerView: View {
                         Text(showAllNetworks ? "Show Less" : "+\(availableNetworks.count - 20) More")
                             .font(AppTheme.Font.caption)
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, AppTheme.Spacing.compact)
-                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .padding(.horizontal, AppTheme.Spacing.small)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                     }
                     .buttonStyle(.plain)
                 }
@@ -185,7 +185,7 @@ struct StudioAliasManagerView: View {
             HStack {
                 TextField("Group Name (e.g. Disney)", text: $newGroupName)
                     .textFieldStyle(.plain)
-                    .padding(AppTheme.Spacing.compact)
+                    .padding(AppTheme.Spacing.small)
                     .background(AppTheme.Colors.surfaceGhost(for: scheme))
                     .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
                 

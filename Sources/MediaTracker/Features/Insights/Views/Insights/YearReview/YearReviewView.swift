@@ -118,7 +118,7 @@ struct YearReviewView: View {
 
 
 
-                    Spacer().frame(height: AppTheme.Spacing.section)
+                    Spacer().frame(height: AppTheme.Spacing.pageMargin)
                 }
             }
         }
@@ -397,7 +397,7 @@ private struct MonthActivityCard: View {
 
                 LazyVGrid(columns: columns, spacing: 2) {
                     ForEach(days, id: \.self) { date in
-                        RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                             .fill(
                                 ReviewDayCell.fillColor(
                                     minutes: review.activityByDay[date]?.minutes ?? 0,
@@ -522,8 +522,8 @@ private struct YearCalendarSection: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, AppTheme.Spacing.compact)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -531,8 +531,8 @@ private struct YearCalendarSection: View {
             .buttonStyle(.plain)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .padding(.horizontal, -AppTheme.Spacing.mini)
-            .padding(.vertical, -AppTheme.Spacing.compact)
+            .padding(.horizontal, -AppTheme.Spacing.tiny)
+            .padding(.vertical, -AppTheme.Spacing.small)
             .disabled(selectedMonth <= firstReviewMonth)
             .help(selectedMonth <= firstReviewMonth ? "Start of \(review.year) review" : "Previous month")
             .accessibilityLabel("Previous month")
@@ -551,8 +551,8 @@ private struct YearCalendarSection: View {
                     .foregroundStyle(isDaySelected ? AppTheme.Colors.accent : .primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background {
                         Capsule().fill(isDaySelected
                             ? AppTheme.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.12)
@@ -563,7 +563,7 @@ private struct YearCalendarSection: View {
             .buttonStyle(.plain)
             .frame(minWidth: 44, minHeight: 44)
             .contentShape(Rectangle())
-            .padding(.vertical, -AppTheme.Spacing.mini)
+            .padding(.vertical, -AppTheme.Spacing.tiny)
             .help("Show \(monthLabel(selectedMonth)) overview")
             .accessibilityLabel("Show month overview")
             .accessibilityAddTraits(selectedDay == nil ? .isSelected : [])
@@ -575,8 +575,8 @@ private struct YearCalendarSection: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, AppTheme.Spacing.compact)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -584,8 +584,8 @@ private struct YearCalendarSection: View {
             .buttonStyle(.plain)
             .frame(width: 44, height: 44)
             .contentShape(Rectangle())
-            .padding(.horizontal, -AppTheme.Spacing.mini)
-            .padding(.vertical, -AppTheme.Spacing.compact)
+            .padding(.horizontal, -AppTheme.Spacing.tiny)
+            .padding(.vertical, -AppTheme.Spacing.small)
             .disabled(selectedMonth >= lastReviewMonth)
             .help(selectedMonth >= lastReviewMonth ? "Latest available month" : "Next month")
             .accessibilityLabel("Next month")
@@ -657,7 +657,7 @@ private struct YearCalendarSection: View {
                 .font(.system(size: 9, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary.opacity(0.7))
             ForEach([0, 45, 90, 180, 300], id: \.self) { mins in
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                     .fill(ReviewDayCell.fillColor(minutes: mins, colorScheme: colorScheme, accent: AppTheme.Colors.accent))
                     .frame(width: 9, height: 9)
             }
@@ -665,7 +665,7 @@ private struct YearCalendarSection: View {
                 .font(.system(size: 9, weight: .medium, design: .rounded))
                 .foregroundStyle(.secondary.opacity(0.7))
         }
-        .padding(.top, 2)
+        .padding(.top, AppTheme.Spacing.micro)
     }
 
     private func computeWeeks() -> [[Date?]] {
@@ -731,7 +731,7 @@ private struct ReviewDayCell: View {
                 if isSelected {
                     RoundedRectangle(cornerRadius: cellSize * 0.16, style: .continuous)
                         .stroke(colorScheme == .dark ? Color.white.opacity(0.85) : Color.white, lineWidth: 1.5)
-                        .padding(2)
+                        .padding(AppTheme.Spacing.micro)
 
                     Image(systemName: "checkmark")
                         .font(.system(size: cellSize * 0.22, weight: .black))
@@ -751,7 +751,7 @@ private struct ReviewDayCell: View {
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .padding(-AppTheme.Spacing.mini)
+        .padding(-AppTheme.Spacing.tiny)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.microInteraction), value: isHovered)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
         .onHover { isHovered = $0 }
@@ -954,9 +954,9 @@ private struct MonthDetailPanel: View {
                                         .foregroundStyle(AppTheme.Colors.accent)
                                         .frame(width: 42, height: 42)
                                         .background(
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                                                 .fill(AppTheme.Colors.accent.opacity(0.12))
-                                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
+                                                .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -1117,7 +1117,7 @@ private struct DayDetailPanel: View {
                                     PosterTile(title: title, onTap: { onSelectTitle?(title.id) }, width: 56)
                                 }
                             }
-                            .padding(.vertical, AppTheme.Spacing.compact)
+                            .padding(.vertical, AppTheme.Spacing.small)
                         }
                     } else {
                         GeometryReader { geo in
@@ -1141,9 +1141,9 @@ private struct DayDetailPanel: View {
                                         .foregroundStyle(AppTheme.Colors.accent)
                                         .frame(width: 56, height: 84)
                                         .background(
-                                            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                                            RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                                                 .fill(AppTheme.Colors.accent.opacity(0.12))
-                                                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
+                                                .overlay(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous).stroke(AppTheme.Colors.accent.opacity(0.3), lineWidth: 0.5))
                                         )
                                     }
                                     .buttonStyle(.plain)
@@ -1199,7 +1199,7 @@ private struct PosterTile: View {
     var body: some View {
         Button(action: onTap) {
             ZStack(alignment: .topTrailing) {
-                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                     .fill(Color.primary.opacity(0.08))
                     .frame(width: width, height: h)
 
@@ -1212,7 +1212,7 @@ private struct PosterTile: View {
                         fallbackIcon
                     }
                     .frame(width: width, height: h)
-                    .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous))
                 } else {
                     fallbackIcon
                 }
@@ -1220,9 +1220,9 @@ private struct PosterTile: View {
                 tasteBadge
             }
             .frame(width: width, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: 3.5, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous))
             .overlay(
-                RoundedRectangle(cornerRadius: 3.5, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                     .stroke(Color.primary.opacity(0.1), lineWidth: 0.5)
             )
             .scaleEffect(isHovered ? 1.06 : 1.0)
@@ -1292,7 +1292,7 @@ private struct YearReviewSkeleton: View {
                     RoundedRectangle(cornerRadius: AppTheme.Radius.small).fill(Color.primary.opacity(0.06)).frame(width: 200, height: 24)
                     HStack(spacing: 12) {
                         ForEach(0..<3, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV).fill(Color.primary.opacity(0.06)).frame(width: 120, height: 72)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.medium).fill(Color.primary.opacity(0.06)).frame(width: 120, height: 72)
                         }
                     }
                     HStack(spacing: 6) {

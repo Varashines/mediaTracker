@@ -126,7 +126,7 @@ struct TitleSection: View {
                                     Image(systemName: showLogoPicker ? "square.stack.3d.down.right.fill" : "square.stack.3d.down.right")
                                         .font(.system(size: 12, weight: .medium))
                                         .foregroundStyle(.primary)
-                                        .padding(7)
+                                        .padding(AppTheme.Spacing.tiny)
                                         .background {
                                             if showLogoPicker {
                                                 Circle().fill(AppTheme.Colors.surfaceSubtle(for: colorScheme))
@@ -198,7 +198,7 @@ struct TitleSection: View {
                     Text(item.type?.rawValue.uppercased() ?? "")
                         .font(AppTheme.Font.caption2)
                         .kerning(AppTheme.Kerning.wide)
-                        .padding(.horizontal, AppTheme.Spacing.compact)
+                        .padding(.horizontal, AppTheme.Spacing.small)
                         .padding(.vertical, AppTheme.Spacing.micro)
                         .foregroundStyle(accent)
                         .background {
@@ -228,7 +228,7 @@ struct TitleSection: View {
                             }
                         }
                         .padding(.horizontal, AppTheme.Spacing.small)
-                        .padding(.vertical, AppTheme.Spacing.mini)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .foregroundStyle(upcomingAccent.readableForeground)
                         .background {
                             UpcomingEpisodePillSurface(color: upcomingAccent)
@@ -256,7 +256,7 @@ struct TitleSection: View {
                                     .kerning(AppTheme.Kerning.wide)
                             }
                             .padding(.horizontal, AppTheme.Spacing.small)
-                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                             .foregroundStyle(upcomingAccent.readableForeground)
                             .background {
                                 UpcomingEpisodePillSurface(color: upcomingAccent)
@@ -280,7 +280,7 @@ struct TitleSection: View {
                                     .lineLimit(1)
                                     .truncationMode(.tail)
                             }
-                            .padding(.horizontal, AppTheme.Spacing.compact)
+                            .padding(.horizontal, AppTheme.Spacing.small)
                             .padding(.vertical, AppTheme.Spacing.micro)
                             .foregroundStyle(accent)
                             .background {
@@ -315,7 +315,7 @@ struct TitleSection: View {
                             }
                         }
 
-                        VStack(alignment: .leading, spacing: AppTheme.Spacing.compact) {
+                        VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                             HStack(spacing: AppTheme.Spacing.large) {
                                 StatusPicker(item: item, onChange: onStatusChange)
 
@@ -331,7 +331,7 @@ struct TitleSection: View {
                         }
                     }
                     .padding(.horizontal, AppTheme.Spacing.large)
-                    .padding(.vertical, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.small)
                 }
                 .fixedSize(horizontal: true, vertical: false)
             }
@@ -364,8 +364,8 @@ struct TitleSection: View {
                     .foregroundStyle(.tertiary)
             }
             .foregroundStyle(currentMood != nil ? .primary : .secondary)
-            .padding(.horizontal, AppTheme.Spacing.compact)
-            .padding(.vertical, 5)
+            .padding(.horizontal, AppTheme.Spacing.small)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .background(
                 Capsule()
                     .fill(currentMood != nil
@@ -416,7 +416,7 @@ private struct MoodPickerPopover: View {
     private let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 3)
 
     var body: some View {
-        VStack(spacing: AppTheme.Spacing.smallMedium) {
+        VStack(spacing: AppTheme.Spacing.medium) {
             // Header bar
             HStack {
                 HStack(spacing: 5) {
@@ -438,7 +438,7 @@ private struct MoodPickerPopover: View {
                             .font(AppTheme.Font.caption2.weight(.bold))
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, AppTheme.Spacing.tiny)
-                            .padding(.vertical, 3)
+                            .padding(.vertical, AppTheme.Spacing.micro)
                             .background(Capsule().fill(AppTheme.Colors.surfaceGhost(for: colorScheme)))
                     }
                     .buttonStyle(.plain)
@@ -540,7 +540,7 @@ private struct LogoPickerGrid: View {
                     .contentTransition(.numericText())
             }
             .padding(.top, AppTheme.Spacing.medium)
-            .padding(.bottom, AppTheme.Spacing.compact)
+            .padding(.bottom, AppTheme.Spacing.small)
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
@@ -553,13 +553,13 @@ private struct LogoPickerGrid: View {
                         )
                     }
                 }
-                .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                .padding(.horizontal, AppTheme.Spacing.medium)
             }
             .frame(maxHeight: min(CGFloat(options.count) * (60 + 8) + 4, 320))
 
             if isCustom {
                 Divider()
-                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
                     .padding(.vertical, AppTheme.Spacing.micro)
 
                 Button {
@@ -572,16 +572,16 @@ private struct LogoPickerGrid: View {
                             .font(AppTheme.Font.caption)
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .frame(maxWidth: .infinity)
                     .background(
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                             .fill(AppTheme.Colors.surfaceGhost(for: colorScheme))
                     )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, AppTheme.Spacing.compact)
+                .padding(.horizontal, AppTheme.Spacing.small)
                 .padding(.bottom, AppTheme.Spacing.tiny)
             }
         }

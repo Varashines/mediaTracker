@@ -84,9 +84,9 @@ struct EpisodeShareCardView: View {
             .padding(AppTheme.Spacing.grid)
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(
                     LinearGradient(
                         colors: [
@@ -138,11 +138,11 @@ struct EpisodeShareCardView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 24, height: 24)
-                        .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous))
                         .shadow(color: themeColor.opacity(0.4), radius: 4, x: 0, y: 2)
                 } else {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(themeColor.opacity(0.22))
                             .frame(width: 24, height: 24)
                         Image(systemName: "sparkles.tv")
@@ -169,7 +169,7 @@ struct EpisodeShareCardView: View {
                     .kerning(0.8)
             }
             .foregroundStyle(.white)
-            .padding(.horizontal, AppTheme.Spacing.compact)
+            .padding(.horizontal, AppTheme.Spacing.small)
             .padding(.vertical, AppTheme.Spacing.micro)
             .background(
                 Capsule()
@@ -204,7 +204,7 @@ struct EpisodeShareCardView: View {
                     .lineLimit(3)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(.top, 2)
+                    .padding(.top, AppTheme.Spacing.micro)
             }
 
             footer
@@ -279,7 +279,7 @@ struct EpisodeShareCardView: View {
                 }
                 .foregroundStyle(.white)
                 .padding(.horizontal, AppTheme.Spacing.small)
-                .padding(.vertical, AppTheme.Spacing.mini)
+                .padding(.vertical, AppTheme.Spacing.tiny)
                 .background(Capsule().fill(Color.semanticGreen(for: .dark).opacity(0.40)))
                 .overlay(Capsule().stroke(Color.semanticGreen(for: .dark).opacity(0.70), lineWidth: 1))
             } else {
@@ -288,7 +288,7 @@ struct EpisodeShareCardView: View {
                     .kerning(1.0)
                     .foregroundStyle(.white.opacity(0.75))
                     .padding(.horizontal, AppTheme.Spacing.small)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(Capsule().fill(.black.opacity(0.28)))
                     .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
             }

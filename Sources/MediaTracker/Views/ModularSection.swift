@@ -16,7 +16,7 @@ struct ModularSection<Content: View>: View {
                     Image(systemName: icon)
                         .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(effectiveColor.highContrastAccent(colorScheme: colorScheme))
-                        .padding(5)
+                        .padding(AppTheme.Spacing.micro)
                         .background(
                             Circle()
                                 .fill(effectiveColor.opacity(colorScheme == .dark ? 0.25 : 0.18))

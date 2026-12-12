@@ -106,7 +106,7 @@ struct ContinueWatchingCarousel: View {
                 filterPill(option)
             }
         }
-        .padding(3)
+        .padding(AppTheme.Spacing.micro)
         .background {
             Capsule().fill(AppTheme.Colors.cardFill(for: colorScheme))
         }
@@ -134,8 +134,8 @@ struct ContinueWatchingCarousel: View {
                     .font(AppTheme.Font.caption2)
             }
             .foregroundStyle(isSelected ? AppTheme.Colors.accent.readableForeground : (isHovered ? Color.primary : Color.secondary))
-            .padding(.horizontal, AppTheme.Spacing.compact)
-            .padding(.vertical, 5)
+            .padding(.horizontal, AppTheme.Spacing.small)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .background {
                 if isSelected {
                     Capsule()

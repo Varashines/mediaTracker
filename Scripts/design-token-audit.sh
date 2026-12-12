@@ -15,7 +15,7 @@ BUDGET_FILE="$ROOT/Scripts/design-token-budget.txt"
 
 # AppTheme defines the tokens; it is the one place raw values belong.
 count_pattern() {
-  grep -rEho "$1" "$SRC" --include='*.swift' --exclude='AppTheme.swift' | wc -l | tr -d ' '
+  (grep -rEho "$1" "$SRC" --include='*.swift' --exclude='AppTheme.swift' || true) | wc -l | tr -d ' '
 }
 
 padding=$(count_pattern '\.padding\([^)]*[0-9][^)]*\)')

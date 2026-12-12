@@ -2,30 +2,25 @@ import SwiftUI
 
 /// UI Standardization - Centralized Design System
 struct AppTheme {
+    /// Canonical spacing scale: 4 · 8 · 12 · 16 · 20 · 24 · 32 · 40.
+    /// The old 6/10/14/25/35 one-offs were folded into the nearest step.
     struct Spacing {
         static let micro: CGFloat = 4
-        static let mini: CGFloat = 6
         static let tiny: CGFloat = 8
-        static let compact: CGFloat = 10
         static let small: CGFloat = 12
-        static let smallMedium: CGFloat = 14
         static let medium: CGFloat = 16
+        static let grid: CGFloat = 20
         static let large: CGFloat = 24
         static let xLarge: CGFloat = 32
-        static let section: CGFloat = 40
         static let pageMargin: CGFloat = 40
-        static let grid: CGFloat = 20
-        static let sectionGap: CGFloat = 35
-        static let cardGap: CGFloat = 25
     }
 
+    /// Canonical radii: 4 · 8 · 12 · 20 · 24.
     struct Radius {
         static let micro: CGFloat = 4
         static let small: CGFloat = 8
-        static let appleTV: CGFloat = 10
         static let medium: CGFloat = 12
         static let large: CGFloat = 20
-        static let xl: CGFloat = 28
         static let card: CGFloat = 24
     }
 
@@ -47,7 +42,7 @@ struct AppTheme {
             switch availableWidth {
             case ..<1_000: return Spacing.large
             case 1_000..<1_500: return Spacing.pageMargin
-            default: return Spacing.section * 1.5
+            default: return Spacing.pageMargin * 1.5
             }
         }
     }

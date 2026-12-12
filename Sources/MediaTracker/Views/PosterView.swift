@@ -71,7 +71,7 @@ struct PosterView: View {
                  .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovering)
                 .overlay(alignment: .topLeading) {
                     SmartBadgeView(item: item)
-                        .padding(AppTheme.Spacing.smallMedium)
+                        .padding(AppTheme.Spacing.medium)
                 }
                 .overlay(alignment: .topTrailing) {
                     if hasLoadedPosterOptions && posterOptions.count > 1 {
@@ -81,7 +81,7 @@ struct PosterView: View {
                             Image(systemName: showPicker ? "square.stack.3d.down.right.fill" : "square.stack.3d.down.right")
                                 .font(.system(size: 12, weight: .medium))
                                 .foregroundStyle(showPicker ? Color.primary : .primary)
-                                .padding(7)
+                                .padding(AppTheme.Spacing.tiny)
                                 .background {
                                     if showPicker {
                                         Circle().fill(Color.primary.opacity(0.12))
@@ -101,7 +101,7 @@ struct PosterView: View {
                         .opacity((isHovering || showPicker) ? 1 : 0.55)
                         .scaleEffect((isHovering || showPicker) ? 1 : 0.92)
                         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.fade), value: isHovering || showPicker)
-                        .padding(AppTheme.Spacing.compact)
+                        .padding(AppTheme.Spacing.small)
                         .popover(isPresented: $showPicker) {
                             PosterPickerGrid(
                                 options: posterOptions,
@@ -172,7 +172,7 @@ private struct PosterPickerGrid: View {
                     .contentTransition(.numericText())
             }
             .padding(.top, AppTheme.Spacing.medium)
-            .padding(.bottom, AppTheme.Spacing.compact)
+            .padding(.bottom, AppTheme.Spacing.small)
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 10) {
@@ -186,13 +186,13 @@ private struct PosterPickerGrid: View {
                         )
                     }
                 }
-                .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                .padding(.horizontal, AppTheme.Spacing.medium)
             }
             .frame(maxHeight: min(CGFloat((options.count + 2) / 3) * (thumbnailSize.height + 10) + 4, 360))
 
             if isCustom {
                 Divider()
-                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
                     .padding(.vertical, AppTheme.Spacing.micro)
 
                 Button {
@@ -205,16 +205,16 @@ private struct PosterPickerGrid: View {
                             .font(AppTheme.Font.settingsSubtitle)
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .frame(maxWidth: .infinity)
                     .background(
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                             .fill(Color.primary.opacity(0.04))
                     )
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, AppTheme.Spacing.compact)
+                .padding(.horizontal, AppTheme.Spacing.small)
                 .padding(.bottom, AppTheme.Spacing.tiny)
             }
         }
@@ -254,7 +254,7 @@ private struct PosterThumbnail: View {
                                 .foregroundStyle(AppTheme.Colors.accent.readableForeground)
                         }
                         .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                        .padding(AppTheme.Spacing.mini)
+                        .padding(AppTheme.Spacing.tiny)
                         .transition(.scale.combined(with: .opacity))
                     }
                 }
@@ -317,7 +317,7 @@ private struct RewatchMultiplierBadge: View {
             Text("×\(completedCount)")
                 .font(AppTheme.Font.caption)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 7)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .padding(.vertical, 3.5)
             .background {
                 Capsule()

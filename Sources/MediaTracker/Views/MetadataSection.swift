@@ -90,7 +90,7 @@ struct MetadataSection: View {
                 .font(AppTheme.Font.bodyBold.monospacedDigit())
                 .foregroundStyle(.primary)
         }
-        .padding(.horizontal, 9)
+        .padding(.horizontal, AppTheme.Spacing.tiny)
         .padding(.vertical, AppTheme.Spacing.micro)
         .background {
             Capsule()

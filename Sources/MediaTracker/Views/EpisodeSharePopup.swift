@@ -174,9 +174,9 @@ struct EpisodeSharePopup: View {
                 .aspectRatio(contentMode: .fill)
                 .frame(height: 76)
                 .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                         .stroke(
                             isSelected ? AppTheme.Colors.accent : Color.primary.opacity(0.12),
                             lineWidth: isSelected ? 2 : 1
@@ -250,8 +250,8 @@ struct EpisodeSharePopup: View {
                     .kerning(0.7)
             }
             .foregroundStyle(isOn ? .white : .secondary)
-            .padding(.horizontal, AppTheme.Spacing.compact)
-            .padding(.vertical, AppTheme.Spacing.mini)
+            .padding(.horizontal, AppTheme.Spacing.small)
+            .padding(.vertical, AppTheme.Spacing.tiny)
             .background(
                 Capsule().fill(isOn ? AppTheme.Colors.accent : Color.primary.opacity(0.06))
             )
@@ -295,8 +295,8 @@ struct EpisodeSharePopup: View {
             Label("Share Card", systemImage: "square.and.arrow.up")
                 .font(AppTheme.Font.bodyBold)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 22)
-                .padding(.vertical, AppTheme.Spacing.compact)
+                .padding(.horizontal, AppTheme.Spacing.large)
+                .padding(.vertical, AppTheme.Spacing.small)
                 .background(Capsule().fill(AppTheme.Colors.accent))
         }
         .buttonStyle(.plain)

@@ -46,8 +46,8 @@ struct TrendingPosterCard: View, Equatable {
                     .font(AppTheme.Font.caption)
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .padding(.horizontal, AppTheme.Spacing.compact)
-                    .padding(.vertical, 5)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.micro)
                     .background(
                         AppThemeCoordinator.isReducingVisualEffects
                             ? AnyShapeStyle(Color.black.opacity(0.55))

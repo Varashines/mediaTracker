@@ -340,7 +340,7 @@ struct ImportWizardSheet: View {
                             Image(systemName: selectedStrategy == strategy ? "largecircle.fill.circle" : "circle")
                                 .font(.system(size: 18))
                                 .foregroundStyle(selectedStrategy == strategy ? AnyShapeStyle(AppTheme.Colors.accent) : AnyShapeStyle(HierarchicalShapeStyle.tertiary))
-                                .padding(.top, 2)
+                                .padding(.top, AppTheme.Spacing.micro)
 
                             VStack(alignment: .leading, spacing: 2) {
                                 Text(strategy.title)

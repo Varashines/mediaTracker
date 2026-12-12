@@ -48,7 +48,7 @@ struct StatusPicker: View {
                     .disabled(hasActiveCycle)
                 }
             } label: {
-                HStack(spacing: AppTheme.Spacing.mini) {
+                HStack(spacing: AppTheme.Spacing.tiny) {
                     Image(systemName: currentState.iconName)
                         .symbolEffect(.bounce, value: currentState)
                         .font(AppTheme.Font.label)
@@ -59,7 +59,7 @@ struct StatusPicker: View {
                         .opacity(0.5)
                 }
                 .padding(.horizontal, AppTheme.Spacing.small)
-                .padding(.vertical, AppTheme.Spacing.mini)
+                .padding(.vertical, AppTheme.Spacing.tiny)
                 .foregroundStyle(accent.readableForeground)
                 .background {
                     // Flat accent fill — material blur on the status capsule

@@ -110,9 +110,9 @@ struct YearReviewShareCardView: View {
             .padding(.vertical, AppTheme.Spacing.xLarge)
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(accent.opacity(0.45), lineWidth: 1)
         }
         .environment(\.colorScheme, .dark)
@@ -223,7 +223,7 @@ struct YearReviewShareCardView: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, minHeight: 34)
                             .padding(.horizontal, AppTheme.Spacing.tiny)
-                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                             .background(.white.opacity(0.07), in: Capsule())
                     }
                 }

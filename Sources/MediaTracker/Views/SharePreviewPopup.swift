@@ -228,7 +228,7 @@ struct SharePreviewPopup: View {
                                                 .font(.system(size: 15, weight: .bold))
                                                 .foregroundStyle(.white, AppTheme.Colors.accent)
                                                 .background(Circle().fill(.white).frame(width: 13, height: 13))
-                                                .padding(3)
+                                                .padding(AppTheme.Spacing.micro)
                                         }
                                     }
                                     .overlay(
@@ -238,7 +238,7 @@ struct SharePreviewPopup: View {
                                     .accessibilityAddTraits(isSelected ? .isSelected : [])
                                 }
                             }
-                            .padding(.vertical, 2)
+                            .padding(.vertical, AppTheme.Spacing.micro)
                             .padding(.trailing, AppTheme.Spacing.micro)
                         }
                         .frame(height: 410)
@@ -318,8 +318,8 @@ struct SharePreviewPopup: View {
             Label("Share Card", systemImage: "square.and.arrow.up")
                 .font(AppTheme.Font.bodyBold)
                 .foregroundStyle(.white)
-                .padding(.horizontal, 22)
-                .padding(.vertical, AppTheme.Spacing.compact)
+                .padding(.horizontal, AppTheme.Spacing.large)
+                .padding(.vertical, AppTheme.Spacing.small)
                 .background(Capsule().fill(AppTheme.Colors.accent))
         }
         .buttonStyle(.plain)

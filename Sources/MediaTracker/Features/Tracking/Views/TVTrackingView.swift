@@ -271,8 +271,8 @@ private struct SeasonTab: View {
                     }
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.smallMedium)
-            .padding(.vertical, 7)
+            .padding(.horizontal, AppTheme.Spacing.medium)
+            .padding(.vertical, AppTheme.Spacing.tiny)
             .background {
                 Capsule()
                     .fill(
@@ -438,7 +438,7 @@ private struct SeasonSection: View {
                     guard canRateSeason else { return }
                     showTastePopover.toggle()
                 } label: {
-                    HStack(spacing: AppTheme.Spacing.mini) {
+                    HStack(spacing: AppTheme.Spacing.tiny) {
                         if let icon = effectiveTasteIcon {
                             Image(systemName: icon)
                                 .font(AppTheme.Font.caption)
@@ -494,7 +494,7 @@ private struct SeasonSection: View {
                                     Text("\(rangeStart)-\(rangeEnd)")
                                         .font(.system(size: 12, weight: isSelected ? .bold : .medium, design: .rounded))
                                         .padding(.horizontal, AppTheme.Spacing.small)
-                                        .padding(.vertical, AppTheme.Spacing.mini)
+                                        .padding(.vertical, AppTheme.Spacing.tiny)
                                         .foregroundStyle(isSelected ? accent : .secondary)
                                         .background(
                                             Capsule()
@@ -526,8 +526,8 @@ private struct SeasonSection: View {
                             Text("Set Dates")
                         }
                         .font(AppTheme.Font.caption)
-                        .padding(.horizontal, AppTheme.Spacing.compact)
-                        .padding(.vertical, AppTheme.Spacing.mini)
+                        .padding(.horizontal, AppTheme.Spacing.small)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(accent.opacity(colorScheme == .dark ? 0.12 : 0.08))
                         .foregroundStyle(accent)
                         .clipShape(Capsule())
@@ -560,7 +560,7 @@ private struct SeasonSection: View {
                     }
                     .font(AppTheme.Font.caption)
                     .padding(.horizontal, AppTheme.Spacing.small)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background(
                         isAllWatched
                             ? accent.opacity(colorScheme == .dark ? 0.1 : 0.05)
@@ -853,7 +853,7 @@ private struct SeasonSection: View {
                 .controlSize(.small)
             }
         }
-        .padding(AppTheme.Spacing.smallMedium)
+        .padding(AppTheme.Spacing.medium)
         .frame(width: 260)
     }
 
@@ -941,7 +941,7 @@ private struct EpisodeCube: View {
             } label: {
                 HStack(spacing: 0) {
                     // Left accent bar
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro, style: .continuous)
                         .fill(episode.isWatched ? green : Color.blue)
                         .frame(width: 3.5)
                         .padding(.vertical, AppTheme.Spacing.grid)
@@ -986,10 +986,10 @@ private struct EpisodeCube: View {
                             }
                         }
                         .font(AppTheme.Font.caption2)
-                        .padding(.top, 5)
+                        .padding(.top, AppTheme.Spacing.micro)
                     }
-                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
-                    .padding(.vertical, 18)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
+                    .padding(.vertical, AppTheme.Spacing.grid)
                 }
                 .frame(maxWidth: .infinity, minHeight: 110)
                 .background {
@@ -1173,8 +1173,8 @@ private struct EpisodeCube: View {
                         .accessibilityLabel("Change watch date")
                         .contentShape(Rectangle())
                     }
-                    .padding(.horizontal, AppTheme.Spacing.mini)
-                    .padding(.vertical, 3)
+                    .padding(.horizontal, AppTheme.Spacing.tiny)
+                    .padding(.vertical, AppTheme.Spacing.micro)
                     .background(green.opacity(0.12))
                     .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.micro))
                 }
@@ -1216,7 +1216,7 @@ private struct EpisodeCube: View {
                         .font(AppTheme.Font.caption2)
                         .foregroundStyle(.white)
                         .padding(.horizontal, AppTheme.Spacing.small)
-                        .padding(.vertical, AppTheme.Spacing.mini)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(Capsule().fill(accent))
                 }
                 .buttonStyle(.plain)
@@ -1224,9 +1224,9 @@ private struct EpisodeCube: View {
                 .help("Share this episode")
                 .accessibilityLabel("Share episode")
             }
-            .padding(.top, 2)
+            .padding(.top, AppTheme.Spacing.micro)
         }
-        .padding(AppTheme.Spacing.smallMedium)
+        .padding(AppTheme.Spacing.medium)
         .frame(width: 280)
         .frame(maxHeight: 220)
     }

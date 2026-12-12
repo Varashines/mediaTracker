@@ -54,8 +54,8 @@ struct ForYouCompactCard: View, Equatable {
                                 .truncationMode(.tail)
                                 .foregroundStyle(.white)
                         }
-                        .padding(.horizontal, AppTheme.Spacing.compact)
-                        .padding(.vertical, 5)
+                        .padding(.horizontal, AppTheme.Spacing.small)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                         .background {
                             Capsule()
                                 .fill(
@@ -137,7 +137,7 @@ struct ForYouCompactCard: View, Equatable {
             }
         }
         .frame(width: cardWidth, height: cardHeight)
-        .cardHoverChrome(radius: AppTheme.Radius.appleTV, isHovered: isHovered, suppressEffects: isFastScrolling)
+        .cardHoverChrome(radius: AppTheme.Radius.medium, isHovered: isHovered, suppressEffects: isFastScrolling)
         .scaleEffect(AppThemeCoordinator.isReducingVisualEffects ? 1 : (isHovered ? 1.02 : 1.0))
         .onHover { isHovered = $0 }
         .onChange(of: isFastScrolling) { _, fast in

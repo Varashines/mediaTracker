@@ -693,7 +693,7 @@ private struct CloudSyncFailureBanner: View {
                 .accessibilityLabel("Dismiss sync error")
                 .help("Dismiss sync error")
             }
-            .padding(.horizontal, AppTheme.Spacing.smallMedium)
+            .padding(.horizontal, AppTheme.Spacing.medium)
             .padding(.vertical, AppTheme.Spacing.small)
             .background(AppTheme.Colors.cardFill(for: colorScheme).opacity(0.96))
             .overlay(alignment: .bottom) {

@@ -265,14 +265,14 @@ struct HomeViewSections: View {
                     }
                 }
             } label: {
-                HStack(spacing: AppTheme.Spacing.mini) {
+                HStack(spacing: AppTheme.Spacing.tiny) {
                     Image(systemName: icon)
                         .font(AppTheme.Font.caption2)
                     Text(label)
                         .font(AppTheme.Font.caption)
                 }
                 .padding(.horizontal, AppTheme.Spacing.small)
-                .padding(.vertical, AppTheme.Spacing.mini)
+                .padding(.vertical, AppTheme.Spacing.tiny)
                  .background {
                      Capsule()
                          .fill(isActive ? AppTheme.Colors.accent : (hoveredPill == section ? AppTheme.Colors.surfaceMuted(for: scheme) : AppTheme.Colors.surfaceSubtle(for: scheme)))

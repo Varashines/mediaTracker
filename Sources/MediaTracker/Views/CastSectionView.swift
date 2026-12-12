@@ -21,7 +21,7 @@ struct CastRevealPill: View {
                 .font(AppTheme.Font.bodyBold)
                 .foregroundStyle(themeColor.highContrastAccent(colorScheme: colorScheme))
                 .padding(.horizontal, AppTheme.Spacing.small)
-                .padding(.vertical, AppTheme.Spacing.mini)
+                .padding(.vertical, AppTheme.Spacing.tiny)
                 .background(
                     Capsule()
                         .fill(themeColor.opacity(colorScheme == .dark ? 0.15 : 0.10))
@@ -63,7 +63,7 @@ struct CastSectionView: View {
                     }
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.compact)
+            .padding(.horizontal, AppTheme.Spacing.small)
             .padding(.vertical, AppTheme.Spacing.small)
             .scrollTargetLayout()
         }

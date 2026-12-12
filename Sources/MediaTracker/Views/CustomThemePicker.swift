@@ -21,7 +21,7 @@ private struct SegmentPicker: View {
                         onSelect(option.id)
                     }
                 } label: {
-                    HStack(spacing: AppTheme.Spacing.mini) {
+                    HStack(spacing: AppTheme.Spacing.tiny) {
                         Image(systemName: option.icon)
                             .font(AppTheme.Font.caption)
                         Text(option.label)
@@ -29,7 +29,7 @@ private struct SegmentPicker: View {
                     }
                     .foregroundStyle(.secondary)
                     .frame(height: 28)
-                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.horizontal, AppTheme.Spacing.medium)
                     .background {
                         ZStack {
                             if isSelected {

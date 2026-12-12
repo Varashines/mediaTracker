@@ -189,8 +189,8 @@ struct InsightsView: View {
                             )
                             .font(AppTheme.Font.bodyBold)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, AppTheme.Spacing.compact)
+                            .padding(.horizontal, AppTheme.Spacing.large)
+                            .padding(.vertical, AppTheme.Spacing.small)
                             .background(Capsule().fill(AppTheme.Colors.accent))
                         }
                         .buttonStyle(.plain)

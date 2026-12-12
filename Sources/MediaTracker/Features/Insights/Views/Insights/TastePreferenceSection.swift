@@ -58,7 +58,7 @@ private struct TastePreferenceRow: View {
             ZStack {
                 if let url = logoURL {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(Color.white)
                             .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
                         CachedImage(url: url, targetSize: .networkLogo, priority: .low) { _ in
@@ -68,7 +68,7 @@ private struct TastePreferenceRow: View {
                         }
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 40, height: 22)
-                        .padding(3)
+                        .padding(AppTheme.Spacing.micro)
                     }
                     .frame(width: 48, height: 30)
                 } else {
