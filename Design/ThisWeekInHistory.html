@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>This Week in History — native design explorations</title>
+<title>This Week in History — design</title>
 <style>
   :root{
     --bg-a:#F7F4EC; --bg-b:#EDF1E8; --bg-c:#F6EFEC;
@@ -12,10 +12,7 @@
     --line:rgba(31,38,30,.075); --line-strong:rgba(31,38,30,.12);
     --text:#1B1F1A; --muted:#6D746A; --dim:#949B91;
     --accent:#5F7F6B; --accent-deep:#48624F; --accent-soft:rgba(95,127,107,.14);
-    --gold:#D6A23E; --purple:#8B5CF6; --teal:#1FA79A; --green:#3FA35B; --red:#E1554F;
-    --shadow:0 18px 40px rgba(45,55,40,.10);
     --shadow-sm:0 8px 22px rgba(45,55,40,.08);
-    --r-card:24px; --r-md:16px; --r-sm:10px;
   }
   [data-theme="dark"]{
     --bg-a:#171915; --bg-b:#1A1D19; --bg-c:#1C1817;
@@ -24,7 +21,6 @@
     --line:rgba(255,255,255,.075); --line-strong:rgba(255,255,255,.13);
     --text:#F1F3EE; --muted:#A8AFA4; --dim:#747B71;
     --accent:#8FB89C; --accent-deep:#6F9B7E; --accent-soft:rgba(143,184,156,.15);
-    --shadow:0 20px 50px rgba(0,0,0,.35);
     --shadow-sm:0 10px 26px rgba(0,0,0,.28);
   }
   *{box-sizing:border-box}
@@ -54,243 +50,94 @@
   .brand b{font-size:13px;font-weight:650}
   .group{font-size:9.5px;letter-spacing:.11em;color:var(--dim);text-transform:uppercase;padding:14px 10px 6px}
   .nav{display:flex;flex-direction:column;gap:2px}
-  .nav a{
-    display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;text-decoration:none;
-    color:var(--muted);font-size:12.5px;line-height:1
-  }
+  .nav a{display:flex;align-items:center;gap:10px;padding:7px 10px;border-radius:9px;text-decoration:none;color:var(--muted);font-size:12.5px;line-height:1}
   .nav a:hover{background:rgba(95,127,107,.08);color:var(--text)}
   .nav a.on{background:var(--accent);color:#fff;box-shadow:0 6px 14px rgba(72,98,79,.24)}
   .nav a.on .ic{color:#fff}
   .nav .ic{width:15px;text-align:center;font-size:12px;opacity:.85}
   .nav .count{margin-left:auto;font-size:10px;opacity:.7}
-  /* ---------------- main ---------------- */
-  .main{padding:16px 34px 70px;min-width:0}
+  /* ---------------- shell ---------------- */
+  .main{padding:16px 34px 80px;min-width:0}
   .topbar{display:flex;align-items:center;gap:12px;padding:4px 0 22px}
   .topbar h1{font-size:15px;margin:0 0 0 6px;font-weight:600;letter-spacing:-.01em}
   .topbar .spacer{flex:1}
-  .iconbtn{
-    width:34px;height:34px;border-radius:999px;border:1px solid var(--line);background:var(--panel);
-    color:var(--muted);cursor:pointer;font-size:13px;
-  }
+  .iconbtn{width:34px;height:34px;border-radius:999px;border:1px solid var(--line);background:var(--panel);color:var(--muted);cursor:pointer;font-size:13px}
   .iconbtn:hover{color:var(--text);border-color:var(--line-strong)}
-  .search{
-    width:300px;height:36px;border-radius:999px;border:1px solid var(--line);background:var(--panel);
-    display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--dim);font-size:12px
-  }
-  /* ---------------- page header ---------------- */
-  .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:22px}
-  .page-head .eyebrow{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
-  .page-head h2{
-    font-size:clamp(28px,3.4vw,42px);line-height:1.02;margin:0;letter-spacing:-.035em;font-weight:800;
-  }
+  .search{width:300px;height:36px;border-radius:999px;border:1px solid var(--line);background:var(--panel);display:flex;align-items:center;gap:8px;padding:0 14px;color:var(--dim);font-size:12px}
+  /* ---------------- page head ---------------- */
+  .page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:20px;flex-wrap:wrap;margin-bottom:24px}
+  .eyebrow{font-size:10px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin-bottom:7px}
+  .page-head h2{font-size:clamp(28px,3.4vw,42px);line-height:1.02;margin:0;letter-spacing:-.035em;font-weight:800}
   .page-head .sub{color:var(--muted);font-size:13px;margin-top:8px}
   .weekctl{display:flex;align-items:center;gap:8px}
-  .weekpill{
-    display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:999px;
-    background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow-sm)
-  }
+  .weekpill{display:flex;align-items:center;gap:12px;padding:8px 12px;border-radius:999px;background:var(--panel);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
   .weekpill .r{font-weight:650;font-size:12.5px}
   .weekpill button{border:0;background:transparent;color:var(--muted);cursor:pointer;font-size:15px;padding:0 4px}
-  .chip-today{
-    padding:8px 12px;border-radius:999px;background:var(--accent-soft);color:var(--accent-deep);
-    font-size:12px;font-weight:650;border:1px solid transparent
+  /* ---------------- week strip (calendar-inspired) ---------------- */
+  .strip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+  .day{
+    appearance:none;font:inherit;color:inherit;text-align:center;cursor:pointer;
+    padding:12px 8px 11px;border-radius:14px;border:1px solid var(--line);
+    background:var(--panel);box-shadow:var(--shadow-sm);
+    transition:transform .12s,border-color .12s,box-shadow .12s,background .12s;
+    display:flex;flex-direction:column;align-items:center;gap:2px
   }
-  [data-theme="dark"] .chip-today{color:var(--accent)}
-  /* ---------------- stat cards (Stats-inspired) ---------------- */
-  .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:26px}
-  .stat{
-    padding:16px 16px 15px;border-radius:var(--r-md);border:1px solid rgba(255,255,255,.5);
-    background:var(--panel);box-shadow:var(--shadow-sm);position:relative;overflow:hidden
-  }
-  .stat:before{content:"";position:absolute;inset:0;opacity:.55;pointer-events:none}
-  .stat.t1:before{background:linear-gradient(135deg,#FBE7EC,transparent 70%)}
-  .stat.t2:before{background:linear-gradient(135deg,#FCEAD9,transparent 70%)}
-  .stat.t3:before{background:linear-gradient(135deg,#DDF3F2,transparent 70%)}
-  .stat.t4:before{background:linear-gradient(135deg,#EFE6FB,transparent 70%)}
-  [data-theme="dark"] .stat:before{opacity:.16}
-  .stat .k{position:relative;font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);display:flex;gap:7px;align-items:center}
-  .stat .k .em{font-size:13px}
-  .stat .v{position:relative;margin-top:7px;font-size:27px;font-weight:800;letter-spacing:-.03em;line-height:1}
-  .stat .v small{font-size:12px;font-weight:600;color:var(--muted);letter-spacing:0;margin-left:4px}
-  .stat .d{position:relative;margin-top:6px;font-size:10.5px;color:var(--dim)}
-  /* ---------------- variant tabs ---------------- */
-  .tabs{display:flex;gap:6px;margin:0 0 22px;padding:4px;background:var(--panel);border:1px solid var(--line);border-radius:999px;width:max-content}
-  .tabs button{
-    border:0;background:transparent;color:var(--muted);font:inherit;font-size:11.5px;cursor:pointer;
-    padding:7px 13px;border-radius:999px
-  }
-  .tabs button.on{background:var(--card-solid);color:var(--text);box-shadow:0 2px 8px rgba(40,50,35,.08)}
-  /* ---------------- posters ---------------- */
-  .poster{
-    position:relative;border-radius:var(--r-sm);overflow:hidden;flex:0 0 auto;
+  .day:hover{transform:translateY(-1px);border-color:var(--line-strong)}
+  .day .dw{font-size:9px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .day .dn{font-size:21px;font-weight:800;letter-spacing:-.03em;line-height:1.1;margin-top:2px}
+  .day .ct{font-size:9.5px;color:var(--dim);margin-top:1px}
+  .day .dot{width:5px;height:5px;border-radius:50%;background:var(--accent);margin-top:6px;opacity:.85}
+  .day.zero .dot{background:var(--line-strong)}
+  .day.h1{background:linear-gradient(180deg,rgba(95,127,107,.10),var(--panel) 72%)}
+  .day.h2{background:linear-gradient(180deg,rgba(95,127,107,.18),var(--panel) 74%)}
+  .day.h3{background:linear-gradient(180deg,rgba(95,127,107,.27),var(--panel) 76%)}
+  .day.h4{background:linear-gradient(180deg,rgba(95,127,107,.36),var(--panel) 78%)}
+  .day.today .dn{color:var(--accent-deep)}
+  [data-theme="dark"] .day.today .dn{color:var(--accent)}
+  .day.sel{box-shadow:0 0 0 2px var(--accent), var(--shadow-sm);border-color:transparent;background:var(--card-solid)}
+  .day.sel .dw{color:var(--accent-deep)}
+  [data-theme="dark"] .day.sel .dw{color:var(--accent)}
+  .striphint{font-size:11px;color:var(--dim);margin:10px 2px 28px}
+  /* ---------------- selected day ---------------- */
+  .dayhead .kicker{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-deep);font-weight:700}
+  [data-theme="dark"] .dayhead .kicker{color:var(--accent)}
+  .dayhead h3{font-size:38px;line-height:1.02;margin:8px 0 5px;letter-spacing:-.035em;font-weight:800}
+  .dayhead .cap{color:var(--muted);font-size:12px;margin-bottom:20px}
+  /* list: the only grouping is the day title above it */
+  .list{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow-sm)}
+  .row{display:flex;align-items:center;gap:14px;padding:13px 16px;border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .row:hover{background:var(--card-solid)}
+  .thumb{
+    width:48px;height:70px;border-radius:8px;flex:0 0 auto;position:relative;overflow:hidden;
     background:
-      radial-gradient(130% 90% at 18% -10%, hsl(var(--h) 62% 68% / .85), transparent 58%),
-      radial-gradient(100% 80% at 90% 110%, hsl(calc(var(--h) + 28) 55% 30% / .9), transparent 62%),
-      linear-gradient(160deg, hsl(var(--h) 42% 38%), hsl(var(--h) 48% 13%));
-    box-shadow:inset 0 0 0 1px rgba(255,255,255,.18), 0 8px 20px rgba(30,40,25,.18);
+      radial-gradient(130% 90% at 18% -10%, hsl(var(--h) 62% 66% / .85), transparent 58%),
+      linear-gradient(160deg, hsl(var(--h) 42% 36%), hsl(var(--h) 48% 12%));
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)
   }
-  .poster:after{
-    content:"";position:absolute;inset:0;
-    background:
-      repeating-linear-gradient(115deg, rgba(255,255,255,.05) 0 2px, transparent 2px 5px),
-      linear-gradient(to top, rgba(0,0,0,.42), transparent 55%);
-    mix-blend-mode:soft-light;
-  }
-  .poster .word{
-    position:absolute;left:10px;right:10px;bottom:9px;color:#fff;font-weight:800;letter-spacing:-.02em;
-    font-size:13px;line-height:1.05;text-shadow:0 2px 10px rgba(0,0,0,.35);
-    display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden
-  }
-  .poster .glyph{
-    position:absolute;right:8px;top:4px;font-size:44px;font-weight:900;color:rgba(255,255,255,.16);
-    letter-spacing:-.06em;line-height:1
-  }
-  .age{
-    position:absolute;left:8px;top:8px;z-index:2;display:flex;align-items:baseline;gap:3px;
-    padding:3px 8px;border-radius:999px;color:#fff;font-size:10px;font-weight:750;
-    backdrop-filter:blur(8px);background:rgba(20,24,18,.42);border:1px solid rgba(255,255,255,.22)
-  }
-  .age b{font-size:11.5px}
-  .age.gold{background:rgba(214,162,62,.9)}
-  .age.purple{background:rgba(139,92,246,.88)}
-  .age.teal{background:rgba(31,167,154,.9)}
-  .age.green{background:rgba(63,163,91,.9)}
-  .age.amber{background:rgba(214,162,62,.9)}
-  /* ---------------- variant: week strip + years ---------------- */
-  .weekstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
-  .strip-cell{
-    position:relative;text-align:left;padding:12px 12px 11px;border-radius:14px;border:1px solid var(--line);
-    background:var(--panel);cursor:pointer;transition:transform .12s,border-color .12s,box-shadow .12s;
-    box-shadow:var(--shadow-sm);font:inherit;color:inherit
-  }
-  .strip-cell:hover{transform:translateY(-1px);border-color:var(--line-strong)}
-  .strip-cell.l1{background:linear-gradient(180deg,rgba(95,127,107,.10),var(--panel) 70%)}
-  .strip-cell.l2{background:linear-gradient(180deg,rgba(95,127,107,.18),var(--panel) 72%)}
-  .strip-cell.l3{background:linear-gradient(180deg,rgba(95,127,107,.27),var(--panel) 74%)}
-  .strip-cell.l4{background:linear-gradient(180deg,rgba(95,127,107,.36),var(--panel) 76%)}
-  .strip-cell .dw{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
-  .strip-cell .dn{font-size:23px;font-weight:800;letter-spacing:-.03em;margin-top:2px}
-  .strip-cell .ct{font-size:10px;color:var(--dim);margin-top:1px}
-  .strip-cell .bar{height:4px;border-radius:999px;margin-top:9px;background:rgba(95,127,107,.16);overflow:hidden}
-  .strip-cell .bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
-  .strip-cell.today{box-shadow:inset 0 0 0 1px var(--accent), var(--shadow-sm)}
-  .strip-cell.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow-sm);background:var(--card-solid)}
-  .strip-cell.sel .dw,.strip-cell.sel .ct{color:var(--accent-deep)}
-  [data-theme="dark"] .strip-cell.sel .dw,[data-theme="dark"] .strip-cell.sel .ct{color:var(--accent)}
-  .strip-cell.zero{opacity:.55}
-  .striphint{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--dim);margin:10px 2px 24px}
-  .year-sec{margin-bottom:26px}
-  .year-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 11px}
-  .year-head .y{font-size:24px;font-weight:850;letter-spacing:-.03em}
-  .year-head .age-tag{font-size:10.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:3px 8px;border-radius:999px}
-  .year-head .line{flex:1;height:1px;background:var(--line)}
-  .year-head .n{font-size:11px;color:var(--dim)}
-  .year-rail{display:flex;gap:12px;overflow-x:auto;padding:3px 2px 6px}
-  .year-rail::-webkit-scrollbar{height:0}
-  .year-rail .rail-card{width:140px}
-  .year-rail .rail-card .poster{width:140px;height:198px}
-  .age.date{background:rgba(20,24,18,.5)}
-
-  /* ---------------- variant: rails ---------------- */
-  .rail-day{margin-bottom:30px}
-  .rail-head{display:flex;align-items:baseline;gap:12px;margin:0 2px 12px}
-  .rail-head .dow{font-size:19px;font-weight:800;letter-spacing:-.025em}
-  .rail-head .date{font-size:12px;color:var(--muted)}
-  .rail-head .line{flex:1;height:1px;background:var(--line)}
-  .rail-head .n{font-size:11px;color:var(--dim)}
-  .today-mark{
-    display:inline-flex;align-items:center;gap:5px;font-size:10px;font-weight:700;color:var(--accent);
-    background:var(--accent-soft);padding:3px 8px;border-radius:999px
-  }
-  .rail{display:flex;gap:12px;overflow-x:auto;padding:4px 2px 8px;scroll-snap-type:x proximity}
-  .rail::-webkit-scrollbar{height:0}
-  .rail-card{width:148px;scroll-snap-align:start;flex:0 0 auto}
-  .rail-card .poster{width:148px;height:210px;border-radius:14px}
-  .rail-card .meta{padding:8px 2px 0}
-  .rail-card .t{font-size:12px;font-weight:650;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .rail-card .s{font-size:10.5px;color:var(--muted);margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  /* ---------------- variant: week grid ---------------- */
-  .week{display:grid;grid-template-columns:360px 1fr;gap:30px;align-items:start}
-  .heat-wrap{padding:20px;border-radius:var(--r-card);background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-sm)}
-  .heat-wrap .cap{font-size:9.5px;letter-spacing:.13em;text-transform:uppercase;color:var(--dim);margin-bottom:14px}
-  .heat{display:grid;grid-template-columns:44px repeat(7,1fr);gap:5px;align-items:center}
-  .heat .decade{font-size:10px;color:var(--dim);text-align:right;padding-right:6px}
-  .heat .hd{font-size:9.5px;color:var(--dim);text-align:center;padding-bottom:2px}
-  .heat .cell{
-    aspect-ratio:1;border-radius:6px;background:var(--accent-soft);cursor:pointer;
-    transition:transform .12s, box-shadow .12s;position:relative
-  }
-  .heat .cell.l1{background:rgba(95,127,107,.22)}
-  .heat .cell.l2{background:rgba(95,127,107,.44)}
-  .heat .cell.l3{background:rgba(95,127,107,.66)}
-  .heat .cell.l4{background:rgba(95,127,107,.86)}
-  .heat .cell.today{box-shadow:0 0 0 2px var(--card), 0 0 0 4px var(--accent)}
-  .heat .cell:hover{transform:scale(1.07)}
-  .legend{display:flex;align-items:center;gap:5px;margin-top:14px;font-size:10px;color:var(--dim)}
-  .legend i{width:10px;height:10px;border-radius:3px;background:rgba(95,127,107,.2)}
-  .legend i:nth-child(3){background:rgba(95,127,107,.44)}
-  .legend i:nth-child(4){background:rgba(95,127,107,.66)}
-  .legend i:nth-child(5){background:rgba(95,127,107,.86)}
-  .week-right .bigdate{font-size:9.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);font-weight:700}
-  .week-right h3{font-size:34px;margin:7px 0 4px;letter-spacing:-.03em;font-weight:800}
-  .week-right .count{color:var(--muted);font-size:12px;margin-bottom:18px}
-  .poster-row{display:flex;gap:16px;flex-wrap:wrap}
-  .poster-row .pc{width:176px}
-  .poster-row .poster{width:176px;height:252px;border-radius:16px}
-  .poster-row .meta{padding-top:9px}
-  .poster-row .t{font-size:13px;font-weight:650}
-  .poster-row .s{font-size:11px;color:var(--muted);margin-top:3px}
-  .ep{padding:2px 8px;border-radius:999px;background:rgba(63,163,91,.12);color:#2E7B43;font-size:10px;font-weight:650;display:inline-block;margin-top:7px}
-  [data-theme="dark"] .ep{color:#8FD3A1}
-  .empty{padding:22px;border:1px dashed var(--line-strong);border-radius:var(--r-md);color:var(--dim);font-size:12px;text-align:center}
-  /* ---------------- variant: feature ---------------- */
-  .feature{display:grid;grid-template-columns:1.35fr .85fr;gap:20px;align-items:start}
-  .hero{
-    position:relative;border-radius:var(--r-card);overflow:hidden;min-height:380px;display:flex;align-items:flex-end;
-    background:
-      radial-gradient(110% 80% at 75% -10%, hsl(200 70% 62% / .85), transparent 55%),
-      radial-gradient(90% 70% at 10% 110%, hsl(230 60% 25% / .95), transparent 60%),
-      linear-gradient(160deg, hsl(205 45% 34%), hsl(220 55% 10%));
-    box-shadow:var(--shadow);border:1px solid rgba(255,255,255,.2)
-  }
-  .hero:after{
-    content:"";position:absolute;inset:0;
-    background:linear-gradient(to top, rgba(8,10,14,.82) 0%, rgba(8,10,14,.18) 55%, transparent);
-  }
-  .hero-body{position:relative;z-index:2;padding:30px;color:#fff;max-width:640px}
-  .hero-age{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
-  .hero-age b{font-size:76px;font-weight:900;letter-spacing:-.065em;line-height:.85}
-  .hero-age span{font-size:14px;opacity:.8;font-weight:600}
-  .hero h3{margin:0;font-size:30px;letter-spacing:-.03em;line-height:1.05}
-  .hero .hmeta{margin-top:9px;font-size:12px;color:rgba(255,255,255,.72)}
-  .hero .htags{display:flex;gap:6px;margin-top:14px;flex-wrap:wrap}
-  .hero .htags span{padding:3px 9px;border-radius:999px;background:rgba(255,255,255,.14);font-size:10px;font-weight:650}
-  .feature-side{display:flex;flex-direction:column;gap:10px}
-  .side-card{
-    display:flex;gap:11px;align-items:center;padding:10px;border-radius:var(--r-md);
-    background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow-sm)
-  }
-  .side-card .poster{width:48px;height:70px}
-  .side-card .poster .word{font-size:8px;left:5px;right:5px;bottom:5px}
-  .side-card .poster .glyph{display:none}
-  .side-card .t{font-size:12px;font-weight:650}
-  .side-card .s{font-size:10.5px;color:var(--muted);margin-top:2px}
-  .side-card .age-big{margin-left:auto;text-align:right}
-  .side-card .age-big b{display:block;font-size:20px;font-weight:850;letter-spacing:-.03em;line-height:1}
-  .side-card .age-big span{font-size:9px;color:var(--dim);text-transform:uppercase;letter-spacing:.08em}
-  .feature-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin-top:20px}
-  .feature-grid .poster{width:100%;height:200px;border-radius:14px}
-  .feature-grid .t{font-size:12px;font-weight:650;margin-top:8px}
-  .feature-grid .s{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .thumb .g{position:absolute;right:4px;top:0;font-size:26px;font-weight:900;color:rgba(255,255,255,.18)}
+  .row .body{min-width:0;flex:1}
+  .row .t{font-size:14px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row .s{font-size:11px;color:var(--muted);margin-top:3px}
+  .row .tags{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+  .tag{font-size:9.5px;padding:2px 7px;border-radius:999px;background:rgba(95,127,107,.10);color:var(--accent-deep);font-weight:600}
+  [data-theme="dark"] .tag{color:var(--accent)}
+  .age{min-width:84px;text-align:right;flex:0 0 auto}
+  .age b{display:block;font-size:24px;font-weight:850;letter-spacing:-.03em;line-height:1;color:var(--text)}
+  .age span{font-size:9px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim)}
+  .age.new b{color:var(--accent-deep)}
+  [data-theme="dark"] .age.new b{color:var(--accent)}
+  .empty{padding:40px;text-align:center;color:var(--dim);font-size:12px}
   .hidden{display:none!important}
-  .foot{max-width:78ch;margin:42px 0 0;color:var(--dim);font-size:11px;line-height:1.65}
   @media (max-width:1080px){
     .app{grid-template-columns:1fr}
     .sidebar{display:none}
     .main{padding:16px 20px 60px}
-    .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
-    .week{grid-template-columns:1fr}
-    .feature{grid-template-columns:1fr}
+    .strip{gap:6px}
+    .day{padding:10px 4px}
+    .day .dn{font-size:18px}
+    .row{flex-wrap:wrap}
+    .age{min-width:0;text-align:left;margin-left:62px}
   }
 </style>
 </head>
@@ -335,297 +182,133 @@
 
     <header class="page-head">
       <div>
-        <div class="eyebrow">From your library</div>
+        <div class="eyebrow">This week in history</div>
         <h2 class="rounded">December 8 – 14</h2>
-        <div class="sub">47 releases from your library · grouped by the day they came out</div>
+        <div class="sub">47 releases across 6 days · pick a day</div>
       </div>
       <div class="weekctl">
         <div class="weekpill"><button>‹</button><span class="r">This week</span><button>›</button></div>
-        <div class="chip-today">3 today</div>
         <button class="iconbtn" id="theme" title="Toggle appearance">◐</button>
       </div>
     </header>
 
-    <section class="stats">
-      <div class="stat t1"><div class="k"><span class="em">📚</span>This week</div><div class="v">47<small>releases</small></div><div class="d">across 6 days</div></div>
-      <div class="stat t2"><div class="k"><span class="em">✨</span>Today</div><div class="v">3<small>anniversaries</small></div><div class="d">December 12</div></div>
-      <div class="stat t3"><div class="k"><span class="em">🕰</span>Oldest</div><div class="v">29<small>years</small></div><div class="d">1997 · Titanic</div></div>
-      <div class="stat t4"><div class="k"><span class="em">🗓</span>Decades</div><div class="v">4<small>covered</small></div><div class="d">1990s – 2020s</div></div>
-    </section>
+    <!-- week strip: heat = how many releases that day has -->
+    <div class="strip" id="strip"></div>
+    <div class="striphint" id="striphint"></div>
 
-    <div class="tabs" id="tabs">
-      <button data-v="strip" class="on">Week strip + years</button>
-      <button data-v="rails">Day by day</button>
-      <button data-v="week">Decade map</button>
-      <button data-v="feature">Anniversary</button>
-    </div>
-
-    <section id="v-strip"></section>
-
-    <section id="v-rails" class="hidden"></section>
-
-    <section id="v-week" class="week hidden">
-      <div class="heat-wrap">
-        <div class="cap">Releases by decade · this week</div>
-        <div class="heat" id="heat"></div>
-        <div class="legend"><span>Less</span><i></i><i></i><i></i><i></i><span>More</span></div>
-      </div>
-      <div class="week-right" id="week-right"></div>
-    </section>
-
-    <section id="v-feature" class="hidden">
-      <div class="feature">
-        <article class="hero" style="--h:205">
-          <div class="hero-body">
-            <div class="hero-age"><b>12</b><span>years ago today</span></div>
-            <h3 class="rounded">The Hobbit: The Battle of the Five Armies</h3>
-            <div class="hmeta">Released December 12, 2014 · New Line Cinema · 144 min</div>
-            <div class="htags"><span>Movie</span><span>Liked</span><span>4K</span><span>Middle-earth</span></div>
-          </div>
-        </article>
-        <div class="feature-side" id="feature-side"></div>
-      </div>
-      <div class="feature-grid" id="feature-grid"></div>
-    </section>
-
-    <p class="foot">
-      The default direction is the week strip: seven heat cells for density, and the catalogue below
-      grouped by year so age is the structure rather than a label on each card. Clicking a day filters
-      the catalogue; clicking it again returns to the whole week. Synthetic data only.
-    </p>
+    <!-- one list, grouped only by the day title -->
+    <section class="dayhead" id="dayhead"></section>
+    <div id="list"></div>
   </main>
 </div>
 
 <script>
 const YEAR = 2026;
 const DAYS = [
-  {dow:"Monday", date:"December 8", items:[
-    {t:"Interstellar", y:2014, type:"Movie", net:"Paramount", hue:212, ep:"169 min"},
-    {t:"The Wire", y:2002, type:"TV Show", net:"HBO", hue:190, ep:"S1 finale"},
-    {t:"Rogue One", y:2016, type:"Movie", net:"Lucasfilm", hue:35, ep:"133 min"}
+  {dow:"Monday", date:"December 8", short:"Mon", n:8, items:[
+    {t:"Interstellar", y:2014, type:"Movie", net:"Paramount", ep:"169 min"},
+    {t:"The Wire", y:2002, type:"TV Show", net:"HBO", ep:"S1 finale"},
+    {t:"Rogue One", y:2016, type:"Movie", net:"Lucasfilm", ep:"133 min"}
   ]},
-  {dow:"Tuesday", date:"December 9", items:[
-    {t:"The Return of the King", y:2003, type:"Movie", net:"New Line", hue:268, ep:"201 min"}
+  {dow:"Tuesday", date:"December 9", short:"Tue", n:9, items:[
+    {t:"The Return of the King", y:2003, type:"Movie", net:"New Line", ep:"201 min"}
   ]},
-  {dow:"Wednesday", date:"December 10", items:[
-    {t:"Black Swan", y:2010, type:"Movie", net:"Searchlight", hue:330, ep:"108 min"},
-    {t:"The Office", y:2005, type:"TV Show", net:"NBC", hue:205, ep:"S2 · 6 eps"},
-    {t:"Fleabag", y:2016, type:"TV Show", net:"BBC Three", hue:18, ep:"S1 · 6 eps"},
-    {t:"Arrival", y:2016, type:"Movie", net:"Paramount", hue:185, ep:"116 min"}
+  {dow:"Wednesday", date:"December 10", short:"Wed", n:10, items:[
+    {t:"Black Swan", y:2010, type:"Movie", net:"Searchlight", ep:"108 min"},
+    {t:"The Office", y:2005, type:"TV Show", net:"NBC", ep:"S2 · 6 eps"},
+    {t:"Fleabag", y:2016, type:"TV Show", net:"BBC Three", ep:"S1 · 6 eps"},
+    {t:"Arrival", y:2016, type:"Movie", net:"Paramount", ep:"116 min"}
   ]},
-  {dow:"Thursday", date:"December 11", items:[
-    {t:"Mad Max: Fury Road", y:2015, type:"Movie", net:"Warner Bros.", hue:22, ep:"120 min"},
-    {t:"Succession", y:2018, type:"TV Show", net:"HBO", hue:220, ep:"S1 · 10 eps"}
+  {dow:"Thursday", date:"December 11", short:"Thu", n:11, items:[
+    {t:"Mad Max: Fury Road", y:2015, type:"Movie", net:"Warner Bros.", ep:"120 min"},
+    {t:"Succession", y:2018, type:"TV Show", net:"HBO", ep:"S1 · 10 eps"}
   ]},
-  {dow:"Friday", date:"December 12", today:true, items:[
-    {t:"The Hobbit: The Battle of the Five Armies", y:2014, type:"Movie", net:"New Line", hue:200, ep:"144 min"},
-    {t:"The Expanse", y:2015, type:"TV Show", net:"Syfy", hue:195, ep:"S1 · 10 eps"},
-    {t:"Severance", y:2022, type:"TV Show", net:"Apple TV+", hue:255, ep:"S1 · 9 eps"}
+  {dow:"Friday", date:"December 12", short:"Fri", n:12, today:true, items:[
+    {t:"The Hobbit: The Battle of the Five Armies", y:2014, type:"Movie", net:"New Line", ep:"144 min"},
+    {t:"The Expanse", y:2015, type:"TV Show", net:"Syfy", ep:"S1 · 10 eps"},
+    {t:"Severance", y:2022, type:"TV Show", net:"Apple TV+", ep:"S1 · 9 eps"}
   ]},
-  {dow:"Saturday", date:"December 13", items:[
-    {t:"Titanic", y:1997, type:"Movie", net:"Paramount", hue:205, ep:"194 min"}
+  {dow:"Saturday", date:"December 13", short:"Sat", n:13, items:[
+    {t:"Titanic", y:1997, type:"Movie", net:"Paramount", ep:"194 min"}
   ]},
-  {dow:"Sunday", date:"December 14", items:[] }
+  {dow:"Sunday", date:"December 14", short:"Sun", n:14, items:[] }
 ];
 
 const ago = y => YEAR - y;
-function tier(n){
-  if (n >= 20) return "gold";
-  if (n >= 10) return "purple";
-  if (n >= 5) return "teal";
-  return "green";
-}
-function badge(y){ return `<span class="age ${tier(ago(y))}"><b>${ago(y)}</b>${ago(y)===1?'year':'years'}</span>`; }
-function poster(it, w=148, h=210){
-  return `<div class="poster" style="--h:${it.hue};width:${w}px;height:${h}px">
-    ${badge(it.y)}
-    <span class="glyph">${it.t.replace(/^(The|A|An) /,'')[0]}</span>
-    <span class="word">${it.t}</span>
-  </div>`;
-}
+const hueFor = title => {
+  let h = 0;
+  for (const c of title) h = (h * 31 + c.charCodeAt(0)) % 360;
+  return h;
+};
 
-/* ---------- week strip + year catalogue ---------- */
-const stripRoot = document.getElementById('v-strip');
-let selectedDay = null;
+let selected = DAYS.findIndex(d => d.today);
+if (selected < 0) selected = 0;
+
+const strip = document.getElementById('strip');
+const hint = document.getElementById('striphint');
+const dayhead = document.getElementById('dayhead');
+const list = document.getElementById('list');
 
 function renderStrip(){
-  const max = Math.max(1, ...DAYS.map(d=>d.items.length));
-  const cells = DAYS.map((d,i)=>{
-    const n = d.items.length;
-    const lvl = n===0?0:n===1?1:n===2?2:n===3?3:4;
-    return `<button class="strip-cell l${lvl} ${d.today?'today':''} ${selectedDay===i?'sel':''} ${n===0?'zero':''}" data-day="${i}">
-      <div class="dw">${d.dow.slice(0,3)}</div>
-      <div class="dn">${d.date.split(' ')[1].replace(',','')}</div>
-      <div class="ct">${n===0?'—':n + (n===1?' release':' releases')}</div>
-      <div class="bar"><i style="width:${n===0?0:Math.max(14,Math.round(n/max*100))}%"></i></div>
+  const max = Math.max(1, ...DAYS.map(d => d.items.length));
+  strip.innerHTML = DAYS.map((d, i) => {
+    const count = d.items.length;
+    const level = count === 0 ? 0 : count === 1 ? 1 : count === 2 ? 2 : count === 3 ? 3 : 4;
+    return `<button class="day h${level} ${d.today ? 'today' : ''} ${selected === i ? 'sel' : ''} ${count === 0 ? 'zero' : ''}" data-day="${i}">
+      <span class="dw">${d.short}</span>
+      <span class="dn">${d.n}</span>
+      <span class="ct">${count === 0 ? '—' : count}</span>
+      <span class="dot"></span>
     </button>`;
   }).join('');
-
-  const items = [];
-  DAYS.forEach((d,di)=>{
-    if(selectedDay!==null && di!==selectedDay) return;
-    d.items.forEach(it=>items.push({...it, day:d}));
-  });
-
-  let catalogue;
-  if(!items.length){
-    catalogue = `<div class="empty">Nothing from your library released on this day.</div>`;
-  } else {
-    const byYear = new Map();
-    items.forEach(it=>{
-      if(!byYear.has(it.y)) byYear.set(it.y, []);
-      byYear.get(it.y).push(it);
-    });
-    const years = [...byYear.keys()].sort((a,b)=>b-a);
-    catalogue = years.map(y=>{
-      const list = byYear.get(y);
-      const age = ago(y);
-      return `<section class="year-sec">
-        <div class="year-head">
-          <span class="y rounded">${y}</span>
-          <span class="age-tag">${age} ${age===1?'year':'years'} ago</span>
-          <span class="line"></span>
-          <span class="n">${list.length} ${list.length===1?'release':'releases'}</span>
-        </div>
-        <div class="year-rail">
-          ${list.map(it=>`
-            <article class="rail-card">
-              <div class="poster" style="--h:${it.hue};width:140px;height:198px">
-                <span class="age date">${it.day.dow.slice(0,3).toUpperCase()} ${it.day.date.split(' ')[1].replace(',','')}</span>
-                <span class="glyph">${it.t.replace(/^(The|A|An) /,'')[0]}</span>
-                <span class="word">${it.t}</span>
-              </div>
-              <div class="meta">
-                <div class="t">${it.t}</div>
-                <div class="s">${it.net} · ${it.type}</div>
-              </div>
-            </article>`).join('')}
-        </div>
-      </section>`;
-    }).join('');
-  }
-
-  stripRoot.innerHTML = `
-    <div class="weekstrip">${cells}</div>
-    <div class="striphint">
-      <span>${selectedDay===null?'Heat shows how many releases each day has':'Filtered to one day'} · click a day to filter the catalogue</span>
-      <span>${selectedDay===null?'Whole week':'Click again to clear'}</span>
-    </div>
-    ${catalogue}`;
-
-  stripRoot.querySelectorAll('.strip-cell').forEach(btn=>{
-    btn.addEventListener('click',()=>{
-      const i = Number(btn.dataset.day);
-      selectedDay = selectedDay===i ? null : i;
-      renderStrip();
+  strip.querySelectorAll('.day').forEach(btn => {
+    btn.addEventListener('click', () => {
+      selected = Number(btn.dataset.day);
+      render();
     });
   });
 }
-renderStrip();
 
-/* ---------- rails ---------- */
-document.getElementById('v-rails').innerHTML = DAYS.map(day=>{
-  const n = day.items.length;
-  const cards = n
-    ? `<div class="rail">` + day.items.map(it=>`
-        <article class="rail-card">
-          ${poster(it)}
-          <div class="meta">
-            <div class="t">${it.t}</div>
-            <div class="s">${day.date.split(' ')[0]} ${day.date.split(' ')[1].replace(',','')}, ${it.y} · ${it.type}</div>
-          </div>
-        </article>`).join('') + `</div>`
-    : `<div class="empty">Nothing from your library released on this day — yet.</div>`;
-  return `<section class="rail-day">
-    <div class="rail-head">
-      <span class="dow rounded">${day.dow}</span>
-      <span class="date">${day.date}</span>
-      ${day.today?'<span class="today-mark">● Today</span>':''}
-      <span class="line"></span>
-      <span class="n">${n ? n + (n===1?' release':' releases') : '—'}</span>
-    </div>
-    ${cards}
-  </section>`;
-}).join('');
+function render(){
+  renderStrip();
+  const day = DAYS[selected];
+  const count = day.items.length;
 
-/* ---------- week at a glance ---------- */
-const DECADES = [
-  {label:"2020s", from:2020, to:2029},
-  {label:"2010s", from:2010, to:2019},
-  {label:"2000s", from:2000, to:2009},
-  {label:"1990s", from:1990, to:1999}
-];
-const heads = ["S","M","T","W","T","F","S"];
-const DOW = {Sunday:0, Monday:1, Tuesday:2, Wednesday:3, Thursday:4, Friday:5, Saturday:6};
-let heat = `<div></div>` + heads.map(h=>`<div class="hd">${h}</div>`).join('');
-DECADES.forEach(dec=>{
-  heat += `<div class="decade">${dec.label}</div>`;
-  for(let i=0;i<7;i++){
-    let count = 0;
-    DAYS.forEach(d=>{
-      if(DOW[d.dow] === i){
-        count += d.items.filter(it=>it.y>=dec.from && it.y<=dec.to).length;
-      }
-    });
-    const lvl = count===0 ? "" : count===1 ? "l1" : count===2 ? "l2" : count===3 ? "l3" : "l4";
-    const isToday = i === DOW.Friday;
-    heat += `<div class="cell ${lvl} ${isToday?'today':''}" title="${dec.label} · ${count} release(s)"></div>`;
+  hint.textContent = 'Heat shows how many releases each day has · pick a day to see what came out';
+
+  dayhead.innerHTML = `
+    <div class="kicker">${day.dow}, ${day.date}${day.today ? ' · Today' : ''}</div>
+    <h3 class="rounded">${count === 0 ? 'Nothing yet' : count + (count === 1 ? ' Release' : ' Releases')}</h3>
+    <div class="cap">Released on this day in previous years</div>`;
+
+  if (count === 0){
+    list.innerHTML = `<div class="list"><div class="empty">Nothing from your library released on this day.<br>Pick another day above.</div></div>`;
+    return;
   }
-});
-document.getElementById('heat').innerHTML = heat;
 
-const today = DAYS.find(d=>d.today);
-document.getElementById('week-right').innerHTML = `
-  <div class="bigdate">Friday, 12 December 2026</div>
-  <h3 class="rounded">${today.items.length} Releases</h3>
-  <div class="count">Released on this day in previous years</div>
-  <div class="poster-row">
-    ${today.items.map(it=>`
-      <article class="pc">
-        ${poster(it,176,252)}
-        <div class="meta">
-          <div class="t">${it.t}</div>
-          <div class="s">${it.net} · ${it.y}</div>
-          <span class="ep">${it.ep}</span>
-        </div>
-      </article>`).join('')}
-  </div>`;
+  // newest first; no year sections, just the day title above
+  const items = [...day.items].sort((a,b) => b.y - a.y);
+  list.innerHTML = `<div class="list">` + items.map(it => {
+    const age = ago(it.y);
+    const hue = hueFor(it.t);
+    return `<article class="row">
+      <div class="thumb" style="--h:${hue}"><span class="g">${it.t.replace(/^(The|A|An) /,'')[0]}</span></div>
+      <div class="body">
+        <div class="t">${it.t}</div>
+        <div class="s">${it.net} · ${it.ep}</div>
+        <div class="tags"><span class="tag">${it.type}</span></div>
+      </div>
+      <div class="age ${age <= 4 ? 'new' : ''}">
+        <b>${age}</b><span>${age === 1 ? 'year ago' : 'years ago'}</span>
+      </div>
+    </article>`;
+  }).join('') + `</div>`;
+}
 
-/* ---------- feature ---------- */
-const all = DAYS.flatMap(d=>d.items.map(it=>({...it, day:d})));
-const heroYear = 2014;
-const sideItems = all.filter(it=>it.y!==heroYear).sort((a,b)=>a.y-b.y).slice(0,6);
-document.getElementById('feature-side').innerHTML = sideItems.map(it=>`
-  <article class="side-card">
-    ${poster(it,48,70)}
-    <div>
-      <div class="t">${it.t}</div>
-      <div class="s">${it.day.date}, ${it.y}</div>
-    </div>
-    <div class="age-big"><b>${ago(it.y)}</b><span>years</span></div>
-  </article>`).join('');
+render();
 
-document.getElementById('feature-grid').innerHTML = all
-  .filter(it=>it.y!==heroYear)
-  .sort((a,b)=>b.y-a.y)
-  .slice(6,14)
-  .map(it=>`<article>
-      ${poster(it,150,200)}
-      <div class="t">${it.t}</div>
-      <div class="s">${it.day.date} · ${it.y}</div>
-    </article>`).join('');
-
-/* ---------- controls ---------- */
-document.querySelectorAll('#tabs button').forEach(btn=>{
-  btn.addEventListener('click',()=>{
-    document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b===btn));
-    for(const [id,key] of [['v-strip','strip'],['v-rails','rails'],['v-week','week'],['v-feature','feature']]){
-      document.getElementById(id).classList.toggle('hidden', key!==btn.dataset.v);
-    }
-  });
-});
-document.getElementById('theme').addEventListener('click',()=>{
-  document.body.dataset.theme = document.body.dataset.theme==='light' ? 'dark' : 'light';
+document.getElementById('theme').addEventListener('click', () => {
+  document.body.dataset.theme = document.body.dataset.theme === 'light' ? 'dark' : 'light';
 });
 </script>
 </body>
