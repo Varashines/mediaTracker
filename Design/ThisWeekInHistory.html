@@ -156,6 +156,41 @@
   .age.teal{background:rgba(31,167,154,.9)}
   .age.green{background:rgba(63,163,91,.9)}
   .age.amber{background:rgba(214,162,62,.9)}
+  /* ---------------- variant: week strip + years ---------------- */
+  .weekstrip{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:10px}
+  .strip-cell{
+    position:relative;text-align:left;padding:12px 12px 11px;border-radius:14px;border:1px solid var(--line);
+    background:var(--panel);cursor:pointer;transition:transform .12s,border-color .12s,box-shadow .12s;
+    box-shadow:var(--shadow-sm);font:inherit;color:inherit
+  }
+  .strip-cell:hover{transform:translateY(-1px);border-color:var(--line-strong)}
+  .strip-cell.l1{background:linear-gradient(180deg,rgba(95,127,107,.10),var(--panel) 70%)}
+  .strip-cell.l2{background:linear-gradient(180deg,rgba(95,127,107,.18),var(--panel) 72%)}
+  .strip-cell.l3{background:linear-gradient(180deg,rgba(95,127,107,.27),var(--panel) 74%)}
+  .strip-cell.l4{background:linear-gradient(180deg,rgba(95,127,107,.36),var(--panel) 76%)}
+  .strip-cell .dw{font-size:9.5px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .strip-cell .dn{font-size:23px;font-weight:800;letter-spacing:-.03em;margin-top:2px}
+  .strip-cell .ct{font-size:10px;color:var(--dim);margin-top:1px}
+  .strip-cell .bar{height:4px;border-radius:999px;margin-top:9px;background:rgba(95,127,107,.16);overflow:hidden}
+  .strip-cell .bar i{display:block;height:100%;background:var(--accent);border-radius:999px}
+  .strip-cell.today{box-shadow:inset 0 0 0 1px var(--accent), var(--shadow-sm)}
+  .strip-cell.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft),var(--shadow-sm);background:var(--card-solid)}
+  .strip-cell.sel .dw,.strip-cell.sel .ct{color:var(--accent-deep)}
+  [data-theme="dark"] .strip-cell.sel .dw,[data-theme="dark"] .strip-cell.sel .ct{color:var(--accent)}
+  .strip-cell.zero{opacity:.55}
+  .striphint{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--dim);margin:10px 2px 24px}
+  .year-sec{margin-bottom:26px}
+  .year-head{display:flex;align-items:baseline;gap:10px;margin:0 2px 11px}
+  .year-head .y{font-size:24px;font-weight:850;letter-spacing:-.03em}
+  .year-head .age-tag{font-size:10.5px;font-weight:700;color:var(--accent);background:var(--accent-soft);padding:3px 8px;border-radius:999px}
+  .year-head .line{flex:1;height:1px;background:var(--line)}
+  .year-head .n{font-size:11px;color:var(--dim)}
+  .year-rail{display:flex;gap:12px;overflow-x:auto;padding:3px 2px 6px}
+  .year-rail::-webkit-scrollbar{height:0}
+  .year-rail .rail-card{width:140px}
+  .year-rail .rail-card .poster{width:140px;height:198px}
+  .age.date{background:rgba(20,24,18,.5)}
+
   /* ---------------- variant: rails ---------------- */
   .rail-day{margin-bottom:30px}
   .rail-head{display:flex;align-items:baseline;gap:12px;margin:0 2px 12px}
@@ -319,12 +354,15 @@
     </section>
 
     <div class="tabs" id="tabs">
-      <button data-v="rails" class="on">This week, day by day</button>
-      <button data-v="week">Week at a glance</button>
-      <button data-v="feature">Anniversary feature</button>
+      <button data-v="strip" class="on">Week strip + years</button>
+      <button data-v="rails">Day by day</button>
+      <button data-v="week">Decade map</button>
+      <button data-v="feature">Anniversary</button>
     </div>
 
-    <section id="v-rails"></section>
+    <section id="v-strip"></section>
+
+    <section id="v-rails" class="hidden"></section>
 
     <section id="v-week" class="week hidden">
       <div class="heat-wrap">
@@ -351,9 +389,9 @@
     </section>
 
     <p class="foot">
-      Three directions, all using the app's existing language: the cream/sage surface, rounded display type,
-      translucent cards, pastel stat tiles, sage heatmaps and the same poster badge treatment. “Years ago”
-      is the primary label everywhere; the exact date is always secondary. Synthetic data only.
+      The default direction is the week strip: seven heat cells for density, and the catalogue below
+      grouped by year so age is the structure rather than a label on each card. Clicking a day filters
+      the catalogue; clicking it again returns to the whole week. Synthetic data only.
     </p>
   </main>
 </div>
@@ -405,6 +443,85 @@ function poster(it, w=148, h=210){
     <span class="word">${it.t}</span>
   </div>`;
 }
+
+/* ---------- week strip + year catalogue ---------- */
+const stripRoot = document.getElementById('v-strip');
+let selectedDay = null;
+
+function renderStrip(){
+  const max = Math.max(1, ...DAYS.map(d=>d.items.length));
+  const cells = DAYS.map((d,i)=>{
+    const n = d.items.length;
+    const lvl = n===0?0:n===1?1:n===2?2:n===3?3:4;
+    return `<button class="strip-cell l${lvl} ${d.today?'today':''} ${selectedDay===i?'sel':''} ${n===0?'zero':''}" data-day="${i}">
+      <div class="dw">${d.dow.slice(0,3)}</div>
+      <div class="dn">${d.date.split(' ')[1].replace(',','')}</div>
+      <div class="ct">${n===0?'—':n + (n===1?' release':' releases')}</div>
+      <div class="bar"><i style="width:${n===0?0:Math.max(14,Math.round(n/max*100))}%"></i></div>
+    </button>`;
+  }).join('');
+
+  const items = [];
+  DAYS.forEach((d,di)=>{
+    if(selectedDay!==null && di!==selectedDay) return;
+    d.items.forEach(it=>items.push({...it, day:d}));
+  });
+
+  let catalogue;
+  if(!items.length){
+    catalogue = `<div class="empty">Nothing from your library released on this day.</div>`;
+  } else {
+    const byYear = new Map();
+    items.forEach(it=>{
+      if(!byYear.has(it.y)) byYear.set(it.y, []);
+      byYear.get(it.y).push(it);
+    });
+    const years = [...byYear.keys()].sort((a,b)=>b-a);
+    catalogue = years.map(y=>{
+      const list = byYear.get(y);
+      const age = ago(y);
+      return `<section class="year-sec">
+        <div class="year-head">
+          <span class="y rounded">${y}</span>
+          <span class="age-tag">${age} ${age===1?'year':'years'} ago</span>
+          <span class="line"></span>
+          <span class="n">${list.length} ${list.length===1?'release':'releases'}</span>
+        </div>
+        <div class="year-rail">
+          ${list.map(it=>`
+            <article class="rail-card">
+              <div class="poster" style="--h:${it.hue};width:140px;height:198px">
+                <span class="age date">${it.day.dow.slice(0,3).toUpperCase()} ${it.day.date.split(' ')[1].replace(',','')}</span>
+                <span class="glyph">${it.t.replace(/^(The|A|An) /,'')[0]}</span>
+                <span class="word">${it.t}</span>
+              </div>
+              <div class="meta">
+                <div class="t">${it.t}</div>
+                <div class="s">${it.net} · ${it.type}</div>
+              </div>
+            </article>`).join('')}
+        </div>
+      </section>`;
+    }).join('');
+  }
+
+  stripRoot.innerHTML = `
+    <div class="weekstrip">${cells}</div>
+    <div class="striphint">
+      <span>${selectedDay===null?'Heat shows how many releases each day has':'Filtered to one day'} · click a day to filter the catalogue</span>
+      <span>${selectedDay===null?'Whole week':'Click again to clear'}</span>
+    </div>
+    ${catalogue}`;
+
+  stripRoot.querySelectorAll('.strip-cell').forEach(btn=>{
+    btn.addEventListener('click',()=>{
+      const i = Number(btn.dataset.day);
+      selectedDay = selectedDay===i ? null : i;
+      renderStrip();
+    });
+  });
+}
+renderStrip();
 
 /* ---------- rails ---------- */
 document.getElementById('v-rails').innerHTML = DAYS.map(day=>{
@@ -502,7 +619,7 @@ document.getElementById('feature-grid').innerHTML = all
 document.querySelectorAll('#tabs button').forEach(btn=>{
   btn.addEventListener('click',()=>{
     document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on', b===btn));
-    for(const [id,key] of [['v-rails','rails'],['v-week','week'],['v-feature','feature']]){
+    for(const [id,key] of [['v-strip','strip'],['v-rails','rails'],['v-week','week'],['v-feature','feature']]){
       document.getElementById(id).classList.toggle('hidden', key!==btn.dataset.v);
     }
   });
