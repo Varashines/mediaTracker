@@ -40,17 +40,31 @@ enum StoreLocation {
     /// Whether a backup recorded by `recordedVersion` may be offered to a release
     /// running `currentVersion`.
     ///
-    /// Compares major versions only, and accepts both the dotted form read from
+    /// A backup is eligible when it was written by this version or an older one.
+    /// The previous rule required the *same* major, so bumping the major version —
+    /// exactly when a breaking schema change ships — made every prior backup
+    /// ineligible and disabled the recovery path. A backup from a newer app is still
+    /// refused: this build cannot know its schema. Accepts the dotted form read from
     /// `CFBundleShortVersionString` ("10.1.0") and the underscore form ("10_1_0")
-    /// that older builds derived from the backup's file name. That legacy form is
-    /// what broke the restore: `"10_1_0".split(separator: ".")` yields `["10_1_0"]`,
-    /// which can never equal `"10"`, so no backup was ever considered compatible.
+    /// that older builds derived from the backup's file name.
     static func isCompatibleBackupVersion(_ recordedVersion: String, currentVersion: String) -> Bool {
-        guard let recorded = majorVersionComponent(of: recordedVersion),
-              let current = majorVersionComponent(of: currentVersion),
-              recorded != "unknown", current != "unknown"
+        guard let recorded = versionComponents(of: recordedVersion),
+              let current = versionComponents(of: currentVersion)
         else { return false }
-        return recorded == current
+        return recorded <= current
+    }
+
+    /// Parses "10.1.2", "10_1_2" or "10" into comparable components. Missing
+    /// components count as zero; anything non-numeric fails.
+    static func versionComponents(of version: String) -> (major: Int, minor: Int, patch: Int)? {
+        let normalized = version
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+            .replacingOccurrences(of: "_", with: ".")
+        let parts = normalized.split(separator: ".")
+        guard let major = parts.first.flatMap({ Int($0) }) else { return nil }
+        let minor = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+        let patch = parts.count > 2 ? Int(parts[2]) ?? 0 : 0
+        return (major, minor, patch)
     }
 
     static func majorVersionComponent(of version: String) -> String? {

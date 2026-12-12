@@ -123,11 +123,9 @@ class ImageCache: NSObject, NSCacheDelegate {
         if ram >= 16 * 1024 * 1024 * 1024 {
             memoryCache.countLimit = 1500
             memoryCache.totalCostLimit = 256 * 1024 * 1024
-        } else if ram >= 8 * 1024 * 1024 * 1024 {
-            // 8 GB machines are prone to memory pressure with large poster grids.
-            memoryCache.countLimit = 400
-            memoryCache.totalCostLimit = 64 * 1024 * 1024
         } else {
+            // 8 GB and smaller: the old code had a separate "8 GB" branch that was
+            // identical to this one, so the stated mitigation never applied.
             memoryCache.countLimit = 400
             memoryCache.totalCostLimit = 64 * 1024 * 1024
         }

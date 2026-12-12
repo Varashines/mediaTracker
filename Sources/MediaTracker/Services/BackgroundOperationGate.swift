@@ -37,8 +37,12 @@ actor BackgroundOperationGate {
         try await perform(label: label, container: container, operation: operation)
     }
 
+    /// Runs heal then sync while holding the gate for the whole sequence. Releasing
+    /// the gate between them let another operation interleave with the sync.
     func performBoth(label: String = "maintenance", container: ModelContainer, heal: @Sendable () async throws -> Void, sync: @Sendable () async throws -> Void) async throws {
-        try await perform(label: "\(label)_heal", container: container, operation: heal)
-        try await perform(label: "\(label)_sync", container: container, operation: sync)
+        try await perform(label: label, container: container) {
+            try await heal()
+            try await sync()
+        }
     }
 }
