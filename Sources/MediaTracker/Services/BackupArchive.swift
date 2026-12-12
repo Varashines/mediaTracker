@@ -118,7 +118,42 @@ enum BackupArchive {
         return try decoder.decode(Manifest.self, from: data.subdata(in: start..<end))
     }
 
-    private static func sha256(_ data: Data) -> String {
+    static func sha256(_ data: Data) -> String {
         SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 }
+
+/// When an automatic backup should be written.
+///
+/// Checks run every 30 minutes while the app is open, but a backup is written at
+/// most every five hours and only when the payload changed. A missing backup on
+/// disk always wins: the recorded timestamps are bookkeeping, not evidence.
+enum BackupPolicy {
+    static let minimumInterval: TimeInterval = 5 * 60 * 60
+
+    enum Decision: Equatable {
+        case write
+        case tooSoon
+        case unchanged
+    }
+
+    static func decide(
+        now: Date,
+        lastAttempt: Date?,
+        hasExistingBackup: Bool,
+        latestHash: String?,
+        newHash: String,
+        force: Bool
+    ) -> Decision {
+        if force { return .write }
+        if !hasExistingBackup { return .write }
+        if let lastAttempt, now.timeIntervalSince(lastAttempt) < minimumInterval {
+            return .tooSoon
+        }
+        if let latestHash, latestHash == newHash {
+            return .unchanged
+        }
+        return .write
+    }
+}
+
