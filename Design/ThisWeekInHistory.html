@@ -101,8 +101,10 @@
   /* ---------------- selected day ---------------- */
   .dayhead .kicker{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-deep);font-weight:700}
   [data-theme="dark"] .dayhead .kicker{color:var(--accent)}
-  .dayhead h3{font-size:38px;line-height:1.02;margin:8px 0 5px;letter-spacing:-.035em;font-weight:800}
-  .dayhead .cap{color:var(--muted);font-size:12px;margin-bottom:20px}
+  .day-sec{margin-bottom:30px;scroll-margin-top:18px}
+  .day-sec .dayhead{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:12px}
+  .dayhead h3{font-size:26px;line-height:1.05;margin:3px 0 0;letter-spacing:-.03em;font-weight:800}
+  .dayhead .count{font-size:11px;color:var(--dim);padding-bottom:3px}
   /* list: the only grouping is the day title above it */
   .list{background:var(--card);border:1px solid var(--line);border-radius:20px;overflow:hidden;box-shadow:var(--shadow-sm)}
   .row{display:flex;align-items:center;gap:14px;padding:13px 16px;border-bottom:1px solid var(--line)}
@@ -184,7 +186,7 @@
       <div>
         <div class="eyebrow">This week in history</div>
         <h2 class="rounded">December 8 – 14</h2>
-        <div class="sub">47 releases across 6 days · pick a day</div>
+        <div class="sub">47 releases across 6 days</div>
       </div>
       <div class="weekctl">
         <div class="weekpill"><button>‹</button><span class="r">This week</span><button>›</button></div>
@@ -196,9 +198,8 @@
     <div class="strip" id="strip"></div>
     <div class="striphint" id="striphint"></div>
 
-    <!-- one list, grouped only by the day title -->
-    <section class="dayhead" id="dayhead"></section>
-    <div id="list"></div>
+    <!-- the whole week, grouped by day title; the strip highlights/jumps -->
+    <section id="week"></section>
   </main>
 </div>
 
@@ -241,13 +242,11 @@ const hueFor = title => {
   return h;
 };
 
-let selected = DAYS.findIndex(d => d.today);
-if (selected < 0) selected = 0;
+let selected = null;
 
 const strip = document.getElementById('strip');
 const hint = document.getElementById('striphint');
-const dayhead = document.getElementById('dayhead');
-const list = document.getElementById('list');
+const week = document.getElementById('week');
 
 function renderStrip(){
   const max = Math.max(1, ...DAYS.map(d => d.items.length));
@@ -263,49 +262,54 @@ function renderStrip(){
   }).join('');
   strip.querySelectorAll('.day').forEach(btn => {
     btn.addEventListener('click', () => {
-      selected = Number(btn.dataset.day);
-      render();
+      const i = Number(btn.dataset.day);
+      selected = selected === i ? null : i;
+      renderStrip();
+      if (selected !== null) {
+        document.getElementById(`day-${i}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
     });
   });
 }
 
-function render(){
-  renderStrip();
-  const day = DAYS[selected];
-  const count = day.items.length;
-
-  hint.textContent = 'Heat shows how many releases each day has · pick a day to see what came out';
-
-  dayhead.innerHTML = `
-    <div class="kicker">${day.dow}, ${day.date}${day.today ? ' · Today' : ''}</div>
-    <h3 class="rounded">${count === 0 ? 'Nothing yet' : count + (count === 1 ? ' Release' : ' Releases')}</h3>
-    <div class="cap">Released on this day in previous years</div>`;
-
-  if (count === 0){
-    list.innerHTML = `<div class="list"><div class="empty">Nothing from your library released on this day.<br>Pick another day above.</div></div>`;
-    return;
-  }
-
-  // newest first; no year sections, just the day title above
-  const items = [...day.items].sort((a,b) => b.y - a.y);
-  list.innerHTML = `<div class="list">` + items.map(it => {
-    const age = ago(it.y);
-    const hue = hueFor(it.t);
-    return `<article class="row">
-      <div class="thumb" style="--h:${hue}"><span class="g">${it.t.replace(/^(The|A|An) /,'')[0]}</span></div>
-      <div class="body">
-        <div class="t">${it.t}</div>
-        <div class="s">${it.net} · ${it.ep}</div>
-        <div class="tags"><span class="tag">${it.type}</span></div>
-      </div>
-      <div class="age ${age <= 4 ? 'new' : ''}">
-        <b>${age}</b><span>${age === 1 ? 'year ago' : 'years ago'}</span>
-      </div>
-    </article>`;
-  }).join('') + `</div>`;
+function rowHTML(it){
+  const age = ago(it.y);
+  const hue = hueFor(it.t);
+  return `<article class="row">
+    <div class="thumb" style="--h:${hue}"><span class="g">${it.t.replace(/^(The|A|An) /,'')[0]}</span></div>
+    <div class="body">
+      <div class="t">${it.t}</div>
+      <div class="s">${it.net} · ${it.ep}</div>
+      <div class="tags"><span class="tag">${it.type}</span></div>
+    </div>
+    <div class="age ${age <= 4 ? 'new' : ''}">
+      <b>${age}</b><span>${age === 1 ? 'year ago' : 'years ago'}</span>
+    </div>
+  </article>`;
 }
 
-render();
+function renderWeek(){
+  week.innerHTML = DAYS.map((day, i) => {
+    const count = day.items.length;
+    const items = [...day.items].sort((a,b) => b.y - a.y);
+    const body = count
+      ? `<div class="list">${items.map(rowHTML).join('')}</div>`
+      : `<div class="list"><div class="empty">Nothing from your library released on this day.</div></div>`;
+    return `<section class="day-sec" id="day-${i}">
+      <div class="dayhead">
+        <div>
+          <div class="kicker">${day.dow}, ${day.date}${day.today ? ' · Today' : ''}</div>
+          <h3 class="rounded">${count === 0 ? 'Nothing yet' : count + (count === 1 ? ' Release' : ' Releases')}</h3>
+        </div>
+      </div>
+      ${body}
+    </section>`;
+  }).join('');
+  hint.textContent = 'Heat shows how many releases each day has · click a day to jump to it';
+}
+
+renderStrip();
+renderWeek();
 
 document.getElementById('theme').addEventListener('click', () => {
   document.body.dataset.theme = document.body.dataset.theme === 'light' ? 'dark' : 'light';
