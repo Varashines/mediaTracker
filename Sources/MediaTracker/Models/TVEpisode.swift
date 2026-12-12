@@ -3,6 +3,8 @@ import SwiftData
 
 @Model
 final class TVEpisode {
+    #Index<TVEpisode>([\.showID, \.isWatched])
+
     var episodeNumber: Int
     var seasonNumber: Int
     var name: String

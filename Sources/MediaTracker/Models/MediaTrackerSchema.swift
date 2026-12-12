@@ -37,20 +37,27 @@ enum SchemaV1: VersionedSchema {
     }
 }
 
+/// Version 2 records the first explicit migration step. The model set is the same as
+/// V1 — the change is an index on `TVEpisode.showID` and the duplicate-collection
+/// repair that runs after open — so the stage is lightweight.
+enum SchemaV2: VersionedSchema {
+    static var versionIdentifier: Schema.Version { Schema.Version(2, 0, 0) }
+
+    static var models: [any PersistentModel.Type] { SchemaV1.models }
+}
+
 /// The ordered version chain and its migration stages.
-///
-/// With one version the stage list is empty, and lightweight migration still handles
-/// additive changes exactly as before — so adopting this changes no behaviour today. It
-/// changes what is possible tomorrow.
 enum MediaTrackerMigrationPlan: SchemaMigrationPlan {
-    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self] }
-    static var stages: [MigrationStage] { [] }
+    static var schemas: [any VersionedSchema.Type] { [SchemaV1.self, SchemaV2.self] }
+    static var stages: [MigrationStage] {
+        [.lightweight(fromVersion: SchemaV1.self, toVersion: SchemaV2.self)]
+    }
 }
 
 extension Schema {
     /// The schema the container should open, expressed through the version chain so the
     /// two cannot drift apart.
     static var current: Schema {
-        Schema(SchemaV1.models)
+        Schema(versionedSchema: SchemaV2.self)
     }
 }
