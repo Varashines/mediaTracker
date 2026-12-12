@@ -167,7 +167,7 @@ struct CustomShareMenuView: View {
                 onDismiss()
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 18))
+                    .font(AppTheme.Font.bodyLarge)
                     .foregroundStyle(.secondary, .quaternary)
             }
             .buttonStyle(.plain)

@@ -176,7 +176,7 @@ struct YearReviewShareCardView: View {
     private func supportStat(value: String, label: String, icon: String) -> some View {
         VStack(spacing: AppTheme.Spacing.micro) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(AppTheme.Font.labelStrong)
                 .foregroundStyle(accent)
             Text(value)
                 .font(.system(size: 19, weight: .heavy, design: .rounded))

@@ -162,7 +162,7 @@ private struct PosterPickerGrid: View {
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
                 Text("Select Poster")
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppTheme.Font.labelStrong)
                 Text("·")
                     .font(AppTheme.Font.settingsSubtitle)
                     .foregroundStyle(.tertiary)

@@ -466,7 +466,7 @@ private struct MoodPickerPopover: View {
                                     .frame(width: 42, height: 42)
 
                                 Image(systemName: mood.emoji)
-                                    .font(.system(size: 18, weight: .bold))
+                                    .font(AppTheme.Font.bodyLargeBold)
                                     .foregroundStyle(mood.color)
                                     .scaleEffect(isHovered ? 1.18 : (isSelected ? 1.08 : 1.0))
                             }

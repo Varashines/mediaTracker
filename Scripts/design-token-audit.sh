@@ -14,8 +14,22 @@ SRC="$ROOT/Sources/MediaTracker"
 BUDGET_FILE="$ROOT/Scripts/design-token-budget.txt"
 
 # AppTheme defines the tokens; it is the one place raw values belong.
+# These surfaces render to an image (or preview one) at a fixed scale. Their
+# typography is part of the artwork rather than the app chrome, so it is
+# intentionally outside this budget.
+EXCLUDES=(
+  --exclude='MediaShareCardView.swift'
+  --exclude='EpisodeShareCardView.swift'
+  --exclude='YearReviewShareCardView.swift'
+  --exclude='PassportCardView.swift'
+  --exclude='SharePreviewPopup.swift'
+  --exclude='EpisodeSharePopup.swift'
+  --exclude='YearReviewSharePopup.swift'
+  --exclude='CustomShareMenuView.swift'
+)
+
 count_pattern() {
-  (grep -rEho "$1" "$SRC" --include='*.swift' --exclude='AppTheme.swift' || true) | wc -l | tr -d ' '
+  (grep -rEho "$1" "$SRC" --include='*.swift' --exclude='AppTheme.swift' "${EXCLUDES[@]}" || true) | wc -l | tr -d ' '
 }
 
 padding=$(count_pattern '\.padding\([^)]*[0-9][^)]*\)')
@@ -36,7 +50,7 @@ printf '  total:          %s (budget %s)\n' "$total" "$budget"
 
 echo
 echo 'Files with the most raw font sizes:'
-grep -rEc '\.system\(size: *[0-9.]+' "$SRC" --include='*.swift' --exclude='AppTheme.swift' \
+grep -rEc '\.system\(size: *[0-9.]+' "$SRC" --include='*.swift' --exclude='AppTheme.swift' "${EXCLUDES[@]}" \
   | awk -F: '{ print $2 "\t" $1 }' | sort -rn | head -8 \
   | while IFS=$'\t' read -r count file; do
       printf '  %4s  %s\n' "$count" "${file#"$ROOT"/}"

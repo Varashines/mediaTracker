@@ -177,7 +177,7 @@ struct SyncImpactSheet: View {
         } label: {
             HStack(spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: item.systemImage)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppTheme.Font.labelStrong)
                     .foregroundStyle(count > 0 ? AppTheme.Colors.accent : .secondary)
                     .frame(width: 16)
 
@@ -415,7 +415,7 @@ struct SyncImpactSheet: View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.tiny) {
             HStack(spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppTheme.Font.labelStrong)
                     .foregroundStyle(AppTheme.Colors.accent)
                 Text("\(title) (\(items.count))")
                     .font(AppTheme.Font.caption)

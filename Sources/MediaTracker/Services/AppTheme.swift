@@ -84,6 +84,10 @@ struct AppTheme {
         static let tiny = SwiftUI.Font.system(size: 8, weight: .bold, design: .rounded)
         static let badge = SwiftUI.Font.system(size: 7.5, weight: .semibold, design: .rounded)
 
+        static let labelStrong = SwiftUI.Font.system(size: 12, weight: .semibold)
+        static let bodyLarge = SwiftUI.Font.system(size: 18, weight: .regular)
+        static let bodyLargeBold = SwiftUI.Font.system(size: 18, weight: .bold)
+
         // Settings
         static let settingsSectionHeader = SwiftUI.Font.system(size: 14, weight: .semibold, design: .rounded)
         static let settingsRowTitle = SwiftUI.Font.system(size: 14, weight: .medium, design: .rounded)

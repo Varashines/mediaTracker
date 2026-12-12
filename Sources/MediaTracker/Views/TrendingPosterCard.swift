@@ -19,7 +19,7 @@ struct TrendingPosterCard: View, Equatable {
             // Keep the library badge in its normal corner position, including on hover.
             if isInLibrary {
                 Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 18, weight: .bold))
+                    .font(AppTheme.Font.bodyLargeBold)
                     .foregroundStyle(.white)
                     .background(Color.green.opacity(0.9), in: Circle())
                     .padding(AppTheme.Spacing.tiny)

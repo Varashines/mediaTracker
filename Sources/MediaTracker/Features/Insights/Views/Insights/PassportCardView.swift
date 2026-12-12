@@ -37,7 +37,7 @@ struct PassportCardView: View {
                                 .shadow(color: personalityColor.opacity(0.5), radius: 6, y: 2)
 
                             Image(systemName: "popcorn.fill")
-                                .font(.system(size: 18, weight: .bold))
+                                .font(AppTheme.Font.bodyLargeBold)
                                 .foregroundStyle(.white)
                         }
 
