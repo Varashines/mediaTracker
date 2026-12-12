@@ -2,6 +2,19 @@
 
 Native macOS media tracking app (SwiftUI + SwiftData). Targets macOS 15+, Swift 6.0 strict concurrency.
 
+## Documentation map
+
+- `ARCHITECTURE.md` — current shape at the top; everything below the
+  "Historical architecture" divider is v6-era and **not** current.
+- `AUDIT-2026-12-12.md` — the current full audit: feature inventory, verified
+  defects, doc drift, and the P0–P4 work plan. Start here for "what is wrong".
+- `DOCUMENTATION.md` — current technical guide (rewritten 2026-12-12).
+- `ROADMAP.md` — what shipped and what is next.
+- `AUDIT-2026-10-25.md` — historical audit; superseded, kept for context.
+- `PLAN-ScrollPerformance.md` — parked scroll-performance deep dive (mostly landed).
+
+When a document disagrees with `Sources/`, the code wins. Update the document.
+
 ## Build & Test
 
 ```bash
@@ -65,7 +78,7 @@ git diff --stat origin/main origin/develop                        # should be em
 Single executable target, no packages/dependencies. All code in `Sources/MediaTracker/`.
 
 ### Key entrypoints
-- `App.swift` — scene setup, model container, theme application, biometric app-lock gate
+- `App.swift` — scene setup, model container, theme application, biometric app-lock gate, deferred startup
 - `ContentView.swift` — `LibraryDetailView` with `NavigationStack`, sidebar routing, filter/pagination
 - `MediaViewModel.swift` — central state: navigation, filters, displayed items, discovery caches
 
@@ -78,6 +91,12 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 - `AppLockService.swift` — biometric (Touch ID) app lock, lock on launch/inactive
 - `SaveCoordinator.swift` — debounced saves. **Never call `context.save()` in hot paths**
 - `MediaStateService.swift` — change broadcasting via count-based invalidation
+- `WatchHistoryCoordinator.swift` / `WatchActivityResolver.swift` — the watch ledger: cycles, events, voiding, rewatches, watch dates
+- `CloudSyncService.swift` — optional Supabase sync; tracking state only, last-writer-wins
+- `LibraryImportExport.swift` / `LibraryImportService.swift` — JSON backup export, streaming restore, import strategies
+- `FacetIndexActor.swift` — normalized genre/provider/network index used to narrow SQL queries
+- `MediaFilterPredicates.swift` / `MediaSorting.swift` / `MediaGrouping.swift` — query engine pieces
+- `StoreLocation.swift` / `App/StoreFactory.swift` — store paths, migration failure recovery, backup restore
 
 ### View layer
 - Views are `<Feature>View.swift` structs, prefixed by domain
@@ -98,7 +117,7 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 - Close overlays first, then dismiss after delay (`DispatchQueue.main.asyncAfter(deadline: .now() + 0.25)`)
 - Defer `MediaStateService.postMediaStateChanged()` until after dismiss animation completes
 - Use `AppTheme.Animation.springGentle` or `.springSnappy`
-- **Transition Delay for Progressive Content**: For detailed/heavy statistical screens (e.g., `InsightsView`), use a sleep of `try? await Task.sleep(nanoseconds: 350_000_000)` (350ms) to allow the macOS navigation slide-in animation to complete showing a shimmering skeleton (`.shimmering()`) before rendering the final layout.
+- **Progressive content**: heavy screens show a `.shimmering()` skeleton while loading. Do **not** add an artificial sleep before rendering — `InsightsView` deliberately renders as soon as the (cached or computed) stats are ready.
 
 ### Credentials
 - API keys and the Supabase sync key live in an **encrypted vault**, never `@AppStorage`/`UserDefaults`. `Secrets` (`Services/Secrets.swift`) writes `Application Support/<app>/credentials.vault` (AES-GCM) and keeps only a 32-byte master key in the Keychain. Add new secrets to `SecretKey` so the defaults migration, the legacy-Keychain import and the settings reset pick them up.
@@ -114,7 +133,7 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 - Card fills via `AppTheme.Colors.cardFill(for: colorScheme)` (delegated to `AppThemeCoordinator.shared.cardFill`)
 - DetailView uses `AppTheme.Colors.background(for: colorScheme)` — integrates custom theme backgrounds with vibrant poster overlays
 - DiscoveryCard uses network's own theme color, not the global accent
-- **Custom Palettes**: Supports standard Accent (0), Earth Tones (1), Cool Tones (2), Forest (3), Ocean (4), Dusk (5), and Midnight (6) resolved and propagated dynamically via the `@Observable AppThemeCoordinator`. Apply these to views using the `.adaptiveBackground()` modifier.
+- **Custom Palettes**: six presets, resolved and propagated dynamically via the `@Observable AppThemeCoordinator`: Mac (0, true system accent), Trippy (1), Chill (2), Epic (3), Emotional (4), Sunset (5). Apply these to views using the `.adaptiveBackground()` modifier. `AppThemeCoordinator.presets` is the source of truth; there is no Earth/Forest/Ocean/Dusk/Midnight palette.
 - **Layout Squeezing Constraint**: In Settings panels, avoid horizontal layouts (side-by-side labels and wide pickers) that cause label text to wrap/clipping. Stack forms vertically (labels above pickers) to prevent truncation.
 - **Theme Transition Delay Bug**: SwiftUI on macOS has a known issue where dynamically transitioning `.preferredColorScheme` from a concrete value (`.light`/`.dark`) to `nil` (to follow the system) fails to immediately update the environment's `\.colorScheme`.
   - *Solution*: In `App.swift`, we subscribe to system appearance changes via `NSApp.publisher(for: \.effectiveAppearance)`. When the theme preference is set to System/Auto (`0`), we compute and return the concrete `systemColorScheme` (either `.dark` or `.light`) rather than `nil`. This forces SwiftUI to immediately redraw the view hierarchy without any lag.
@@ -146,5 +165,18 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 ### Reusable components
 - `HoverScaleEffect()` — hover with scale + shadow
 - `GlassCard` — material fill + stroke container
-- `PillBadge` — capsule badge with icon + text
+- `CardHoverChrome` — shared card chrome; `suppressEffects` drops stroke/shadow during fast scroll
+- `SmartBadgeView` / `StatusBadgePrimitive` — smart badge + progress ring; the closest thing to a "pill badge"
+- `HoverMetadataPills` / `HoverPill` — hover-only title/year/episode capsules
+- `SectionHeader` — icon + title + optional subtitle and isolated scroll-progress bar
+- `skeletonPulse()` / `shimmering()` — loading treatments, both disabled under Reduce Effects
 - `safeSave(context)` — error-handled save in MainActor context
+
+### Known limitations (see `AUDIT-2026-12-12.md`)
+- `MediaStateService` broadcasts a **single** `lastChangedItemID`; two changes in one run-loop turn can drop one ID.
+- Cloud pull decides media type from `remote.type == "TV"`, but this app pushes `"TV Show"` — TV shows pulled by another Mac can be created as movies.
+- `TVEpisode.showID` is not indexed; per-show queries should push the show set into the predicate.
+- JSON backups omit the watch ledger, so a restore loses rewatch history and Year in Review.
+- `DateUtils.sameWeek` deliberately ignores same-year dates: it powers the
+  "This Week in History" surface, which resurfaces titles released this week in
+  previous years. Change the label and the logic together, never one alone.

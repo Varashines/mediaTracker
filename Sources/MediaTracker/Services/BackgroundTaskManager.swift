@@ -346,8 +346,15 @@ class BackgroundTaskManager {
                     let cycles = (try? context.fetch(
                         FetchDescriptor<WatchCycle>(predicate: #Predicate { $0.mediaID == mediaID })
                     )) ?? []
-                    for event in events { context.delete(event) }
-                    for cycle in cycles { context.delete(cycle) }
+                    // Void rather than delete: the void has to reach the cloud before the
+                    // rows can go, or another device resurrects them. The next successful
+                    // sync pushes these voids and then drains the orphaned rows.
+                    for event in events where event.voidedAt == nil {
+                        event.voidedAt = Date()
+                    }
+                    for cycle in cycles where cycle.state != .archived {
+                        cycle.state = .archived
+                    }
                     context.delete(item)
                 }
                 // Intentional background batch save — purge is off the UI frame

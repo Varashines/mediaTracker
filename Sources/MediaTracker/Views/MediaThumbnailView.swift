@@ -279,12 +279,6 @@ struct MediaThumbnailView: View, Equatable {
                     for: id, type: capturedType, state: capturedState, progress: capturedProgress)
             }
         }
-        .onDisappear {
-            if effectiveFastScrolling, let url = posterURL {
-                let targetSize: CGSize = mode == .hero ? .thumbMedium : .thumbSmall
-                ImageCache.shared.evictOffscreenImage(forKey: url, targetSize: targetSize)
-            }
-        }
     }
 
     private var accessibilityLabel: String {

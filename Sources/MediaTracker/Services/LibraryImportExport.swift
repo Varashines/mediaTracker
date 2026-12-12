@@ -6,17 +6,22 @@ import UniformTypeIdentifiers
 struct LibraryBackup: Codable, Sendable {
     let items: [MediaItemData]
     var collections: [CollectionBackupData]?
-    var version: Int = 1
+    /// Version 2 adds the watch ledger. Absent in version 1 backups.
+    var watchCycles: [WatchCycleBackupData]?
+    var watchEvents: [WatchEventBackupData]?
+    var version: Int = LibraryBackup.currentVersion
+
+    /// Version 1: JSON dates encoded with the default strategy (seconds since
+    /// 2001-01-01) and no ledger. Version 2: ISO-8601 dates plus the ledger.
+    static let currentVersion = 2
+    static let oldestSupportedVersion = 1
 
     static func createDecoder() -> JSONDecoder {
         let decoder = JSONDecoder()
         decoder.dateDecodingStrategy = .custom { decoder in
             let container = try decoder.singleValueContainer()
             if let doubleValue = try? container.decode(Double.self) {
-                if doubleValue > 1_000_000_000 {
-                    return Date(timeIntervalSince1970: doubleValue)
-                }
-                return Date(timeIntervalSinceReferenceDate: doubleValue)
+                return decodeNumericDate(doubleValue)
             }
             if let stringValue = try? container.decode(String.self) {
                 let isoFormatter = ISO8601DateFormatter()
@@ -37,6 +42,52 @@ struct LibraryBackup: Codable, Sendable {
         }
         return decoder
     }
+
+    /// Version 1 wrote default-strategy dates, i.e. seconds since the 2001
+    /// reference date. Some external exports used Unix epoch seconds. Prefer the
+    /// reference reading — it is what this app actually wrote — and only fall back
+    /// to epoch when the reference reading is implausible. The old `> 1e9` test
+    /// silently misread reference dates as epoch from 2032-09 onward.
+    private static func decodeNumericDate(_ value: Double) -> Date {
+        let reference = Date(timeIntervalSinceReferenceDate: value)
+        let epoch = Date(timeIntervalSince1970: value)
+        let earliest = Date(timeIntervalSince1970: -2_208_988_800) // 1900
+        let latest = Date().addingTimeInterval(10 * 365 * 24 * 3600)
+        func plausible(_ date: Date) -> Bool { date >= earliest && date <= latest }
+        if plausible(reference) { return reference }
+        if plausible(epoch) { return epoch }
+        return reference
+    }
+}
+
+/// One viewing pass in a portable backup. Mirrors `WatchCycle`.
+struct WatchCycleBackupData: Codable, Sendable {
+    let id: UUID
+    let mediaID: String
+    let kindRaw: String
+    let startedAt: Date
+    let completedAt: Date?
+    let stateRaw: String
+    let isBackfilled: Bool
+    let isRewatch: Bool
+    let isComplete: Bool
+    let scopeEpisodeIDs: [String]
+    let stateChangedAt: Date?
+}
+
+/// One immutable occurrence in a portable backup. Mirrors `WatchEvent`.
+struct WatchEventBackupData: Codable, Sendable {
+    let id: UUID
+    let cycleID: UUID?
+    let mediaID: String
+    let episodeID: String?
+    let watchedAt: Date
+    let sourceRaw: String
+    let timezoneIdentifier: String?
+    let runtimeMinutes: Int?
+    let voidedAt: Date?
+    let deduplicationKey: String
+    let isBackfilled: Bool
 }
 
 /// The small amount of backup metadata retained by the import wizard.
@@ -72,19 +123,33 @@ struct LibraryBackupSource: Sendable {
     let version: Int
     let itemCount: Int
     let collectionCount: Int
+    let watchCycleCount: Int
+    let watchEventCount: Int
 
     private let itemsBounds: Range<Int>
     private let collectionsBounds: Range<Int>?
+    private let watchCyclesBounds: Range<Int>?
+    private let watchEventsBounds: Range<Int>?
 
     init(data: Data) throws {
         var parser = LibraryBackupJSONParser(data: data)
         let header = try parser.parseHeader()
+        guard header.version <= LibraryBackup.currentVersion else {
+            throw LibraryBackupCompatibilityError(
+                fileVersion: header.version,
+                supported: LibraryBackup.currentVersion
+            )
+        }
         self.data = data
         self.version = header.version
         self.itemCount = header.itemCount
         self.collectionCount = header.collectionCount
+        self.watchCycleCount = header.watchCycleCount
+        self.watchEventCount = header.watchEventCount
         self.itemsBounds = header.itemsBounds
         self.collectionsBounds = header.collectionsBounds
+        self.watchCyclesBounds = header.watchCyclesBounds
+        self.watchEventsBounds = header.watchEventsBounds
     }
 
     /// Validates every item and collection before any SwiftData writes begin.
@@ -148,6 +213,25 @@ struct LibraryBackupSource: Sendable {
             try body(collection)
         }
     }
+
+    /// Version 1 backups have no ledger arrays; both methods then visit nothing.
+    func forEachWatchCycle(_ body: (WatchCycleBackupData) throws -> Void) throws {
+        guard let watchCyclesBounds else { return }
+        var values = LibraryBackupJSONArrayIterator(data: data, bounds: watchCyclesBounds)
+        while let range = try values.nextRange() {
+            let cycle = try LibraryBackupJSONParser(data: data).decode(WatchCycleBackupData.self, from: range)
+            try body(cycle)
+        }
+    }
+
+    func forEachWatchEvent(_ body: (WatchEventBackupData) throws -> Void) throws {
+        guard let watchEventsBounds else { return }
+        var values = LibraryBackupJSONArrayIterator(data: data, bounds: watchEventsBounds)
+        while let range = try values.nextRange() {
+            let event = try LibraryBackupJSONParser(data: data).decode(WatchEventBackupData.self, from: range)
+            try body(event)
+        }
+    }
 }
 
 private struct LibraryBackupHeader {
@@ -156,6 +240,20 @@ private struct LibraryBackupHeader {
     let collectionCount: Int
     let itemsBounds: Range<Int>
     let collectionsBounds: Range<Int>?
+    let watchCycleCount: Int
+    let watchCyclesBounds: Range<Int>?
+    let watchEventCount: Int
+    let watchEventsBounds: Range<Int>?
+}
+
+/// A backup written by a newer app than this one is not safe to apply.
+struct LibraryBackupCompatibilityError: LocalizedError {
+    let fileVersion: Int
+    let supported: Int
+
+    var errorDescription: String? {
+        "This backup was written by a newer version of MediaTracker (format \(fileVersion); this build supports up to \(supported)). Update the app and try again."
+    }
 }
 
 private enum LibraryBackupParseError: LocalizedError {
@@ -197,6 +295,10 @@ private struct LibraryBackupJSONParser {
         var itemCount = 0
         var collectionsBounds: Range<Int>?
         var collectionCount = 0
+        var watchCyclesBounds: Range<Int>?
+        var watchCycleCount = 0
+        var watchEventsBounds: Range<Int>?
+        var watchEventCount = 0
 
         if consume(0x7D) { // }
             throw LibraryBackupParseError.typeMismatch(key: "items", expected: "an array")
@@ -222,6 +324,24 @@ private struct LibraryBackupJSONParser {
                     let array = try parseArray()
                     collectionsBounds = array.bounds
                     collectionCount = array.count
+                }
+            case "watchCycles":
+                if consumeLiteral("null") {
+                    watchCyclesBounds = nil
+                    watchCycleCount = 0
+                } else {
+                    let array = try parseArray()
+                    watchCyclesBounds = array.bounds
+                    watchCycleCount = array.count
+                }
+            case "watchEvents":
+                if consumeLiteral("null") {
+                    watchEventsBounds = nil
+                    watchEventCount = 0
+                } else {
+                    let array = try parseArray()
+                    watchEventsBounds = array.bounds
+                    watchEventCount = array.count
                 }
             case "version":
                 let start = index
@@ -251,7 +371,11 @@ private struct LibraryBackupJSONParser {
             itemCount: itemCount,
             collectionCount: collectionCount,
             itemsBounds: itemsBounds,
-            collectionsBounds: collectionsBounds
+            collectionsBounds: collectionsBounds,
+            watchCycleCount: watchCycleCount,
+            watchCyclesBounds: watchCyclesBounds,
+            watchEventCount: watchEventCount,
+            watchEventsBounds: watchEventsBounds
         )
     }
 
@@ -726,11 +850,58 @@ enum LibraryBackupBuilder {
                 )
             }
         }
-        return LibraryBackup(items: exportItems, collections: collectionBackup)
+
+        // The watch ledger is what makes rewatch history and Year in Review
+        // restorable. It is a few hundred KB even for a large library.
+        var exportCycles: [WatchCycleBackupData]? = nil
+        var exportEvents: [WatchEventBackupData]? = nil
+        if let cycles = try? context.fetch(FetchDescriptor<WatchCycle>()), !cycles.isEmpty {
+            exportCycles = cycles.map { cycle in
+                WatchCycleBackupData(
+                    id: cycle.id,
+                    mediaID: cycle.mediaID,
+                    kindRaw: cycle.kindRaw,
+                    startedAt: cycle.startedAt,
+                    completedAt: cycle.completedAt,
+                    stateRaw: cycle.stateRaw,
+                    isBackfilled: cycle.isBackfilled,
+                    isRewatch: cycle.isRewatch,
+                    isComplete: cycle.isComplete,
+                    scopeEpisodeIDs: cycle.scopeEpisodeIDs,
+                    stateChangedAt: cycle.stateChangedAt
+                )
+            }
+        }
+        if let events = try? context.fetch(FetchDescriptor<WatchEvent>()), !events.isEmpty {
+            exportEvents = events.map { event in
+                WatchEventBackupData(
+                    id: event.id,
+                    cycleID: event.cycleID,
+                    mediaID: event.mediaID,
+                    episodeID: event.episodeID,
+                    watchedAt: event.watchedAt,
+                    sourceRaw: event.sourceRaw,
+                    timezoneIdentifier: event.timezoneIdentifier,
+                    runtimeMinutes: event.runtimeMinutes,
+                    voidedAt: event.voidedAt,
+                    deduplicationKey: event.deduplicationKey,
+                    isBackfilled: event.isBackfilled
+                )
+            }
+        }
+        return LibraryBackup(
+            items: exportItems,
+            collections: collectionBackup,
+            watchCycles: exportCycles,
+            watchEvents: exportEvents
+        )
     }
 
     static func encode(_ backup: LibraryBackup, prettyPrinted: Bool = false) throws -> Data {
         let encoder = JSONEncoder()
+        // ISO-8601 keeps the file readable and immune to the reference-date/epoch
+        // ambiguity that version 1 had.
+        encoder.dateEncodingStrategy = .iso8601
         if prettyPrinted { encoder.outputFormatting = .prettyPrinted }
         return try encoder.encode(backup)
     }

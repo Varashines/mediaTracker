@@ -19,6 +19,5 @@ struct FeaturedUpcomingCarousel: View {
                 metadata: metadata, mode: .grid, isUpcomingSection: true,
                 namespace: namespace)
         }
-        .scrollClipDisabled()
     }
 }

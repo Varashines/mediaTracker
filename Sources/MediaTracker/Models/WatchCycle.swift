@@ -27,6 +27,9 @@ final class WatchCycle {
     var isRewatch: Bool = false
     var isComplete: Bool = false
     var scopeEpisodeIDs: [String] = []
+    /// When the state last changed. Optional so the attribute is a lightweight
+    /// migration for existing stores. Used to converge paused/archived states.
+    var stateChangedAt: Date?
 
     init(
         id: UUID = UUID(),
@@ -38,7 +41,8 @@ final class WatchCycle {
         isBackfilled: Bool = false,
         isRewatch: Bool = false,
         isComplete: Bool = false,
-        scopeEpisodeIDs: [String] = []
+        scopeEpisodeIDs: [String] = [],
+        stateChangedAt: Date? = nil
     ) {
         self.id = id
         self.mediaID = mediaID
@@ -50,6 +54,7 @@ final class WatchCycle {
         self.isRewatch = isRewatch
         self.isComplete = isComplete
         self.scopeEpisodeIDs = scopeEpisodeIDs
+        self.stateChangedAt = stateChangedAt ?? startedAt
     }
 
     var kind: WatchCycleKind {
@@ -59,6 +64,10 @@ final class WatchCycle {
 
     var state: WatchCycleState {
         get { WatchCycleState(rawValue: stateRaw) ?? .active }
-        set { stateRaw = newValue.rawValue }
+        set {
+            guard stateRaw != newValue.rawValue else { return }
+            stateRaw = newValue.rawValue
+            stateChangedAt = Date()
+        }
     }
 }

@@ -8,6 +8,9 @@ class DiscoveryCache {
     var cachedLanguages: [DiscoveryNode] = []
     var cachedBadges: [DiscoveryNode] = []
     var cachedProviders: [DiscoveryNode] = []
+    /// The `fullRefreshToken` these lists were built for. Single-item ticks do
+    /// not invalidate them; a full refresh does.
+    var cachedToken: Int?
     var lastDiscoveryRefresh: Date?
 
     func purgeAll() {
@@ -17,6 +20,7 @@ class DiscoveryCache {
         cachedLanguages = []
         cachedBadges = []
         cachedProviders = []
+        cachedToken = nil
         lastDiscoveryRefresh = nil
     }
 }

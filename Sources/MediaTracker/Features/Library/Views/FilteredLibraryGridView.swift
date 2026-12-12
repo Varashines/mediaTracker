@@ -10,7 +10,6 @@ struct FilteredLibraryGridView: View {
     @Environment(\.modelContext) private var modelContext
     @Environment(\.dismiss) private var dismiss
     @Environment(\.sleepManager) private var sleepManager
-    @Environment(\.isFastScrolling) private var isFastScrolling
 
     @State private var items: [MediaThumbnailMetadata] = []
     @State private var networkColor: Color? = nil
@@ -68,6 +67,9 @@ struct FilteredLibraryGridView: View {
     }
 
     private func refreshWeekdayGroups() {
+        // Only the .onThisWeek layout renders weekday groups; grouping the whole
+        // list on every append was main-actor work during the scroll gesture.
+        guard filter.type == .onThisWeek else { return }
         weekdayGroups = Self.groupByWeekday(items)
     }
 
@@ -333,13 +335,17 @@ struct FilteredLibraryGridView: View {
                 if Task.isCancelled { return }
                 await MainActor.run {
                     items.append(contentsOf: result.displayed)
+                    // Keep the total in step with the library: without this, a
+                    // removal leaves `items.count < totalCount` true forever and
+                    // the grid keeps requesting empty pages at the end.
+                    totalCount = result.totalCount
                     refreshWeekdayGroups()
                     isLoadingMore = false
                     recomputeRecommendationData()
                 }
 
                 // Keep the next viewport warm without creating network work for an entire page.
-                let session = ImageCache.shared.beginPrewarmSession()
+                let session = ImageCache.shared.beginPrewarmSession(scope: .libraryPagination)
                 ImageCache.shared.prewarmImages(
                     result.displayed,
                     limit: 12,
@@ -423,6 +429,9 @@ struct FilteredLibraryGridView: View {
     }
 
     private func recomputeRecommendationData() {
+        // Recommendations only render for studio/genre filters (`canShowRecommendations`),
+        // so avoid two full-list passes on every other page append.
+        guard filter.type == .studio || filter.type == .genre else { return }
         cachedLikedTitles = items.filter { $0.tasteValue == "Love" || $0.tasteValue == "Like" }.map(\.title)
         let hasMovies = items.contains { $0.type == .movie }
         let hasTV = items.contains { $0.type == .tvShow }
@@ -488,9 +497,11 @@ struct FilteredLibraryGridView: View {
                                 items[index] = updated
                             } else {
                                 items.remove(at: index)
+                                totalCount = max(0, totalCount - 1)
                             }
                         } else if let updated = updatedMetadata {
                             items.append(updated)
+                            totalCount += 1
 
                             // Re-sort the items list
                             switch filter.type {

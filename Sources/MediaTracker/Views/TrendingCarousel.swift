@@ -53,7 +53,7 @@ private struct TrendingSectionHeader: View {
             title: title,
             icon: "flame.fill",
             iconColor: .red,
-            scrollProgress: scroll?.progress
+            progressState: scroll
         )
     }
 }

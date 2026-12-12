@@ -7,6 +7,12 @@
 
 MediaTracker is a native macOS 15+ SwiftUI/SwiftData app with one executable target and a separate native Android companion. Swift 6 strict concurrency is enabled; the Mac target has no external package dependencies.
 
+**Current metrics (2026-12-12):** 211 Swift files, ~53.9k lines, 19 `@Model`
+entities, 17 `@ModelActor`s, 21 `@Observable` types, 615 tests. The full defect
+list, feature inventory and work plan are in
+[`AUDIT-2026-12-12.md`](AUDIT-2026-12-12.md); the current technical guide is
+[`DOCUMENTATION.md`](DOCUMENTATION.md).
+
 ```text
 Sources/MediaTracker/
 ├── App.swift                    # Composition, scenes, lifecycle
@@ -84,6 +90,12 @@ See `Dev/README.md` for the benchmark runbook and interpretation.
 
 ## Historical architecture (kept for context)
 
+> **⚠️ Everything below this line describes the v6-era app and is not current.**
+> Counts, file names, component lists and subsystem descriptions here are stale
+> (for example: 15 models vs 19 today, `ImageCache` 744 lines vs ~700,
+> `MediaFilterActor` 578 lines vs 1,219, and several renamed/removed files).
+> Use the "Current shape" section above, `DOCUMENTATION.md`, and
+> `AUDIT-2026-12-12.md` instead. The text is retained only as design history.
 
 > Native macOS media tracking app built with SwiftUI + SwiftData.  
 > Targets macOS 15+, Swift 6.0 strict concurrency. Zero external dependencies.
@@ -852,7 +864,7 @@ struct CategoryStats {
 
 #### LibraryStatsActor (`@ModelActor`)
 
-**Role:** Computes comprehensive `LibraryStats` for the Cinephile Lab analytics screen.
+**Role:** Computes comprehensive `LibraryStats` for the Snapshot analytics screen (v6-era name: Cinephile Lab).
 
 **Caching strategy (three tiers):**
 1. In-memory: `cachedLightStats` + `cachedFullStats` on `@MainActor`, 1-hour TTL
@@ -1027,7 +1039,7 @@ Scroll view with pinned header, floating action bar, and matched sections. Secti
 | Component | Purpose |
 |---|---|
 | `GlassCard` | Material fill + stroke container card |
-| `PillBadge` | Capsule badge with icon + text, filled/outlined |
+| `PillBadge` (removed; see `SmartBadgeView` / `HoverPill`) | Capsule badge with icon + text, filled/outlined |
 | `HoverScaleEffect` | `ViewModifier` for hover scale + shadow |
 | `ScrollingHStack` | Horizontal scroll with progress tracking |
 | `SmartBadgeView` | Badge renderer with per-badge OKLCH colors |
@@ -1285,7 +1297,7 @@ enum Thumbnail {
 
 **Global accent:** `AppTheme.Colors.accent` — reads dynamically from `AppThemeCoordinator.shared.accent`
 
-**Backgrounds:** `AppTheme.Colors.background(for: colorScheme)` — delegated to coordinator. Supports 3 accent palettes: Standard (0), Earth Tones (1), Cool Tones (2).
+**Backgrounds:** `AppTheme.Colors.background(for: colorScheme)` — delegated to coordinator. The app now ships six palettes (Mac, Trippy, Chill, Epic, Emotional, Sunset); the v6-era Standard/Earth/Cool list below is historical.
 
 **Card fills:** `AppTheme.Colors.cardFill(for: colorScheme)` — material-based with theme adaptation.
 
@@ -1432,7 +1444,7 @@ extension Sequence where Element: AnyObject {
 - Accent colors via `AppTheme.Colors.accent`, backgrounds via `.background(for:)`, card fills via `.cardFill(for:)`
 - DetailView uses `.background(for:)` — integrates custom theme backgrounds with vibrant poster overlays
 - `DiscoveryCard` uses network's own theme color, not the global accent
-- Custom palettes (Accent, Earth Tones, Cool Tones) resolved and propagated via `AppThemeCoordinator`
+- Custom palettes (six presets: Mac, Trippy, Chill, Epic, Emotional, Sunset) resolved and propagated via `AppThemeCoordinator`
 - **Theme transition delay fix:** Subscribe to `NSApp.effectiveAppearance` in `App.swift`. When theme preference is Auto, compute concrete `systemColorScheme` rather than returning `nil`, forcing immediate SwiftUI redraw
 
 ### 9.4 Background Work

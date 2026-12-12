@@ -19,7 +19,6 @@ struct DetailView: View {
     @State private var showingCollectionPicker = false
     @State private var showDeleteConfirmation = false
     @State private var showNavTitle = false
-    @State private var showMoodBanner = false
     @State private var showSharePreview = false
     @State private var showSynopsisReader = false
     @State private var isHoveringRefresh = false
@@ -257,32 +256,6 @@ struct DetailView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
                     headerSection
-                    if showMoodBanner {
-                        MoodCaptureBanner(
-                            mediaType: viewModel.item.type,
-                            onSelectMood: { mood in
-                                // Dismiss first so the banner reacts on the click frame.
-                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
-                                    showMoodBanner = false
-                                }
-                                viewModel.item.mood = mood.rawValue
-                                FeedbackManager.shared.trigger(.moodSelected(mood))
-                                Task { @MainActor in
-                                    viewModel.item.commitChange(dirty: [.badge])
-                                    AppErrorState.shared.showToast("Mood: \(mood.rawValue)", style: .info)
-                                }
-                            },
-                            onDismiss: {
-                                AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
-                                    showMoodBanner = false
-                                }
-                            }
-                        )
-                        .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                        .if(!AppThemeCoordinator.isReducingVisualEffects) {
-                            $0.transition(.move(edge: .top).combined(with: .opacity))
-                        }
-                    }
                     tmdbWarningSection
                     castAndTrackingSection
                 }

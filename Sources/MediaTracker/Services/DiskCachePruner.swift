@@ -94,6 +94,35 @@ enum DiskCachePruner {
         }
     }
 
+    /// Pre-migration safety copies under `Backups/` have no natural expiry and
+    /// previously grew without bound. Keep only the newest few.
+    nonisolated static func prunePreChangeBackups(
+        in storeDirectory: URL,
+        keep: Int = 3
+    ) {
+        let directory = storeDirectory.appendingPathComponent("Backups", isDirectory: true)
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) else { return }
+
+        let backups = files.filter {
+            $0.lastPathComponent.hasPrefix("default.store.pre-") &&
+            !$0.lastPathComponent.hasSuffix("-wal") &&
+            !$0.lastPathComponent.hasSuffix("-shm")
+        }.sorted {
+            let left = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            let right = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            return left > right
+        }
+
+        for backup in backups.dropFirst(keep) {
+            try? FileManager.default.removeItem(at: backup)
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: backup.path + "-wal"))
+            try? FileManager.default.removeItem(at: URL(fileURLWithPath: backup.path + "-shm"))
+        }
+    }
+
     /// Older installers left full store copies beside the live database. Keep
     /// only the two newest legacy copies and their SQLite sidecars.
     nonisolated static func pruneLegacyRootBackups(in storeDirectory: URL, keep: Int = 2) {

@@ -108,7 +108,5 @@ extension AppTheme {
         static func statusWatched(for colorScheme: ColorScheme) -> Color {
             Color.semanticGreen(for: colorScheme)
         }
-
-        /// Active / in-progress status
     }
 }

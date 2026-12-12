@@ -73,4 +73,28 @@ final class DiskCachePrunerTests: XCTestCase {
         ).map(\.lastPathComponent)
         XCTAssertEqual(remaining.sorted(), ["backup-4.json", "backup-5.json", "backup-6.json"])
     }
+
+    func testPreChangeBackupRetentionKeepsNewestCopiesAndRemovesSidecars() throws {
+        let storeDirectory = try makeDirectory()
+        let backups = storeDirectory.appendingPathComponent("Backups", isDirectory: true)
+        try FileManager.default.createDirectory(at: backups, withIntermediateDirectories: true)
+        let now = Date()
+        for index in 0..<6 {
+            let store = backups.appendingPathComponent("default.store.pre-change\(index)-20261206-120000")
+            try write(Data([UInt8(index)]), to: store, modified: now.addingTimeInterval(Double(index)))
+            try write(Data(), to: URL(fileURLWithPath: store.path + "-wal"), modified: now)
+        }
+        // Unrelated files must survive.
+        try write(Data(), to: backups.appendingPathComponent("notes.txt"), modified: now)
+
+        DiskCachePruner.prunePreChangeBackups(in: storeDirectory, keep: 3)
+
+        let remaining = try FileManager.default.contentsOfDirectory(
+            at: backups,
+            includingPropertiesForKeys: nil
+        ).map(\.lastPathComponent)
+        XCTAssertEqual(remaining.filter { $0.hasPrefix("default.store.pre-") && !$0.hasSuffix("-wal") }.count, 3)
+        XCTAssertEqual(remaining.filter { $0.hasSuffix("-wal") }.count, 3)
+        XCTAssertTrue(remaining.contains("notes.txt"))
+    }
 }

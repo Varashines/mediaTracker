@@ -356,6 +356,7 @@ struct SearchView: View {
         }
         .scrollBounceBehavior(.basedOnSize)
         .scrollIndicators(.hidden)
+        .trackFastScrollingEnv()
     }
 
     // MARK: – Cast & Crew layout

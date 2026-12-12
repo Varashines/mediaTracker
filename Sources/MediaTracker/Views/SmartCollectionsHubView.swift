@@ -256,7 +256,7 @@ struct SmartCollectionsHubView: View {
         case .binge: return "Shows ready for your next binge, including full-season drops."
         case .quickBites: return "Movies under 90 minutes and shows with episodes 35 minutes or less."
         case .archive: return "On hold or dropped items you've shelved."
-        case .onThisWeek: return "Movies and new series premieres released in the current week."
+        case .onThisWeek: return "Titles you own that were released this week in previous years."
         default: return ""
         }
     }

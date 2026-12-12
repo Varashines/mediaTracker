@@ -1,90 +1,43 @@
 import SwiftUI
 
-/// Legacy GeometryReader tracker (macOS 14 fallback). Kept for hybrid mode.
-struct ScrollVelocityTracker: View {
-    @Binding var isFastScrolling: Bool
-    @Binding var scrollTask: Task<Void, Never>?
-    @State private var tracker = ScrollTracker()
-
-    private let velocityThreshold: CGFloat = 40
-
-    var body: some View {
-        GeometryReader { geo in
-            Color.clear
-                .onAppear {
-                    tracker.lastOffsetX = geo.frame(in: .global).minY
-                }
-                .onChange(of: geo.frame(in: .global).minY) { _, newValue in
-                    let now = Date()
-                    let dt = max(now.timeIntervalSince(tracker.lastTimestamp), 1.0 / 120.0)
-                    let velocity = abs(newValue - tracker.lastOffsetX) / CGFloat(dt)
-                    tracker.lastOffsetX = newValue
-                    tracker.lastTimestamp = now
-
-                    if velocity > velocityThreshold && !isFastScrolling {
-                        isFastScrolling = true
-                    }
-
-                    if isFastScrolling && scrollTask == nil {
-                        scrollTask = Task { @MainActor in
-                            while !Task.isCancelled {
-                                try? await Task.sleep(nanoseconds: 150_000_000)
-                                guard !Task.isCancelled else { return }
-                                if Date().timeIntervalSince(tracker.lastTimestamp) >= 0.15 {
-                                    isFastScrolling = false
-                                    scrollTask = nil
-                                    return
-                                }
-                            }
-                        }
-                    }
-                }
-        }
-        .frame(height: 0)
-    }
-}
-
-// MARK: - macOS 15 fast-path: coalesced scroll tracking
+// MARK: - macOS 15 fast-scroll tracking
 
 private struct FastScrollingModifier: ViewModifier {
     @Binding var isFastScrolling: Bool
     @Binding var scrollTask: Task<Void, Never>?
     @State private var tracker = ScrollTracker()
-    private let velocityThreshold: CGFloat = 40
+    private let velocityThreshold: CGFloat = 120
+    private let velocityExitThreshold: CGFloat = 40
 
     func body(content: Content) -> some View {
-        if #available(macOS 15, *) {
-            content
-                .onScrollGeometryChange(for: CGFloat.self) { geo in
-                    geo.contentOffset.y
-                } action: { _, newValue in
-                    let now = Date()
-                    let dt = max(now.timeIntervalSince(tracker.lastTimestamp), 1.0 / 120.0)
-                    let velocity = abs(newValue - tracker.lastOffsetX) / CGFloat(dt)
-                    tracker.lastOffsetX = newValue
-                    tracker.lastTimestamp = now
-                    if velocity > velocityThreshold && !isFastScrolling {
-                        isFastScrolling = true
-                    }
-                    if isFastScrolling && scrollTask == nil {
-                        scrollTask = Task { @MainActor in
-                            while !Task.isCancelled {
-                                try? await Task.sleep(nanoseconds: 150_000_000)
-                                guard !Task.isCancelled else { return }
-                                if Date().timeIntervalSince(tracker.lastTimestamp) >= 0.15 {
-                                    isFastScrolling = false
-                                    scrollTask = nil
-                                    return
-                                }
+        content
+            .onScrollGeometryChange(for: CGFloat.self) { geo in
+                geo.contentOffset.y
+            } action: { _, newValue in
+                let now = Date()
+                let dt = max(now.timeIntervalSince(tracker.lastTimestamp), 1.0 / 120.0)
+                let velocity = abs(newValue - tracker.lastOffsetX) / CGFloat(dt)
+                tracker.lastOffsetX = newValue
+                tracker.lastTimestamp = now
+                if velocity > velocityThreshold && !isFastScrolling {
+                    isFastScrolling = true
+                } else if velocity < velocityExitThreshold && isFastScrolling {
+                    isFastScrolling = false
+                }
+                if isFastScrolling && scrollTask == nil {
+                    scrollTask = Task { @MainActor in
+                        while !Task.isCancelled {
+                            try? await Task.sleep(nanoseconds: 150_000_000)
+                            guard !Task.isCancelled else { return }
+                            if Date().timeIntervalSince(tracker.lastTimestamp) >= 0.15 {
+                                if isFastScrolling { isFastScrolling = false }
+                                scrollTask = nil
+                                return
                             }
                         }
                     }
                 }
-        } else {
-            content.background {
-                ScrollVelocityTracker(isFastScrolling: $isFastScrolling, scrollTask: $scrollTask)
             }
-        }
     }
 }
 

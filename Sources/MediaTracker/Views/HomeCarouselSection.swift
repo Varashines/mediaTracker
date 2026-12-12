@@ -125,7 +125,7 @@ private struct CarouselProgressHeader: View {
             title: title,
             icon: icon,
             iconColor: iconColor,
-            scrollProgress: state?.progress,
+            progressState: state,
             trailingAccessory: trailingAccessory
         )
     }

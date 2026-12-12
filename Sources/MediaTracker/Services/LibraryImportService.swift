@@ -68,6 +68,13 @@ extension BackgroundDataService {
         if let failure = result.failure {
             AppLogger.warning("In-memory library import failed: \(failure)", logger: AppLogger.sync)
         }
+        if backup.version <= LibraryBackup.currentVersion {
+            applyWatchHistory(
+                cycles: backup.watchCycles ?? [],
+                events: backup.watchEvents ?? [],
+                strategy: strategy
+            )
+        }
         return result.tuple
     }
 
@@ -88,7 +95,101 @@ extension BackgroundDataService {
             try source.forEachItem(processItem)
         }
         if let failure = result.failure { throw failure }
+
+        var cycles: [WatchCycleBackupData] = []
+        try source.forEachWatchCycle { cycles.append($0) }
+        var events: [WatchEventBackupData] = []
+        try source.forEachWatchEvent { events.append($0) }
+        applyWatchHistory(cycles: cycles, events: events, strategy: strategy)
+
         return result.tuple
+    }
+
+    /// Restores the watch ledger from a backup. History for titles that are not
+    /// present locally is skipped, and events whose cycle is missing are dropped,
+    /// so a restore can never create orphans.
+    @discardableResult
+    private func applyWatchHistory(
+        cycles: [WatchCycleBackupData],
+        events: [WatchEventBackupData],
+        strategy: ImportConflictStrategy
+    ) -> Int {
+        guard !cycles.isEmpty || !events.isEmpty else { return 0 }
+
+        var itemDescriptor = FetchDescriptor<MediaItem>()
+        itemDescriptor.propertiesToFetch = [\.id]
+        let localMediaIDs = Set((try? modelContext.fetch(itemDescriptor))?.map(\.id) ?? [])
+
+        let existingCycles = Dictionary(
+            ((try? modelContext.fetch(FetchDescriptor<WatchCycle>())) ?? []).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+        var knownCycleIDs = Set(existingCycles.keys)
+        var inserted = 0
+
+        for record in cycles where localMediaIDs.contains(record.mediaID) {
+            if let existing = existingCycles[record.id] {
+                if strategy == .overwrite {
+                    existing.stateRaw = record.stateRaw
+                    existing.stateChangedAt = record.stateChangedAt
+                    existing.completedAt = record.completedAt
+                    existing.isComplete = record.isComplete
+                    existing.isRewatch = record.isRewatch
+                    existing.isBackfilled = record.isBackfilled
+                    if !record.scopeEpisodeIDs.isEmpty {
+                        existing.scopeEpisodeIDs = record.scopeEpisodeIDs
+                    }
+                }
+                continue
+            }
+            let cycle = WatchCycle(
+                id: record.id,
+                mediaID: record.mediaID,
+                kind: WatchCycleKind(rawValue: record.kindRaw) ?? .movie,
+                startedAt: record.startedAt,
+                completedAt: record.completedAt,
+                state: WatchCycleState(rawValue: record.stateRaw) ?? .active,
+                isBackfilled: record.isBackfilled,
+                isRewatch: record.isRewatch,
+                isComplete: record.isComplete,
+                scopeEpisodeIDs: record.scopeEpisodeIDs,
+                stateChangedAt: record.stateChangedAt
+            )
+            modelContext.insert(cycle)
+            knownCycleIDs.insert(record.id)
+            inserted += 1
+        }
+
+        var eventDescriptor = FetchDescriptor<WatchEvent>()
+        eventDescriptor.propertiesToFetch = [\.id]
+        let existingEventIDs = Set((try? modelContext.fetch(eventDescriptor))?.map(\.id) ?? [])
+
+        for record in events where localMediaIDs.contains(record.mediaID) {
+            guard let cycleID = record.cycleID, knownCycleIDs.contains(cycleID) else { continue }
+            guard !existingEventIDs.contains(record.id) else { continue }
+            let event = WatchEvent(
+                id: record.id,
+                cycleID: cycleID,
+                mediaID: record.mediaID,
+                episodeID: record.episodeID,
+                watchedAt: record.watchedAt,
+                source: WatchEventSource(rawValue: record.sourceRaw) ?? .imported,
+                timezoneIdentifier: record.timezoneIdentifier,
+                runtimeMinutes: record.runtimeMinutes,
+                voidedAt: record.voidedAt,
+                deduplicationKey: record.deduplicationKey,
+                isBackfilled: record.isBackfilled
+            )
+            modelContext.insert(event)
+            inserted += 1
+        }
+
+        if inserted > 0 {
+            modelContext.saveReportingFailure()
+            MediaStateService.notifyLedgerChanged()
+            AppLogger.info("Restored \(inserted) watch-ledger row(s) from backup", logger: AppLogger.sync)
+        }
+        return inserted
     }
 
     private func importLibraryItems(
