@@ -522,8 +522,8 @@ private struct YearCalendarSection: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -551,8 +551,8 @@ private struct YearCalendarSection: View {
                     .foregroundStyle(isDaySelected ? AppTheme.Colors.accent : .primary)
                     .lineLimit(1)
                     .minimumScaleFactor(0.8)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background {
                         Capsule().fill(isDaySelected
                             ? AppTheme.Colors.accent.opacity(colorScheme == .dark ? 0.18 : 0.12)
@@ -575,8 +575,8 @@ private struct YearCalendarSection: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .bold))
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -929,7 +929,7 @@ private struct MonthDetailPanel: View {
                                     PosterTile(title: title, onTap: { onSelectTitle?(title.id) }, width: 28)
                                 }
                             }
-                            .padding(.vertical, 8)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                         }
                     } else {
                         // Single row; a "+N" pill expands to horizontal scroll.
@@ -1117,7 +1117,7 @@ private struct DayDetailPanel: View {
                                     PosterTile(title: title, onTap: { onSelectTitle?(title.id) }, width: 56)
                                 }
                             }
-                            .padding(.vertical, 10)
+                            .padding(.vertical, AppTheme.Spacing.compact)
                         }
                     } else {
                         GeometryReader { geo in
@@ -1263,11 +1263,11 @@ private struct YearReviewSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.xLarge) {
             HStack {
-                RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.08)).frame(width: 130, height: 70)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.small).fill(Color.primary.opacity(0.08)).frame(width: 130, height: 70)
                 Spacer()
                 HStack(spacing: 16) {
                     ForEach(0..<3, id: \.self) { _ in
-                        RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)).frame(width: 70, height: 56)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small).fill(Color.primary.opacity(0.06)).frame(width: 70, height: 56)
                     }
                 }
             }
@@ -1279,7 +1279,7 @@ private struct YearReviewSkeleton: View {
                         ForEach(0..<5, id: \.self) { _ in
                             HStack(spacing: 4) {
                                 ForEach(0..<7, id: \.self) { _ in
-                                    RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.07)).frame(width: 28, height: 28)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro).fill(Color.primary.opacity(0.07)).frame(width: 28, height: 28)
                                 }
                             }
                         }
@@ -1289,15 +1289,15 @@ private struct YearReviewSkeleton: View {
                 .padding(.trailing, AppTheme.Spacing.large)
 
                 VStack(alignment: .leading, spacing: 12) {
-                    RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)).frame(width: 200, height: 24)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small).fill(Color.primary.opacity(0.06)).frame(width: 200, height: 24)
                     HStack(spacing: 12) {
                         ForEach(0..<3, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 10).fill(Color.primary.opacity(0.06)).frame(width: 120, height: 72)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV).fill(Color.primary.opacity(0.06)).frame(width: 120, height: 72)
                         }
                     }
                     HStack(spacing: 6) {
                         ForEach(0..<8, id: \.self) { _ in
-                            RoundedRectangle(cornerRadius: 4).fill(Color.primary.opacity(0.06)).frame(width: 28, height: 42)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.micro).fill(Color.primary.opacity(0.06)).frame(width: 28, height: 42)
                         }
                     }
                 }

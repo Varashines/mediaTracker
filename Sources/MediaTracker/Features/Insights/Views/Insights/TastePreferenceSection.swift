@@ -63,7 +63,7 @@ private struct TastePreferenceRow: View {
                             .shadow(color: .black.opacity(0.10), radius: 3, y: 1)
                         CachedImage(url: url, targetSize: .networkLogo, priority: .low) { _ in
                         } placeholder: {
-                            RoundedRectangle(cornerRadius: 4)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                 .fill(Color.secondary.opacity(0.08))
                         }
                         .aspectRatio(contentMode: .fit)
@@ -73,7 +73,7 @@ private struct TastePreferenceRow: View {
                     .frame(width: 48, height: 30)
                 } else {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(accentColor.opacity(colorScheme == .dark ? 0.18 : 0.12))
                         Text(fallbackEmoji)
                             .font(.system(size: 16))

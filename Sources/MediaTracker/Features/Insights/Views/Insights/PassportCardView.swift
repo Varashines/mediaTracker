@@ -25,7 +25,7 @@ struct PassportCardView: View {
                     HStack(spacing: 10) {
                         // MediaTracker Logo App Icon Badge
                         ZStack {
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV, style: .continuous)
                                 .fill(
                                     LinearGradient(
                                         colors: [personalityColor, personalityColor.opacity(0.7)],
@@ -66,8 +66,8 @@ struct PassportCardView: View {
                                 .kerning(1.2)
                         }
                         .foregroundStyle(.white)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 6)
+                        .padding(.horizontal, AppTheme.Spacing.small)
+                        .padding(.vertical, AppTheme.Spacing.mini)
                         .background(
                             Capsule()
                                 .fill(personalityColor)
@@ -83,8 +83,8 @@ struct PassportCardView: View {
                             .kerning(1.2)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(
                         Capsule()
                             .fill(Color(white: 0.15))
@@ -161,7 +161,7 @@ struct PassportCardView: View {
                         .frame(maxWidth: .infinity)
                         .frame(height: 32)
                     }
-                    .padding(14)
+                    .padding(AppTheme.Spacing.smallMedium)
                     .background(
                         RoundedRectangle(cornerRadius: 14)
                             .fill(Color(white: 0.10))
@@ -203,12 +203,12 @@ struct PassportCardView: View {
                     }
                 }
             }
-            .padding(24)
+            .padding(AppTheme.Spacing.large)
         }
         .frame(width: 420, height: 630)
-        .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(personalityColor.opacity(0.4), lineWidth: 1.2)
         )
     }
@@ -237,7 +237,7 @@ struct PassportCardView: View {
                     .lineLimit(1)
             }
         }
-        .padding(14)
+        .padding(AppTheme.Spacing.smallMedium)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(
             RoundedRectangle(cornerRadius: 14)
@@ -277,7 +277,7 @@ struct PassportCardView: View {
 
             self
                 .frame(width: 420, height: 630)
-                .padding(24)
+                .padding(AppTheme.Spacing.large)
         }
         .frame(width: 468, height: 678)
         .environment(\.colorScheme, .dark)

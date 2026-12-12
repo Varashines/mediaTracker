@@ -22,7 +22,7 @@ struct TrendingPosterCard: View, Equatable {
                     .font(.system(size: 18, weight: .bold))
                     .foregroundStyle(.white)
                     .background(Color.green.opacity(0.9), in: Circle())
-                    .padding(8)
+                    .padding(AppTheme.Spacing.tiny)
                     .transition(.opacity)
             }
 
@@ -38,7 +38,7 @@ struct TrendingPosterCard: View, Equatable {
                         .font(AppTheme.Font.title)
                         .foregroundStyle(.white)
                         .shadow(radius: 4)
-                        .padding(12)
+                        .padding(AppTheme.Spacing.small)
                         .transition(.opacity)
                 }
 
@@ -46,7 +46,7 @@ struct TrendingPosterCard: View, Equatable {
                     .font(AppTheme.Font.caption)
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, AppTheme.Spacing.compact)
                     .padding(.vertical, 5)
                     .background(
                         AppThemeCoordinator.isReducingVisualEffects
@@ -54,7 +54,7 @@ struct TrendingPosterCard: View, Equatable {
                             : AnyShapeStyle(.ultraThinMaterial)
                     )
                     .clipShape(Capsule())
-                    .padding(.bottom, 8)
+                    .padding(.bottom, AppTheme.Spacing.tiny)
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
                     .transition(.opacity)
             }

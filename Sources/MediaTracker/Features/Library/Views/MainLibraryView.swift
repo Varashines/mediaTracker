@@ -133,8 +133,8 @@ struct MainLibraryView: View {
                                 .help("Remove \(entry.label)")
                             }
                             .padding(.leading, AppTheme.Spacing.compact)
-                            .padding(.trailing, 6)
-                            .padding(.vertical, 4)
+                            .padding(.trailing, AppTheme.Spacing.mini)
+                            .padding(.vertical, AppTheme.Spacing.micro)
                             .background(
                                 Capsule()
                                     .fill(AppTheme.Colors.accent.opacity(colorScheme == .dark ? 0.15 : 0.10))
@@ -155,7 +155,7 @@ struct MainLibraryView: View {
                                 .font(AppTheme.Font.caption.weight(.bold))
                                 .foregroundStyle(AppTheme.Colors.accent)
                                 .padding(.horizontal, AppTheme.Spacing.compact)
-                                .padding(.vertical, 4)
+                                .padding(.vertical, AppTheme.Spacing.micro)
                                 .background(Capsule().fill(AppTheme.Colors.surfaceSubtle(for: colorScheme)))
                                 .overlay {
                                     Capsule().stroke(AppTheme.Colors.strokeDefault(for: colorScheme), lineWidth: 0.8)

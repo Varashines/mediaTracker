@@ -37,8 +37,8 @@ struct HoverMetadataPills: View, Equatable {
                     }
                 }
             }
-            .padding(.bottom, 12)
-            .padding(.horizontal, 8)
+            .padding(.bottom, AppTheme.Spacing.small)
+            .padding(.horizontal, AppTheme.Spacing.tiny)
             .transition(.opacity.combined(with: .offset(y: 12)))
             .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         }

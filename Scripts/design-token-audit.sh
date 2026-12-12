@@ -45,14 +45,14 @@ grep -rEc '\.system\(size: *[0-9.]+' "$SRC" --include='*.swift' --exclude='AppTh
 echo
 echo 'Spacing token usage:'
 for token in micro mini tiny compact small smallMedium medium large xLarge section pageMargin grid sectionGap cardGap; do
-  uses=$(grep -rho "Spacing\.$token\b" "$SRC" --include='*.swift' | wc -l | tr -d ' ')
+  uses=$( (grep -rho "Spacing\.$token\b" "$SRC" --include='*.swift' || true) | wc -l | tr -d ' ')
   printf '  Spacing.%-12s %s\n' "$token" "$uses"
 done
 
 echo
 echo 'Radius token usage:'
-for token in micro small appleTV medium large xl card expressivePill expressiveCard; do
-  uses=$(grep -rho "Radius\.$token\b" "$SRC" --include='*.swift' | wc -l | tr -d ' ')
+for token in micro small appleTV medium large xl card; do
+  uses=$( (grep -rho "Radius\.$token\b" "$SRC" --include='*.swift' || true) | wc -l | tr -d ' ')
   printf '  Radius.%-13s %s\n' "$token" "$uses"
 done
 

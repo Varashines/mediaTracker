@@ -65,8 +65,8 @@ struct BulkCollectionManagerView: View {
                         .foregroundStyle(.secondary)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 24)
-                .padding(.vertical, 16)
+                .padding(.horizontal, AppTheme.Spacing.large)
+                .padding(.vertical, AppTheme.Spacing.medium)
                 
                 HStack {
                     Image(systemName: "magnifyingglass")
@@ -76,29 +76,29 @@ struct BulkCollectionManagerView: View {
                         .font(AppTheme.Font.body)
                         .textFieldStyle(.plain)
                 }
-                .padding(.horizontal, 12)
-                .padding(.vertical, 8)
+                .padding(.horizontal, AppTheme.Spacing.small)
+                .padding(.vertical, AppTheme.Spacing.tiny)
                 .background(Color.primary.opacity(0.05))
                 .cornerRadius(AppTheme.Radius.small)
                 .padding(.horizontal, AppTheme.Spacing.medium)
-                .padding(.bottom, 12)
+                .padding(.bottom, AppTheme.Spacing.small)
                 
                 if isLoading {
                     ScrollView {
                         LazyVGrid(columns: [GridItem(.adaptive(minimum: 120, maximum: 160))], spacing: 16) {
                             ForEach(0..<12, id: \.self) { _ in
                                 VStack(spacing: 6) {
-                                    RoundedRectangle(cornerRadius: 12)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
                                         .fill(Color.primary.opacity(0.06))
                                         .aspectRatio(2/3, contentMode: .fill)
-                                    RoundedRectangle(cornerRadius: 4)
+                                    RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                                         .fill(Color.primary.opacity(0.04))
                                         .frame(height: 10)
                                 }
                             }
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
+                        .padding(.horizontal, AppTheme.Spacing.large)
+                        .padding(.vertical, AppTheme.Spacing.small)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 } else {
@@ -110,8 +110,8 @@ struct BulkCollectionManagerView: View {
                                 }
                             }
                         }
-                        .padding(.horizontal, 24)
-                        .padding(.vertical, 12)
+                        .padding(.horizontal, AppTheme.Spacing.large)
+                        .padding(.vertical, AppTheme.Spacing.small)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
@@ -256,7 +256,7 @@ struct BulkItemCard: View {
                             .font(AppTheme.Font.label)
                             .foregroundStyle(.white)
                     }
-                    .padding(8)
+                    .padding(AppTheme.Spacing.tiny)
             }
             
             Text(item.title)
@@ -269,7 +269,7 @@ struct BulkItemCard: View {
         .contentShape(Rectangle())
         .accessibilityLabel("Toggle \(item.title)")
         .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
-        .padding(4)
+        .padding(AppTheme.Spacing.micro)
         .background(isSelected ? AppTheme.Colors.accent.opacity(0.1) : Color.clear)
         .cornerRadius(16)
     }

@@ -142,15 +142,15 @@ struct MediaShareCardView: View {
             infoSection
             tasteAndMoodSection
         }
-        .padding(.vertical, 20)
-        .padding(.horizontal, 16)
+        .padding(.vertical, AppTheme.Spacing.grid)
+        .padding(.horizontal, AppTheme.Spacing.medium)
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
         .background {
             ShareCardBackdrop(style: .title, accent: themeColor, secondary: secondaryColor)
         }
-        .clipShape(RoundedRectangle(cornerRadius: 28, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous))
         .overlay(
-            RoundedRectangle(cornerRadius: 28, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
                 .stroke(
                     LinearGradient(
                         colors: [
@@ -204,7 +204,7 @@ struct MediaShareCardView: View {
                         .font(.system(size: 10, weight: .black, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.95))
                         .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                         .background(
                             Capsule()
                                 .fill(themeColor.opacity(0.35))
@@ -215,8 +215,8 @@ struct MediaShareCardView: View {
                     Text(yearStr)
                         .font(.system(size: 11, weight: .bold, design: .monospaced))
                         .foregroundStyle(.white.opacity(0.95))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 4)
+                        .padding(.horizontal, AppTheme.Spacing.compact)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                         .background(
                             Capsule()
                                 .fill(isTV ? .white.opacity(0.12) : themeColor.opacity(0.35))
@@ -229,7 +229,7 @@ struct MediaShareCardView: View {
                         .kerning(0.8)
                         .foregroundStyle(.white.opacity(0.95))
                         .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                         .background(
                             Capsule()
                                 .fill(themeColor.opacity(0.28))
@@ -399,8 +399,8 @@ struct MediaShareCardView: View {
                             .kerning(1.1)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(Capsule().fill(taste.color.opacity(0.35)))
                     .overlay(Capsule().stroke(taste.color.opacity(0.65), lineWidth: 1))
                     .shadow(color: taste.color.opacity(0.35), radius: 6, x: 0, y: 2)
@@ -416,8 +416,8 @@ struct MediaShareCardView: View {
                             .kerning(1.1)
                     }
                     .foregroundStyle(.white)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(Capsule().fill(.white.opacity(0.12)))
                     .overlay(Capsule().stroke(.white.opacity(0.25), lineWidth: 1))
                     .shadow(color: Color.black.opacity(0.3), radius: 4, x: 0, y: 2)

@@ -148,7 +148,7 @@ struct SharePreviewPopup: View {
                 }
             }
         }
-        .padding(24)
+        .padding(AppTheme.Spacing.large)
         .background(modalBackground)
     }
 
@@ -239,7 +239,7 @@ struct SharePreviewPopup: View {
                                 }
                             }
                             .padding(.vertical, 2)
-                            .padding(.trailing, 4)
+                            .padding(.trailing, AppTheme.Spacing.micro)
                         }
                         .frame(height: 410)
                     }
@@ -247,7 +247,7 @@ struct SharePreviewPopup: View {
                 .frame(width: 374)
             }
         }
-        .padding(20)
+        .padding(AppTheme.Spacing.grid)
         .frame(width: 730)
         .background(modalBackground)
     }
@@ -319,7 +319,7 @@ struct SharePreviewPopup: View {
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(.white)
                 .padding(.horizontal, 22)
-                .padding(.vertical, 10)
+                .padding(.vertical, AppTheme.Spacing.compact)
                 .background(Capsule().fill(AppTheme.Colors.accent))
         }
         .buttonStyle(.plain)
@@ -329,10 +329,10 @@ struct SharePreviewPopup: View {
 
     private var modalBackground: some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .fill(colorScheme == .dark ? Color(white: 0.10) : Color(white: 0.94))
 
-            RoundedRectangle(cornerRadius: 24, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(Color.primary.opacity(0.15), lineWidth: 1)
         }
         .shadow(color: .black.opacity(colorScheme == .dark ? 0.5 : 0.20), radius: 24, y: 12)

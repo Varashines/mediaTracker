@@ -75,7 +75,7 @@ struct RecommendationCard: View {
                 )
                 .frame(height: 3)
         }
-        .padding(14)
+        .padding(AppTheme.Spacing.smallMedium)
         .frame(width: 220, height: 120)
         .background(cardBackground)
         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous))

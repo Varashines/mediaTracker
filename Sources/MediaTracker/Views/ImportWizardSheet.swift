@@ -311,8 +311,8 @@ struct ImportWizardSheet: View {
                                         .font(AppTheme.Font.caption)
                                         .foregroundStyle(.tertiary)
                                 }
-                                .padding(.vertical, 4)
-                                .padding(.horizontal, 8)
+                                .padding(.vertical, AppTheme.Spacing.micro)
+                                .padding(.horizontal, AppTheme.Spacing.tiny)
                                 .background(AppTheme.Colors.cardFill(for: colorScheme))
                                 .cornerRadius(6)
                             }

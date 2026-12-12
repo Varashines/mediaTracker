@@ -328,7 +328,7 @@ struct WatchedThisWeek: View {
                     .font(AppTheme.Font.caption2)
             }
             .foregroundStyle(isSelected ? AppTheme.Colors.accent.readableForeground : (isHovered ? Color.primary : Color.secondary))
-            .padding(.horizontal, 10)
+            .padding(.horizontal, AppTheme.Spacing.compact)
             .padding(.vertical, 5)
             .background {
                 if isSelected {

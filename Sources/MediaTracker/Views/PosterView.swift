@@ -71,7 +71,7 @@ struct PosterView: View {
                  .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovering)
                 .overlay(alignment: .topLeading) {
                     SmartBadgeView(item: item)
-                        .padding(14)
+                        .padding(AppTheme.Spacing.smallMedium)
                 }
                 .overlay(alignment: .topTrailing) {
                     if hasLoadedPosterOptions && posterOptions.count > 1 {
@@ -101,7 +101,7 @@ struct PosterView: View {
                         .opacity((isHovering || showPicker) ? 1 : 0.55)
                         .scaleEffect((isHovering || showPicker) ? 1 : 0.92)
                         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.fade), value: isHovering || showPicker)
-                        .padding(10)
+                        .padding(AppTheme.Spacing.compact)
                         .popover(isPresented: $showPicker) {
                             PosterPickerGrid(
                                 options: posterOptions,
@@ -121,7 +121,7 @@ struct PosterView: View {
                 }
                 .overlay(alignment: .bottomTrailing) {
                     RewatchMultiplierBadge(mediaID: item.id)
-                        .padding(12)
+                        .padding(AppTheme.Spacing.small)
                 }
             }
             .contentShape(Rectangle())
@@ -171,8 +171,8 @@ private struct PosterPickerGrid: View {
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
-            .padding(.top, 16)
-            .padding(.bottom, 10)
+            .padding(.top, AppTheme.Spacing.medium)
+            .padding(.bottom, AppTheme.Spacing.compact)
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 10) {
@@ -186,14 +186,14 @@ private struct PosterPickerGrid: View {
                         )
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, AppTheme.Spacing.smallMedium)
             }
             .frame(maxHeight: min(CGFloat((options.count + 2) / 3) * (thumbnailSize.height + 10) + 4, 360))
 
             if isCustom {
                 Divider()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.vertical, AppTheme.Spacing.micro)
 
                 Button {
                     onReset()
@@ -205,7 +205,7 @@ private struct PosterPickerGrid: View {
                             .font(.system(size: 11))
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, AppTheme.Spacing.compact)
                     .frame(maxWidth: .infinity)
                     .background(
                         RoundedRectangle(cornerRadius: 6)
@@ -214,8 +214,8 @@ private struct PosterPickerGrid: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+                .padding(.horizontal, AppTheme.Spacing.compact)
+                .padding(.bottom, AppTheme.Spacing.tiny)
             }
         }
         .frame(width: 340)
@@ -236,12 +236,12 @@ private struct PosterThumbnail: View {
             Button(action: selectPoster) {
                 CachedImage(url: url, targetSize: .thumbTiny, priority: .low) { _ in
                 } placeholder: {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                         .fill(Color.secondary.opacity(0.06))
                 }
                 .aspectRatio(contentMode: .fill)
                 .frame(width: size.width, height: size.height)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
                 .shadow(color: .black.opacity(isHovered ? 0.25 : (isSelected ? 0.15 : 0)), radius: isHovered ? 8 : (isSelected ? 4 : 0), y: isHovered ? 4 : (isSelected ? 2 : 0))
                 .overlay(alignment: .bottomTrailing) {
                     if isSelected {
@@ -254,12 +254,12 @@ private struct PosterThumbnail: View {
                                 .foregroundStyle(AppTheme.Colors.accent.readableForeground)
                         }
                         .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                        .padding(6)
+                        .padding(AppTheme.Spacing.mini)
                         .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                         .stroke(
                             isSelected ? AppTheme.Colors.accent : (isHovered ? Color.secondary.opacity(0.35) : Color.primary.opacity(0.08)),
                             lineWidth: isSelected ? 2 : 0.8
@@ -270,7 +270,7 @@ private struct PosterThumbnail: View {
                         .scaleEffect(selectionPulse ? 0.92 : 1.0)
                         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
                 }
-                .contentShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
             }
             .buttonStyle(.plain)
             .onHover { hovering in

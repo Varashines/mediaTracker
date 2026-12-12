@@ -21,7 +21,7 @@ struct HallOfFameView: View {
                             }
                         }
                         .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }
@@ -44,7 +44,7 @@ struct HallOfFameView: View {
                             }
                         }
                         .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                        .padding(.vertical, 8)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                     }
                     .scrollBounceBehavior(.basedOnSize)
                 }

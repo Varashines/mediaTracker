@@ -145,7 +145,7 @@ struct TitleSection: View {
                             // Visible at rest so keyboard/VoiceOver users can find it.
                             .opacity((isLogosHovering || showLogoPicker) ? 1 : 0.55)
                                 .animation(AppTheme.Animation.fade, value: isLogosHovering || showLogoPicker)
-                                .padding(8)
+                                .padding(AppTheme.Spacing.tiny)
                                 .popover(isPresented: $showLogoPicker) {
                                     LogoPickerGrid(
                                         options: logoOptions,
@@ -364,7 +364,7 @@ struct TitleSection: View {
                     .foregroundStyle(.tertiary)
             }
             .foregroundStyle(currentMood != nil ? .primary : .secondary)
-            .padding(.horizontal, 10)
+            .padding(.horizontal, AppTheme.Spacing.compact)
             .padding(.vertical, 5)
             .background(
                 Capsule()
@@ -437,7 +437,7 @@ private struct MoodPickerPopover: View {
                         Text("Reset")
                             .font(AppTheme.Font.caption2.weight(.bold))
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 8)
+                            .padding(.horizontal, AppTheme.Spacing.tiny)
                             .padding(.vertical, 3)
                             .background(Capsule().fill(AppTheme.Colors.surfaceGhost(for: colorScheme)))
                     }
@@ -478,8 +478,8 @@ private struct MoodPickerPopover: View {
                                 .lineLimit(1)
                                 .minimumScaleFactor(0.8)
                         }
-                        .padding(.vertical, 8)
-                        .padding(.horizontal, 4)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
+                        .padding(.horizontal, AppTheme.Spacing.micro)
                         .frame(maxWidth: .infinity)
                         .background(
                             RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
@@ -539,8 +539,8 @@ private struct LogoPickerGrid: View {
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
-            .padding(.top, 16)
-            .padding(.bottom, 10)
+            .padding(.top, AppTheme.Spacing.medium)
+            .padding(.bottom, AppTheme.Spacing.compact)
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 8) {
@@ -553,14 +553,14 @@ private struct LogoPickerGrid: View {
                         )
                     }
                 }
-                .padding(.horizontal, 14)
+                .padding(.horizontal, AppTheme.Spacing.smallMedium)
             }
             .frame(maxHeight: min(CGFloat(options.count) * (60 + 8) + 4, 320))
 
             if isCustom {
                 Divider()
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 4)
+                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.vertical, AppTheme.Spacing.micro)
 
                 Button {
                     onReset()
@@ -572,7 +572,7 @@ private struct LogoPickerGrid: View {
                             .font(AppTheme.Font.caption)
                     }
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 10)
+                    .padding(.vertical, AppTheme.Spacing.compact)
                     .frame(maxWidth: .infinity)
                     .background(
                         RoundedRectangle(cornerRadius: 6)
@@ -581,8 +581,8 @@ private struct LogoPickerGrid: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .padding(.horizontal, 10)
-                .padding(.bottom, 8)
+                .padding(.horizontal, AppTheme.Spacing.compact)
+                .padding(.bottom, AppTheme.Spacing.tiny)
             }
         }
         .frame(width: 340)
@@ -606,13 +606,13 @@ private struct LogoThumbnail: View {
                 // A 52pt picker row does not need the full-size header logo.
                 CachedImage(url: url, targetSize: .cardLogo, priority: .low) { _ in
                 } placeholder: {
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                         .fill(Color.secondary.opacity(0.06))
                 }
                 .aspectRatio(contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .frame(height: 52)
-                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
                 .shadow(color: .black.opacity(isHovered ? 0.12 : 0), radius: isHovered ? 6 : 0, y: isHovered ? 3 : 0)
                 .overlay(alignment: .trailing) {
                     if isSelected {
@@ -626,18 +626,18 @@ private struct LogoThumbnail: View {
                                 .font(AppTheme.Font.caption2.weight(.bold))
                                 .foregroundStyle(.primary)
                         }
-                        .padding(.trailing, 8)
+                        .padding(.trailing, AppTheme.Spacing.tiny)
                         .transition(.scale.combined(with: .opacity))
                     }
                 }
                 .overlay(
-                    RoundedRectangle(cornerRadius: 8)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                         .stroke(isSelected ? Color.primary.opacity(0.25) : (isHovered ? Color.secondary.opacity(0.2) : .clear), lineWidth: isSelected ? 1.5 : 1)
                 )
                 .scaleEffect(isHovered ? 1.02 : 1.0)
                 .scaleEffect(selectionPulse ? 0.95 : 1.0)
                 .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
-                .contentShape(RoundedRectangle(cornerRadius: 8))
+                .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
             }
             .buttonStyle(.plain)
             .onHover { hovering in

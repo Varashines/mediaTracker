@@ -21,8 +21,8 @@ struct StudioAliasManagerView: View {
             groupListSection
             addButtonSection
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
+        .padding(.horizontal, AppTheme.Spacing.medium)
+        .padding(.vertical, AppTheme.Spacing.small)
         // 2A: Esc clears the group-name field first; second Esc collapses the row.
         .onExitCommand {
             guard showingAddGroup else { return }
@@ -113,8 +113,8 @@ struct StudioAliasManagerView: View {
                     } label: {
                         Text(net)
                             .font(isSelected ? AppTheme.Font.caption : AppTheme.Font.label)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, AppTheme.Spacing.compact)
+                            .padding(.vertical, AppTheme.Spacing.mini)
                             .background(isSelected ? .secondary.opacity(0.15) : AppTheme.Colors.surfaceGhost(for: scheme))
                             .clipShape(Capsule())
                             .overlay {
@@ -135,8 +135,8 @@ struct StudioAliasManagerView: View {
                         Text(showAllNetworks ? "Show Less" : "+\(availableNetworks.count - 20) More")
                             .font(AppTheme.Font.caption)
                             .foregroundStyle(.secondary)
-                            .padding(.horizontal, 10)
-                            .padding(.vertical, 6)
+                            .padding(.horizontal, AppTheme.Spacing.compact)
+                            .padding(.vertical, AppTheme.Spacing.mini)
                     }
                     .buttonStyle(.plain)
                 }
@@ -175,7 +175,7 @@ struct StudioAliasManagerView: View {
                     .accessibilityAddTraits(isLogo ? .isSelected : [])
                 }
             }
-            .padding(.top, 4)
+            .padding(.top, AppTheme.Spacing.micro)
         }
     }
 

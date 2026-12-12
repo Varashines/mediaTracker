@@ -98,7 +98,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                             .offset(x: 9, y: -7)
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .padding(.vertical, 5)
                 .background(
                     Capsule()
@@ -137,7 +137,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                             .offset(x: 6, y: -4)
                     }
                 }
-                .padding(.horizontal, 8)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .padding(.vertical, 5)
                 .background(
                     Capsule()

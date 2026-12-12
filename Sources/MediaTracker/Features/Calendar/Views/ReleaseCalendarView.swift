@@ -200,8 +200,8 @@ struct ReleaseCalendarView: View {
             } label: {
                 Image(systemName: "chevron.left")
                     .font(AppTheme.Font.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -222,8 +222,8 @@ struct ReleaseCalendarView: View {
                 Text(currentDisplayMonth.formatted(.dateTime.month(.wide).year()))
                     .font(AppTheme.Font.caption)
                     .foregroundStyle(isSelected ? AppTheme.Colors.accent : .secondary)
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background {
                         if isSelected {
                             Capsule()
@@ -255,7 +255,7 @@ struct ReleaseCalendarView: View {
                     Label("Today", systemImage: "calendar")
                         .font(AppTheme.Font.caption)
                         .padding(.horizontal, AppTheme.Spacing.small)
-                        .padding(.vertical, 6)
+                        .padding(.vertical, AppTheme.Spacing.mini)
                         .background(Color.primary.opacity(0.06))
                         .clipShape(Capsule())
                         .contentShape(Capsule())
@@ -269,8 +269,8 @@ struct ReleaseCalendarView: View {
             } label: {
                 Image(systemName: "chevron.right")
                     .font(AppTheme.Font.caption)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
+                    .padding(.horizontal, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.mini)
                     .background(Color.primary.opacity(0.06))
                     .clipShape(Capsule())
                     .contentShape(Capsule())
@@ -511,7 +511,7 @@ struct ReleaseCalendarView: View {
                 }
                 Text("More releases").font(AppTheme.Font.caption2).foregroundStyle(.secondary)
             }
-            .padding(.top, 10)
+            .padding(.top, AppTheme.Spacing.compact)
         }
         .id(currentDisplayMonth)
         .if(!AppThemeCoordinator.isReducingVisualEffects) {
@@ -753,7 +753,7 @@ private struct ReleaseThumbnailCard: View {
             
             Text(item.releaseContext)
                 .font(AppTheme.Font.small)
-                .padding(.horizontal, 8)
+                .padding(.horizontal, AppTheme.Spacing.tiny)
                 .padding(.vertical, 3.5)
                 .background(accent.opacity(0.12))
                 .foregroundStyle(accent)
@@ -799,7 +799,7 @@ private struct CalendarCellView: View {
                             .offset(y: 13)
                     }
                     if isSelected {
-                        RoundedRectangle(cornerRadius: 4)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                             .stroke(accent, lineWidth: 2)
                             .padding(-2)
                     }

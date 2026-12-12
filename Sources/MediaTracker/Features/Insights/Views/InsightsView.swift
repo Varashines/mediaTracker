@@ -190,7 +190,7 @@ struct InsightsView: View {
                             .font(.system(size: 13, weight: .semibold))
                             .foregroundStyle(.white)
                             .padding(.horizontal, 22)
-                            .padding(.vertical, 10)
+                            .padding(.vertical, AppTheme.Spacing.compact)
                             .background(Capsule().fill(AppTheme.Colors.accent))
                         }
                         .buttonStyle(.plain)
@@ -198,13 +198,13 @@ struct InsightsView: View {
                         .disabled(isRenderingPassport)
                         .shadow(color: AppTheme.Colors.accent.opacity(0.35), radius: 8, y: 4)
                     }
-                    .padding(20)
+                    .padding(AppTheme.Spacing.grid)
                     .frame(width: 410)
                     .background(
                         ZStack {
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                                 .fill(Color(white: 0.08).opacity(0.95))
-                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                                 .stroke(Color.white.opacity(0.15), lineWidth: 1)
                         }
                         .shadow(color: .black.opacity(0.6), radius: 30, y: 15)

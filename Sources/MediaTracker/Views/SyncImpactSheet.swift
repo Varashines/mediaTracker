@@ -190,7 +190,7 @@ struct SyncImpactSheet: View {
                 Text("\(count)")
                     .font(AppTheme.Font.caption2)
                     .foregroundStyle(count > 0 ? AppTheme.Colors.accent : .secondary)
-                    .padding(.horizontal, 6)
+                    .padding(.horizontal, AppTheme.Spacing.mini)
                     .padding(.vertical, 2)
                     .background(
                         Capsule().fill(

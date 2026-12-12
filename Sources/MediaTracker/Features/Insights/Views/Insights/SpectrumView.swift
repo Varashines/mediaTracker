@@ -71,7 +71,7 @@ struct SpectrumView: View {
                             .font(.system(size: 10, weight: .bold, design: .monospaced))
                             .foregroundStyle(barColor(item))
                     }
-                    .padding(.horizontal, 10)
+                    .padding(.horizontal, AppTheme.Spacing.compact)
                     .padding(.vertical, 5)
                     .background(Capsule().fill(Color.primary.opacity(0.08)))
                     .transition(.opacity.combined(with: .scale(scale: 0.95)))
@@ -101,7 +101,7 @@ struct SpectrumView: View {
                     .font(AppTheme.Font.body)
                     .foregroundStyle(.secondary)
             }
-            .padding(.vertical, 20)
+            .padding(.vertical, AppTheme.Spacing.grid)
             .frame(maxWidth: .infinity)
         } else {
             ZStack {
