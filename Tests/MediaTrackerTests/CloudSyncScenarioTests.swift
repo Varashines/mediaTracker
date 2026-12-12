@@ -702,7 +702,7 @@ final class CloudSyncScenarioTests: MTTestCase {
         }
     }
 
-    /// …but a deliberate reset is an opinion, and travels as an empty string so it is not mistaken
+    /// A deliberate reset is an opinion, and travels as an empty string so it is not mistaken
     /// for "no opinion".
     @MainActor
     func testResetPosterTravelsAsAnEmptyString() async throws {
@@ -717,5 +717,46 @@ final class CloudSyncScenarioTests: MTTestCase {
             bodies.first?["custom_poster_url"] as? String, "",
             "a reset has to be distinguishable from silence"
         )
+    }
+
+    // MARK: - Identity
+
+    /// This app pushes `"TV Show"`; Android pushes `"TV"`; the old comparison only
+    /// accepted the latter, so a Mac pulling its own show created a movie stub.
+    func testRemoteMediaTypeSpellingsResolveToTheSameLocalType() {
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "TV", mediaID: "tv_1399"), .tvShow)
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "TV Show", mediaID: "tv_1399"), .tvShow)
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "Series", mediaID: "tv_42"), .tvShow)
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "Movie", mediaID: "movie_550"), .movie)
+        // The id prefix wins when the label disagrees.
+        XCTAssertEqual(CloudSyncService.mediaType(forRemoteType: "Movie", mediaID: "tv_7"), .tvShow)
+    }
+
+    /// UUIDs are case-insensitive values, but the membership dictionary used to be
+    /// keyed case-sensitively, so a lowercase row from another client was dropped.
+    @MainActor
+    func testLowercaseCollectionIDFromAnotherClientStillAppliesMembership() async throws {
+        let collectionID = UUID(uuidString: "0F3C0D0A-1111-4A2B-9C3D-1234567890AB")!
+        let collection = MediaCollection(
+            id: collectionID, name: "Shared", systemImage: "folder", isSmart: false
+        )
+        container.mainContext.insert(collection)
+        localMedia(id: "movie_1", lastInteraction: Date().addingTimeInterval(-7200))
+        try save()
+
+        stub.tables["user_collections"] = []
+        stub.tables["user_collection_items"] = [[
+            "user_id": "mt_sync_scenarios",
+            "collection_id": collectionID.uuidString.lowercased(),
+            "media_id": "movie_1",
+            "is_deleted": false,
+            "updated_at": stamp(-60)
+        ]]
+        setWatermark(-7200)
+
+        _ = await sync()
+
+        let refreshed = try fresh(MediaCollection.self, where: #Predicate { $0.id == collectionID })
+        XCTAssertEqual(refreshed?.items.map(\.id), ["movie_1"])
     }
 }

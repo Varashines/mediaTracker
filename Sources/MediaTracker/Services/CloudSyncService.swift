@@ -835,11 +835,22 @@ actor CloudSyncService {
         let episodes = try modelContext.fetch(FetchDescriptor<TVEpisode>())
         var byID: [String: TVEpisode] = [:]
         for episode in episodes {
-            if let id = episode.uniqueID, ids.contains(id) {
-                byID[id] = episode
-            }
+            guard let id = episode.uniqueID else { continue }
+            let canonical = EpisodeIdentifier.canonical(id) ?? id
+            // Index both spellings so a remote row written by either client matches.
+            if ids.contains(id) { byID[id] = episode }
+            if ids.contains(canonical) { byID[canonical] = episode }
         }
         return byID
+    }
+
+    /// Resolves the local media type for a cloud row.
+    ///
+    /// Cloud clients disagree on the spelling: this app writes `"TV Show"`, the
+    /// Android client historically wrote `"TV"`, and hand-made rows sometimes use
+    /// `"Series"`. Canonicalise instead of comparing strings.
+    nonisolated static func mediaType(forRemoteType type: String, mediaID: String) -> MediaType {
+        MediaItemData.canonicalMediaType(for: type, id: mediaID)
     }
 
     /// Applies remote media rows locally.
@@ -926,8 +937,10 @@ actor CloudSyncService {
                 // again as an ordinary row with a fresh `updated_at`, and is created then.
                 guard !remote.is_soft_deleted else { continue }
 
-                // Media title doesn't exist locally yet -> create stub and schedule metadata refresh
-                let mediaType: MediaType = remote.type == "TV" ? .tvShow : .movie
+                // Media title doesn't exist locally yet -> create stub and schedule metadata refresh.
+                // Use the shared canonicalisation: another client may write "TV", "Series" or
+                // "TV Show", and this app itself pushes "TV Show".
+                let mediaType = Self.mediaType(forRemoteType: remote.type, mediaID: remote.media_id)
                 let tmdbID = Int(remote.media_id.split(separator: "_").last ?? "") ?? 0
                 if tmdbID > 0 {
                     let imported = await BackgroundDataService(modelContainer: modelContext.container)
@@ -1004,13 +1017,23 @@ actor CloudSyncService {
     ) async throws -> Int {
         let descriptor = FetchDescriptor<TVEpisode>()
         let episodes = try modelContext.fetch(descriptor)
+        // The wire format keeps the legacy `{show}_{s}_{e}` spelling, but another
+        // client may write the canonical form. Index the remote rows by canonical id
+        // so matching works in either direction.
+        let remoteByCanonical: [String: RemoteEpisode] = (remoteById ?? [:]).reduce(into: [:]) { map, entry in
+            let canonical = EpisodeIdentifier.canonical(entry.key) ?? entry.key
+            if map[canonical] == nil { map[canonical] = entry.value }
+        }
 
         let dirtyEpisodes = episodes.filter { ep in
             if let remoteById {
                 // Reconcile: push only when this device's watch state is newer than the
                 // cloud row, or the row isn't there yet. Un-watches count as changes too.
                 let epID = ep.uniqueID ?? ep.showID.map { "tv_\($0)_s\(ep.seasonNumber)_e\(ep.episodeNumber)" } ?? ""
-                guard let remote = remoteById[epID] else { return ep.isWatched }
+                let canonicalID = EpisodeIdentifier.canonical(epID) ?? epID
+                let remote = remoteById[epID]
+                    ?? remoteByCanonical[canonicalID]
+                guard let remote else { return ep.isWatched }
                 if ep.isWatched == remote.is_watched { return false }
                 // An un-watch has no date of its own: clearing the projection clears watchedDate
                 // and lastWatchedDate, so `syncEditTime` falls back to the distant past and every
@@ -1064,7 +1087,8 @@ actor CloudSyncService {
         var pulledCount = 0
         for remote in remoteEpisodes {
             let epID = remote.episode_id
-            if let ep = existingByID[epID] {
+            let canonicalEPID = EpisodeIdentifier.canonical(epID) ?? epID
+            if let ep = existingByID[epID] ?? existingByID[canonicalEPID] {
                 let correctedDate = parseISO8601(remote.watched_date)
                 let dateChanged = ep.isWatched && remote.is_watched
                     && SyncTimestamps.editTimesDiffer(ep.watchedDate, correctedDate)
@@ -1379,12 +1403,24 @@ actor CloudSyncService {
     private func applyRemoteCollectionItems(_ remote: [RemoteCollectionItem]) async throws -> Int {
         guard !remote.isEmpty else { return 0 }
         let collections = try modelContext.fetch(FetchDescriptor<MediaCollection>())
-        let byID = Dictionary(collections.map { ($0.id.uuidString, $0) }, uniquingKeysWith: { first, _ in first })
+        // Cloud ids are UUIDs but their case is client-dependent; match lowercased.
+        // Duplicate UUIDs should be impossible, but a race can create them, so pick
+        // deterministically (oldest, then UUID) rather than an arbitrary row.
+        let ordered = collections.sorted { lhs, rhs in
+            let left = lhs.updatedAt ?? .distantPast
+            let right = rhs.updatedAt ?? .distantPast
+            if left != right { return left < right }
+            return lhs.id.uuidString < rhs.id.uuidString
+        }
+        let byID = Dictionary(
+            ordered.map { ($0.id.uuidString.lowercased(), $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         var mediaCache: [String: MediaItem] = [:]
         var pulledCount = 0
         for row in remote {
-            guard let collection = byID[row.collection_id] else { continue }
+            guard let collection = byID[row.collection_id.lowercased()] else { continue }
             let has = collection.items.contains { $0.id == row.media_id }
             if row.is_deleted {
                 if has {
