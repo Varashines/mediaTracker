@@ -20,6 +20,7 @@ struct MediaTrackerApp: App {
         // SaveCoordinator is the sole save path — disable SwiftData's implicit
         // main-context autosave so it can't double-persist or race our debounced saves.
         sharedModelContainer.mainContext.autosaveEnabled = false
+        StoreLocation.migrateLegacyAutoBackupsIfNeeded()
         NotificationManager.shared.setModelContainer(sharedModelContainer)
         DataService.shared.setModelContainer(sharedModelContainer)
         NetworkThemeManager.shared.setup(with: sharedModelContainer)

@@ -68,4 +68,13 @@ final class BackupArchiveTests: XCTestCase {
         let archive = try archive(payload)
         XCTAssertLessThan(archive.count, payload.count / 2)
     }
+
+    /// Equal libraries must produce equal payload hashes, or the unchanged-skip
+    /// would never fire because JSON key order varied between runs.
+    func testEncodingIsDeterministicForEqualBackups() throws {
+        let backup = LibraryBackup(items: [], collections: [], watchCycles: [], watchEvents: [])
+        let first = try LibraryBackupBuilder.encode(backup)
+        let second = try LibraryBackupBuilder.encode(backup)
+        XCTAssertEqual(BackupArchive.sha256(first), BackupArchive.sha256(second))
+    }
 }
