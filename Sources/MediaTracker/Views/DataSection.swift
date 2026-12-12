@@ -55,7 +55,7 @@ struct DataSection: View {
                                     let descriptor = FetchDescriptor<MediaItem>(sortBy: [SortDescriptor(\.title)])
                                     let items = try context.fetch(descriptor)
                                     let backup = LibraryBackupBuilder.build(items: items, context: context)
-                                    let exportData = try LibraryBackupBuilder.encode(backup, prettyPrinted: true)
+                                    let exportData = try LibraryBackupBuilder.encodeArchive(backup)
                                     await MainActor.run {
                                         self.exportData = exportData
                                         self.showExportDialog = true

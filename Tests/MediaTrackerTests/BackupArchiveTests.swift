@@ -60,4 +60,12 @@ final class BackupArchiveTests: XCTestCase {
         XCTAssertEqual(decoded.version, LibraryBackup.currentVersion)
         XCTAssertTrue(decoded.items.isEmpty)
     }
+
+    /// Guards the original bug: the Data tab bypassed the archive encoder and
+    /// wrote pretty JSON under a .mtbackup name.
+    func testArchiveIsSmallerThanPlainJSON() throws {
+        let payload = Data(String(repeating: #"{"title":"A repetitive title","overview":"a long repeated overview"}, "#, count: 400).utf8)
+        let archive = try archive(payload)
+        XCTAssertLessThan(archive.count, payload.count / 2)
+    }
 }
