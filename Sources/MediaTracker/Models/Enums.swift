@@ -50,7 +50,7 @@ enum NavigationCategory: String, CaseIterable, Identifiable, Sendable {
         case .catchUp: return "Catch Up"
         case .releaseRadar: return "Release Radar"
         case .smartUpcoming: return "Premiere Radar"
-        case .onThisWeek: return "Released This Week"
+        case .onThisWeek: return "This Week in History"
         }
     }
 

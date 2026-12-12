@@ -73,7 +73,7 @@ MediaTracker dynamically evaluates your library items to apply automated status 
 
 ### 📊 Cinema DNA (Insights & Analytics Hub)
 
-Explore your media trends inside the **Cinephile Lab** analytics dashboard:
+Explore your media trends inside the **Snapshot** analytics dashboard:
 
 * **Hero Statistics:** Track your absolute lifetime watched metrics, completion rates, and total logged watch hours.
 * **Taste Profile:** Interactive graphs detailing your Love/Like/Dislike distributions across production networks and streaming studios.
@@ -97,7 +97,7 @@ Browse your library filtered by metadata category groupings using visual, color-
 
 * **Alert Digests:** Receive tailored alerts for movie premieres and episode air dates, bundled into a customizable daily digest.
 * **Actionable Prompts:** Check off an episode as "Watched" directly from the native system notification banner.
-* **Interface Tuning:** Toggle between Light, Dark, or System visual themes mapped across Earth Tones, Cool Tones, or Standard palettes.
+* **Interface Tuning:** Toggle between Light, Dark, or System visual themes mapped across six palettes: Mac, Trippy, Chill, Epic, Emotional, and Sunset.
 * **App Behaviors:** Opt to toggle haptic/audio interaction feedback, enable launch-at-login parameters, or turn on *Prevent Sleep* to keep your Mac awake during intensive background sync passes.
 * **Biometric App Lock:** Require Touch ID to unlock the app on launch and when you return to it — enable in **Settings > General**.
 

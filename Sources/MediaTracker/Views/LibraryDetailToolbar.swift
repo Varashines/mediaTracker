@@ -121,7 +121,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
     @ViewBuilder
     private var viewOptionsButton: some View {
         if isLibraryCategory {
-            let hasCustomView = viewModel.filter.currentSortOrder != .recentlyAdded
+            let hasCustomView = viewModel.filter.currentSortOrder != .alphabetical
                 || viewModel.filter.currentGroupBy != .none
 
             Button {

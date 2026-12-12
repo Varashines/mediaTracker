@@ -210,6 +210,13 @@ struct DateUtils {
         return aComps.month == bComps.month && aComps.day == bComps.day
     }
 
+    /// True when `a` falls on the same month/day as some day of `b`'s current
+    /// week, **excluding `a`'s own year**.
+    ///
+    /// This is anniversary semantics: "this week in history", resurfacing titles
+    /// released on the same calendar days in previous years. It is what the
+    /// `.onThisWeek` category uses, and the UI label is chosen to match. Do not
+    /// "fix" this to a same-year week comparison without changing the surface too.
     static func sameWeek(_ a: Date, _ b: Date, calendar: Calendar = .current) -> Bool {
         let aYear = calendar.component(.year, from: a)
         let bYear = calendar.component(.year, from: b)

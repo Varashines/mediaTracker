@@ -13,13 +13,13 @@ struct DiscoveryManagementView: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.large) {
-            // 1. Search and Add Section
+            // 1. Search and visibility section
             VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
-                Text("Search & Add Networks")
+                Text("Visible Networks")
                     .font(AppTheme.Font.bodyBold)
                     .foregroundStyle(.secondary)
                 
-                TextField("Search all available networks...", text: $networkSearchText)
+                TextField("Search visible networks...", text: $networkSearchText)
                     .textFieldStyle(.plain)
                     .padding(AppTheme.Spacing.small)
                     .background(AppTheme.Colors.surfaceGhost(for: colorScheme))
@@ -36,7 +36,7 @@ struct DiscoveryManagementView: View {
                                     HStack(spacing: AppTheme.Spacing.mini) {
                                         Text(name)
                                             .font(AppTheme.Font.label)
-                                        Image(systemName: "plus.circle.fill")
+                                        Image(systemName: "eye.slash.fill")
                                             .font(AppTheme.Font.caption2)
                                     }
                                     .padding(.horizontal, AppTheme.Spacing.small)
@@ -45,6 +45,8 @@ struct DiscoveryManagementView: View {
                                     .clipShape(Capsule())
                                 }
                                 .buttonStyle(.plain)
+                                .help("Hide \(name) from Discovery")
+                                .accessibilityLabel("Hide \(name) from Discovery")
                             }
                         }
                         .padding(.vertical, AppTheme.Spacing.micro)
