@@ -18,7 +18,7 @@ struct ThisWeekInHistoryView: View {
     @State private var items: [MediaThumbnailMetadata] = []
     @State private var isLoading = true
     @State private var selectedDay: Date?
-    @State private var layout: LayoutMode = .grid
+    @State private var layout: LayoutMode = .list
     @State private var reloadTask: Task<Void, Never>?
 
     private var calendar: Calendar { .current }
@@ -107,14 +107,10 @@ struct ThisWeekInHistoryView: View {
     private var header: some View {
         HStack(alignment: .bottom, spacing: AppTheme.Spacing.medium) {
             VStack(alignment: .leading, spacing: AppTheme.Spacing.tiny) {
-                Text("This week in history")
-                    .font(AppTheme.Font.caption)
-                    .foregroundStyle(AppTheme.Colors.accent)
-                    .textCase(.uppercase)
-                Text("This Week in History")
+                Text(weekRangeText)
                     .font(AppTheme.Font.largeTitle)
                     .foregroundStyle(.primary)
-                Text("\(weekRangeText) · \(items.count) \(items.count == 1 ? "release" : "releases")")
+                Text("\(items.count) \(items.count == 1 ? "release" : "releases") this week")
                     .font(AppTheme.Font.body)
                     .foregroundStyle(.secondary)
             }
@@ -182,9 +178,13 @@ struct ThisWeekInHistoryView: View {
             Text(bucket.date.formatted(.dateTime.day()))
                 .font(AppTheme.Font.title3)
                 .foregroundStyle(bucket.isToday ? AppTheme.Colors.accent : .primary)
-            Text(bucket.count == 0 ? "—" : "\(bucket.count)")
-                .font(AppTheme.Font.tiny)
-                .foregroundStyle(.tertiary)
+            if bucket.count > 0 {
+                Text("\(bucket.count)")
+                    .font(AppTheme.Font.tiny)
+                    .foregroundStyle(.tertiary)
+            } else {
+                Color.clear.frame(height: 10)
+            }
             if bucket.isToday {
                 Circle()
                     .fill(AppTheme.Colors.accent)
@@ -223,17 +223,12 @@ struct ThisWeekInHistoryView: View {
                     .font(AppTheme.Font.caption)
                     .foregroundStyle(AppTheme.Colors.accent)
                     .textCase(.uppercase)
-                Text(bucket.count == 0 ? "Nothing yet" : "\(bucket.count) \(bucket.count == 1 ? "Release" : "Releases")")
+                Text("\(bucket.count) \(bucket.count == 1 ? "Release" : "Releases")")
                     .font(AppTheme.Font.title2)
                     .foregroundStyle(.primary)
             }
 
-            if bucket.count == 0 {
-                Text("Nothing from your library released on this day.")
-                    .font(AppTheme.Font.body)
-                    .foregroundStyle(.secondary)
-                    .padding(.vertical, AppTheme.Spacing.medium)
-            } else if layout == .grid {
+            if layout == .grid {
                 LazyVGrid(
                     columns: [GridItem(.adaptive(minimum: 140, maximum: 200), spacing: AppTheme.Spacing.medium)],
                     spacing: AppTheme.Spacing.large
@@ -309,8 +304,12 @@ struct ThisWeekInHistoryView: View {
     }
 
     private var visibleBuckets: [DayBucket] {
-        guard let selectedDay else { return buckets }
-        return buckets.filter { calendar.isDate($0.date, inSameDayAs: selectedDay) }
+        if let selectedDay {
+            return buckets.filter {
+                calendar.isDate($0.date, inSameDayAs: selectedDay) && $0.count > 0
+            }
+        }
+        return buckets.filter { $0.count > 0 }
     }
 
     private var weekDates: [Date] {
