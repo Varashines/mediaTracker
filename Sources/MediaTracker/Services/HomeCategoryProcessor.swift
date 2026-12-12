@@ -31,6 +31,18 @@ private struct HomeCandidate {
 
 extension MediaFilterActor {
     func processHomeCategory(now: Date, totalCount: Int, libraryVersion: Int? = nil) async throws -> PaginatedResult {
+        // Reuse the whole payload when nothing that shapes the rails changed.
+        let homeCacheKey: HomeResultCacheKey? = libraryVersion.map { version in
+            HomeResultCacheKey(
+                libraryVersion: version,
+                day: Calendar.current.startOfDay(for: now),
+                tasteVersion: UserDefaults.standard.integer(forKey: UserDefaultsKeys.tasteVersion.rawValue)
+            )
+        }
+        if let homeCacheKey, let cached = homeResultCache, cached.key == homeCacheKey {
+            return cached.result
+        }
+
         let newLabel = SmartBadge.new.rawValue
         let bingeLabel = SmartBadge.bingeDrop.rawValue
         let finaleLabel = SmartBadge.finale.rawValue
@@ -155,7 +167,7 @@ extension MediaFilterActor {
         addedDesc.fetchLimit = 20
         let recentlyAdded = (try? modelContext.fetch(addedDesc).map { toMetadata($0) }) ?? []
 
-        return PaginatedResult(
+        let result = PaginatedResult(
             displayed: [],
             featuredUpcoming: [],
             recentlyAdded: recentlyAdded,
@@ -165,6 +177,10 @@ extension MediaFilterActor {
             recommendations: [],
             totalCount: totalCount
         )
+        if let homeCacheKey {
+            homeResultCache = (homeCacheKey, result)
+        }
+        return result
     }
 
     func fetchRecommendations(forceRefresh: Bool = false) async -> [MediaThumbnailMetadata] {

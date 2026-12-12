@@ -73,7 +73,13 @@ struct ContentView: View {
                         Task.detached(priority: .utility) { [viewModel] in
                             let actor = MediaFilterActor.shared(modelContainer: container)
 
-                            let needsMetadata = await MainActor.run { viewModel.discovery.cachedGenres.isEmpty }
+                            let (needsMetadata, discoveryToken) = await MainActor.run {
+                                (
+                                    viewModel.discovery.cachedGenres.isEmpty
+                                        || viewModel.discovery.cachedToken != MediaStateService.shared.fullRefreshToken,
+                                    MediaStateService.shared.fullRefreshToken
+                                )
+                            }
 
                             if needsMetadata {
                                 let metadata = try? await actor.fetchLibraryMetadata()
@@ -84,6 +90,7 @@ struct ContentView: View {
                                         viewModel.discovery.cachedGenres = meta.genres
                                         viewModel.discovery.cachedLanguages = meta.languages
                                         viewModel.discovery.cachedProviders = meta.providers
+                                        viewModel.discovery.cachedToken = discoveryToken
                                     }
                                 }
                             }

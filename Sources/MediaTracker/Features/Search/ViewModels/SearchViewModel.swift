@@ -130,9 +130,11 @@ class SearchViewModel {
     }
 
     private func setupSearchDebounce() {
-        // Fast local library search: responsive 50ms debounce
+        // Local library search: 200ms debounce. 50ms fired a full refinement on
+        // nearly every keystroke burst while the shared filter actor also serves
+        // load-more and Home.
         localSearchSubject
-            .debounce(for: .milliseconds(50), scheduler: RunLoop.main)
+            .debounce(for: .milliseconds(200), scheduler: RunLoop.main)
             .sink { [weak self] text, selectedType in
                 self?.searchTask?.cancel()
                 self?.searchTask = Task {

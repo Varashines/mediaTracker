@@ -16,6 +16,17 @@ actor MediaFilterActor {
     /// Pick of the Day is deterministic for a day + library/taste version.
     var pickOfTheDayCache: (dayOfYear: Int, libraryVersion: Int, tasteVersion: Int, picks: [MediaThumbnailMetadata])?
 
+    /// Whole-Home payload reuse. Home reloads on every filter send (initial load,
+    /// category switch, wake, sync tick); without this, each one re-ran the
+    /// multi-scan candidate pass. Keyed on the library token plus the day and
+    /// taste version, which are the only other inputs that change the rails.
+    struct HomeResultCacheKey: Equatable {
+        let libraryVersion: Int
+        let day: Date
+        let tasteVersion: Int
+    }
+    var homeResultCache: (key: HomeResultCacheKey, result: PaginatedResult)?
+
     /// Filter-parameter identity for count / refined-order caches.
     private struct FilterCacheKey: Hashable {
         let category: NavigationCategory
@@ -49,6 +60,10 @@ actor MediaFilterActor {
     /// Multi-slot caches so alternating filters don't thrash a single entry.
     private var refinedOrderCacheByKey: [FilterCacheKey: (version: Int, ids: [String], totalCount: Int)] = [:]
     private var sqlCountCacheByKey: [FilterCacheKey: (version: Int, count: Int)] = [:]
+    /// Least-recently-used order for the slots above (oldest first). A Dictionary
+    /// has no stable order, so `keys.first` could evict the entry just used.
+    private var refinedOrderAccessOrder: [FilterCacheKey] = []
+    private var sqlCountAccessOrder: [FilterCacheKey] = []
     private let filterCacheSlotLimit = 2
 
     private func makeFilterCacheKey(
@@ -106,21 +121,30 @@ actor MediaFilterActor {
         searchPayloadCacheOrder.removeAll()
         titleCandidateCache.removeAll()
         refinedOrderCacheByKey.removeAll()
+        refinedOrderAccessOrder.removeAll()
         sqlCountCacheByKey.removeAll()
+        sqlCountAccessOrder.removeAll()
+        homeResultCache = nil
         libraryIDCache = nil
+    }
+
+    /// Marks `key` as most recently used.
+    private func recordAccess(_ key: FilterCacheKey, in order: inout [FilterCacheKey]) {
+        order.removeAll { $0 == key }
+        order.append(key)
     }
 
     private func evictRefinedOrderCacheIfNeeded() {
         while refinedOrderCacheByKey.count > filterCacheSlotLimit {
-            guard let oldest = refinedOrderCacheByKey.keys.first else { break }
-            refinedOrderCacheByKey.removeValue(forKey: oldest)
+            guard !refinedOrderAccessOrder.isEmpty else { break }
+            refinedOrderCacheByKey.removeValue(forKey: refinedOrderAccessOrder.removeFirst())
         }
     }
 
     private func evictSQLCountCacheIfNeeded() {
         while sqlCountCacheByKey.count > filterCacheSlotLimit {
-            guard let oldest = sqlCountCacheByKey.keys.first else { break }
-            sqlCountCacheByKey.removeValue(forKey: oldest)
+            guard !sqlCountAccessOrder.isEmpty else { break }
+            sqlCountCacheByKey.removeValue(forKey: sqlCountAccessOrder.removeFirst())
         }
     }
 
@@ -185,6 +209,7 @@ actor MediaFilterActor {
         if pageOnly, groupBy == .none,
            let cache = refinedOrderCacheByKey[cacheKey],
            cache.version == libraryVersion {
+            recordAccess(cacheKey, in: &refinedOrderAccessOrder)
             let start = min(offset, cache.ids.count)
             let end = min(start + limit, cache.ids.count)
             let pageIDs = start < end ? Array(cache.ids[start..<end]) : []
@@ -379,17 +404,20 @@ actor MediaFilterActor {
                     ids: results.map(\.id),
                     totalCount: totalCount
                 )
+                recordAccess(cacheKey, in: &refinedOrderAccessOrder)
                 evictRefinedOrderCacheIfNeeded()
             }
         } else if let libraryVersion,
                   let cached = sqlCountCacheByKey[cacheKey],
                   cached.version == libraryVersion {
+            recordAccess(cacheKey, in: &sqlCountAccessOrder)
             totalCount = cached.count
         } else {
             let counted = (try? modelContext.fetchCount(FetchDescriptor<MediaItem>(predicate: basePredicate))) ?? results.count
             totalCount = counted
             if let libraryVersion {
                 sqlCountCacheByKey[cacheKey] = (version: libraryVersion, count: counted)
+                recordAccess(cacheKey, in: &sqlCountAccessOrder)
                 evictSQLCountCacheIfNeeded()
             }
         }
