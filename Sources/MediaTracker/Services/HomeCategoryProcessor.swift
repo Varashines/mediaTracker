@@ -107,12 +107,9 @@ extension MediaFilterActor {
         let latestWatchDates = WatchActivityResolver.latestWatchDates(
             mediaIDs: Set(homeResults.map(\.id)),
             showIDs: Set(homeResults.compactMap { $0.type == .tvShow ? Int($0.id.split(separator: "_").last ?? "") : nil }),
-            completedMovieDates: Dictionary(uniqueKeysWithValues: homeResults.compactMap { candidate -> (String, Date)? in
-                guard candidate.type == .movie,
-                      candidate.stateValue == MediaState.completedRaw,
-                      let date = candidate.lastStateChangeDate else { return nil }
-                return (candidate.id, date)
-            }),
+            // `absorb` above already drops completed/dropped rows, so a completed
+            // movie can never appear here — this was always an empty dictionary.
+            completedMovieDates: [:],
             context: modelContext
         )
         let activeItems = homeResults

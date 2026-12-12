@@ -463,18 +463,25 @@ struct CompletedIDsLoader: ViewModifier {
     @Environment(\.modelContext) private var modelContext
 
     func body(content: Content) -> some View {
-        content.task(id: collectionID) {
-            guard let cid = collectionID else {
-                completedIDs = []
-                return
-            }
-            let descriptor = FetchDescriptor<MediaCollection>(
-                predicate: #Predicate { $0.id == cid },
-                sortBy: [SortDescriptor(\.name)]
-            )
-            if let collection = try? modelContext.fetch(descriptor).first {
-                completedIDs = Set(collection.completedItemIDs)
-            }
+        content
+            .task(id: collectionID) { reload() }
+            // "Seen in collection" mutates the collection without changing its
+            // ID, so the task above never re-ran and the checkmarks stayed stale.
+            .onChange(of: MediaStateService.shared.needsSingleItemUpdateCount) { _, _ in reload() }
+            .onChange(of: MediaStateService.shared.needsFullRefreshCount) { _, _ in reload() }
+    }
+
+    private func reload() {
+        guard let cid = collectionID else {
+            completedIDs = []
+            return
+        }
+        let descriptor = FetchDescriptor<MediaCollection>(
+            predicate: #Predicate { $0.id == cid },
+            sortBy: [SortDescriptor(\.name)]
+        )
+        if let collection = try? modelContext.fetch(descriptor).first {
+            completedIDs = Set(collection.completedItemIDs)
         }
     }
 }

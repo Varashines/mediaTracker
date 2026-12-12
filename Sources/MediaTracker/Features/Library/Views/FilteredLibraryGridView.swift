@@ -335,6 +335,10 @@ struct FilteredLibraryGridView: View {
                 if Task.isCancelled { return }
                 await MainActor.run {
                     items.append(contentsOf: result.displayed)
+                    // Keep the total in step with the library: without this, a
+                    // removal leaves `items.count < totalCount` true forever and
+                    // the grid keeps requesting empty pages at the end.
+                    totalCount = result.totalCount
                     refreshWeekdayGroups()
                     isLoadingMore = false
                     recomputeRecommendationData()
@@ -493,9 +497,11 @@ struct FilteredLibraryGridView: View {
                                 items[index] = updated
                             } else {
                                 items.remove(at: index)
+                                totalCount = max(0, totalCount - 1)
                             }
                         } else if let updated = updatedMetadata {
                             items.append(updated)
+                            totalCount += 1
 
                             // Re-sort the items list
                             switch filter.type {

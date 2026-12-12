@@ -176,6 +176,8 @@ struct LibraryDetailView: View {
     private let themeCoordinator = AppThemeCoordinator.shared
     @State private var refreshCoordinator: LibraryRefreshCoordinator?
     @State private var homeRefreshTask: Task<Void, Never>?
+    @State private var singleItemUpdateTask: Task<Void, Never>?
+    @State private var pendingItemUpdates: [PersistentIdentifier] = []
     @State private var artworkRepairTask: Task<Void, Never>?
     @State private var wakeRefreshTask: Task<Void, Never>?
 
@@ -570,15 +572,24 @@ struct LibraryDetailView: View {
             return
         }
 
-        // Drop any cached search payload for this row so the next keystroke
-        // re-reads updated searchable fields without wiping the whole cache.
-        if let item = modelContext.model(for: id) as? MediaItem {
-            let stringID = item.id
-            Task {
-                await getFilterActor().invalidateSearchPayload(for: stringID)
-            }
+        // Batch ticks: a sync storm used to spawn one uncancellable task (plus a
+        // second for payload invalidation) per changed item, each round-tripping
+        // the main actor. Collect IDs for a short window and process them once.
+        if !pendingItemUpdates.contains(id) {
+            pendingItemUpdates.append(id)
         }
+        singleItemUpdateTask?.cancel()
+        singleItemUpdateTask = Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 80_000_000)
+            guard !Task.isCancelled else { return }
+            let ids = pendingItemUpdates
+            pendingItemUpdates.removeAll()
+            await processItemUpdates(ids)
+        }
+    }
 
+    private func processItemUpdates(_ ids: [PersistentIdentifier]) async {
+        let category = viewModel.filter.selectedCategory
         let searchText = viewModel.filter.searchText
         let networks = viewModel.filter.selectedNetworks
         let languages = viewModel.filter.selectedLanguages
@@ -588,7 +599,13 @@ struct LibraryDetailView: View {
         let providers = viewModel.filter.selectedProviders
         let collectionID = viewModel.collection.selectedCollectionID
 
-        Task {
+        for id in ids {
+            if Task.isCancelled { return }
+            // Drop any cached search payload for this row so the next keystroke
+            // re-reads updated searchable fields without wiping the whole cache.
+            if let item = modelContext.model(for: id) as? MediaItem {
+                await getFilterActor().invalidateSearchPayload(for: item.id)
+            }
             do {
                 let filterActor = getFilterActor()
                 let updatedMetadata = try await filterActor.fetchMetadataIfMatches(

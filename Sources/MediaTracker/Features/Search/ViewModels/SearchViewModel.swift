@@ -256,9 +256,10 @@ class SearchViewModel {
         
         // Fetch latest library TMDB IDs directly from SQLite to guarantee accurate filtering.
         let filterActor = getFilterActor()
-        let libraryVersion = MediaStateService.shared.needsFullRefreshCount
-            &+ MediaStateService.shared.needsSingleItemUpdateCount
-            &+ MediaStateService.shared.discoveryResyncCount
+        // Must match `performLocalSearch`: the actor caches this set against
+        // `libraryChangeToken`. A different formula here meant the cache was
+        // either wrongly hit (stale IDs) or always missed.
+        let libraryVersion = MediaStateService.shared.libraryChangeToken
         if let dbLibraryIDs = try? await filterActor.allLibraryTMDBIDs(version: libraryVersion) {
             await MainActor.run {
                 if let display = self.displayCache {

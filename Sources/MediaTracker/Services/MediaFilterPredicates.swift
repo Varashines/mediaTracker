@@ -49,9 +49,10 @@ enum MediaFilterPredicates {
             return #Predicate { $0.isSoftDeleted == false && $0.tasteValue == "Love" }
 
         case .completed:
-            if hasSearch && hasState { return #Predicate { $0.isSoftDeleted == false && $0.stateValue == "Completed" && $0.stateValue == state && $0.searchableText.localizedStandardContains(search) && (badgeVal == nil || $0.storedSmartBadgeLabel == badgeVal) && (langVal == nil || $0.cachedLanguage == langVal) } }
+            // The category itself pins the state to Completed; ANDing a second
+            // state clause made every state-filtered query empty. State filters
+            // are a no-op here (and all current call sites pass nil).
             if hasSearch { return #Predicate { $0.isSoftDeleted == false && $0.stateValue == "Completed" && $0.searchableText.localizedStandardContains(search) && (badgeVal == nil || $0.storedSmartBadgeLabel == badgeVal) && (langVal == nil || $0.cachedLanguage == langVal) } }
-            if hasState { return #Predicate { $0.isSoftDeleted == false && $0.stateValue == "Completed" && $0.stateValue == state && (badgeVal == nil || $0.storedSmartBadgeLabel == badgeVal) && (langVal == nil || $0.cachedLanguage == langVal) } }
             return #Predicate { $0.isSoftDeleted == false && $0.stateValue == "Completed" && (badgeVal == nil || $0.storedSmartBadgeLabel == badgeVal) && (langVal == nil || $0.cachedLanguage == langVal) }
 
         case .archive:
