@@ -159,16 +159,16 @@
     position:absolute;right:8px;top:4px;font-size:44px;font-weight:900;color:rgba(255,255,255,.16);
     letter-spacing:-.06em;line-height:1
   }
-  .age{
+  .age-badge{
     position:absolute;left:8px;top:8px;z-index:2;display:flex;align-items:baseline;gap:3px;
-    padding:3px 8px;border-radius:999px;color:#fff;font-size:10px;font-weight:750;
+    padding:3px 8px;border-radius:999px;color:#fff;font-size:10px;font-weight:750;line-height:1.2;
     backdrop-filter:blur(8px);background:rgba(20,24,18,.42);border:1px solid rgba(255,255,255,.22)
   }
-  .age b{font-size:11.5px}
-  .age.gold{background:rgba(214,162,62,.9)}
-  .age.purple{background:rgba(139,92,246,.88)}
-  .age.teal{background:rgba(31,167,154,.9)}
-  .age.green{background:rgba(63,163,91,.9)}
+  .age-badge b{font-size:11.5px}
+  .age-badge.gold{background:rgba(214,162,62,.9)}
+  .age-badge.purple{background:rgba(139,92,246,.88)}
+  .age-badge.teal{background:rgba(31,167,154,.9)}
+  .age-badge.green{background:rgba(63,163,91,.9)}
   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:16px 14px;padding:4px 2px 2px}
   .gcard{min-width:0}
   .gcard .poster{width:100%;aspect-ratio:2 / 3;border-radius:14px}
@@ -337,13 +337,12 @@ function gridHTML(it){
   const hue = hueFor(it.t);
   return `<article class="gcard">
     <div class="poster" style="--h:${hue}">
-      <span class="age ${tier(age)}"><b>${age}</b>${age === 1 ? 'year' : 'years'}</span>
+      <span class="age-badge ${tier(age)}"><b>${age}</b>${age === 1 ? 'year' : 'years'}</span>
       <span class="glyph">${it.t.replace(/^(The|A|An) /,'')[0]}</span>
       <span class="word">${it.t}</span>
     </div>
     <div class="t">${it.t}</div>
     <div class="s">${it.net} · ${it.type}</div>
-    <div class="age-mini ${tier(age)}"><b>${age}</b><span>${age === 1 ? 'year ago' : 'years ago'}</span></div>
   </article>`;
 }
 
