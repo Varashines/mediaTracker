@@ -97,7 +97,9 @@
   .day.sel{box-shadow:0 0 0 2px var(--accent), var(--shadow-sm);border-color:transparent;background:var(--card-solid)}
   .day.sel .dw{color:var(--accent-deep)}
   [data-theme="dark"] .day.sel .dw{color:var(--accent)}
-  .striphint{font-size:11px;color:var(--dim);margin:10px 2px 28px}
+  .striphint{display:flex;align-items:center;justify-content:space-between;gap:12px;font-size:11px;color:var(--dim);margin:10px 2px 28px}
+  .linkbtn{border:0;background:transparent;color:var(--accent-deep);font:inherit;font-size:11px;font-weight:700;cursor:pointer;padding:2px 0}
+  [data-theme="dark"] .linkbtn{color:var(--accent)}
   /* ---------------- selected day ---------------- */
   .dayhead .kicker{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--accent-deep);font-weight:700}
   [data-theme="dark"] .dayhead .kicker{color:var(--accent)}
@@ -265,9 +267,7 @@ function renderStrip(){
       const i = Number(btn.dataset.day);
       selected = selected === i ? null : i;
       renderStrip();
-      if (selected !== null) {
-        document.getElementById(`day-${i}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      renderWeek();
     });
   });
 }
@@ -289,7 +289,11 @@ function rowHTML(it){
 }
 
 function renderWeek(){
-  week.innerHTML = DAYS.map((day, i) => {
+  const shown = selected === null
+    ? DAYS.map((day, i) => ({ day, i }))
+    : [{ day: DAYS[selected], i: selected }];
+
+  week.innerHTML = shown.map(({ day, i }) => {
     const count = day.items.length;
     const items = [...day.items].sort((a,b) => b.y - a.y);
     const body = count
@@ -305,7 +309,17 @@ function renderWeek(){
       ${body}
     </section>`;
   }).join('');
-  hint.textContent = 'Heat shows how many releases each day has · click a day to jump to it';
+
+  if (selected === null) {
+    hint.innerHTML = '<span>Heat shows how many releases each day has · tap a day to filter</span>';
+  } else {
+    hint.innerHTML = `<span>Showing ${DAYS[selected].dow} only</span><button class="linkbtn" id="show-all-week">Show all week</button>`;
+    document.getElementById('show-all-week')?.addEventListener('click', () => {
+      selected = null;
+      renderStrip();
+      renderWeek();
+    });
+  }
 }
 
 renderStrip();
