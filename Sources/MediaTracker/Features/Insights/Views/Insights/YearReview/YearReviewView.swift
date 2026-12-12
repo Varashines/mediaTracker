@@ -264,10 +264,10 @@ private struct YearHeroSection: View {
         VStack(spacing: 4) {
             HStack(spacing: 6) {
                 Image(systemName: icon)
-                    .font(.system(size: 11, weight: .bold))
+                    .font(AppTheme.Font.captionBold)
                     .foregroundStyle(AppTheme.Colors.accent.opacity(0.8))
                 Text(label.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .rounded))
+                    .font(AppTheme.Font.caption2Bold)
                     .kerning(0.8)
                     .foregroundStyle(.secondary)
             }
@@ -391,7 +391,7 @@ private struct MonthActivityCard: View {
                     Spacer(minLength: 0)
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                     }
                 }
 
@@ -888,7 +888,7 @@ private struct MonthDetailPanel: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("MONTH OVERVIEW")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.2)
                         .foregroundStyle(AppTheme.Colors.accent)
                     Text("\(month.formatted(.dateTime.month(.wide))), \(String(Calendar.current.component(.year, from: month)))")
@@ -918,7 +918,7 @@ private struct MonthDetailPanel: View {
             } else {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                     Text("TITLES WATCHED (\(titleCount))")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.0)
                         .foregroundStyle(.secondary)
 
@@ -1059,7 +1059,7 @@ private struct DayDetailPanel: View {
             HStack(alignment: .firstTextBaseline) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("DAY OVERVIEW")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.2)
                         .foregroundStyle(AppTheme.Colors.accent)
                     Text(day.formatted(.dateTime.weekday(.wide).month(.wide).day()))
@@ -1105,7 +1105,7 @@ private struct DayDetailPanel: View {
             } else {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
                     Text("WATCHED (\(titles.count))")
-                        .font(.system(size: 10, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption2Bold)
                         .kerning(1.0)
                         .foregroundStyle(.secondary)
 

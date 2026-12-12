@@ -82,7 +82,7 @@ struct MetadataSection: View {
 
             if let icon {
                 Image(systemName: icon)
-                    .font(.system(size: 10, weight: .bold))
+                    .font(AppTheme.Font.captionStrong)
                     .foregroundStyle(tintColor)
             }
 

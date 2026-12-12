@@ -98,6 +98,16 @@ struct AppTheme {
         // Settings
         static let titleMedium = SwiftUI.Font.system(size: 18, weight: .semibold, design: .rounded)
 
+
+        // Repeated ad-hoc stacks, promoted so call sites stop re-spelling them.
+        // Values are unchanged; this is a naming pass, not a resize.
+        static let captionStrong = SwiftUI.Font.system(size: 10, weight: .bold)
+        static let captionBold = SwiftUI.Font.system(size: 11, weight: .bold)
+        static let caption2Bold = SwiftUI.Font.system(size: 10, weight: .bold, design: .rounded)
+        static let monoSmallBold = SwiftUI.Font.system(size: 9, weight: .bold, design: .monospaced)
+        static let monoBadge = SwiftUI.Font.system(size: 10, weight: .bold, design: .monospaced)
+        static let monoBadgeBlack = SwiftUI.Font.system(size: 10, weight: .black, design: .monospaced)
+
         // Stats / numeric values
         static let statValue = SwiftUI.Font.system(size: 26, weight: .bold, design: .rounded).monospacedDigit()
     }

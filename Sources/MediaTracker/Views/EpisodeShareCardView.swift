@@ -146,7 +146,7 @@ struct EpisodeShareCardView: View {
                             .fill(themeColor.opacity(0.22))
                             .frame(width: 24, height: 24)
                         Image(systemName: "sparkles.tv")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(AppTheme.Font.captionBold)
                             .foregroundStyle(.white)
                     }
                 }
@@ -165,7 +165,7 @@ struct EpisodeShareCardView: View {
                         .font(.system(size: 8, weight: .bold))
                 }
                 Text(badgeText)
-                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                    .font(AppTheme.Font.monoBadgeBlack)
                     .kerning(0.8)
             }
             .foregroundStyle(.white)
@@ -245,20 +245,20 @@ struct EpisodeShareCardView: View {
         HStack(spacing: 8) {
             if let airDate = metadata.airDateText {
                 Text(airDate.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoBadge)
                     .kerning(0.8)
                     .foregroundStyle(.white.opacity(0.86))
             }
 
             if metadata.airDateText != nil && metadata.runtimeText != nil {
                 Text("·")
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoBadge)
                     .foregroundStyle(.white.opacity(0.5))
             }
 
             if let runtime = metadata.runtimeText {
                 Text(runtime.uppercased())
-                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoBadge)
                     .kerning(0.8)
                     .foregroundStyle(.white.opacity(0.86))
             }
@@ -272,7 +272,7 @@ struct EpisodeShareCardView: View {
             if metadata.isWatched {
                 HStack(spacing: 5) {
                     Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 11, weight: .bold))
+                        .font(AppTheme.Font.captionBold)
                     Text(watchedLabel)
                         .font(.system(size: 9.5, weight: .black, design: .monospaced))
                         .kerning(1.0)

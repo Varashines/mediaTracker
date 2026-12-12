@@ -60,9 +60,9 @@ struct PassportCardView: View {
                     if !stats.archetype.isEmpty {
                         HStack(spacing: 5) {
                             Image(systemName: archetypeIcon(stats.archetype))
-                                .font(.system(size: 10, weight: .bold))
+                                .font(AppTheme.Font.captionStrong)
                             Text(stats.archetype.uppercased())
-                                .font(.system(size: 10, weight: .bold))
+                                .font(AppTheme.Font.captionStrong)
                                 .kerning(1.2)
                         }
                         .foregroundStyle(.white)
@@ -77,9 +77,9 @@ struct PassportCardView: View {
 
                     HStack(spacing: 5) {
                         Image(systemName: "heart.fill")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                         Text(stats.ratingPersonality.uppercased())
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                             .kerning(1.2)
                     }
                     .foregroundStyle(.white)
@@ -139,7 +139,7 @@ struct PassportCardView: View {
                     VStack(alignment: .leading, spacing: 10) {
                         HStack {
                             Text("CINEMA DNA SIGNATURE")
-                                .font(.system(size: 9, weight: .bold, design: .monospaced))
+                                .font(AppTheme.Font.monoSmallBold)
                                 .kerning(2)
                                 .foregroundStyle(personalityColor)
 
@@ -193,12 +193,12 @@ struct PassportCardView: View {
                 // Spotify Wrapped Footer Branding
                 HStack {
                     Text("TRACKED WITH MEDIATRACKER")
-                        .font(.system(size: 9, weight: .bold, design: .monospaced))
+                        .font(AppTheme.Font.monoSmallBold)
                         .foregroundStyle(.white.opacity(0.5))
                     Spacer()
                     if let memberSince = stats.memberSince {
                         Text(memberSince.formatted(.dateTime.year()))
-                            .font(.system(size: 9, weight: .bold, design: .monospaced))
+                            .font(AppTheme.Font.monoSmallBold)
                             .foregroundStyle(personalityColor)
                     }
                 }
@@ -217,7 +217,7 @@ struct PassportCardView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack {
                 Text(title)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoSmallBold)
                     .foregroundStyle(personalityColor)
                 Spacer()
                 Image(systemName: icon)

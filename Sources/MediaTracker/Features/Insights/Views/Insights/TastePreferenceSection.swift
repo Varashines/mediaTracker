@@ -120,7 +120,7 @@ private struct TastePreferenceRow: View {
             .frame(width: 48, height: 5)
 
             Text(String(format: "%.0f%%", score * 100))
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(AppTheme.Font.monoBadge)
                 .foregroundStyle(.secondary)
         }
     }

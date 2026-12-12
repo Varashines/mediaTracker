@@ -788,7 +788,7 @@ private struct CastCrewCell: View {
 
             if entry.isLocal {
                 Image(systemName: "tray.full.fill")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(AppTheme.Font.captionStrong)
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
                     .background(Capsule().fill(.green.opacity(0.85)))
@@ -832,7 +832,7 @@ private struct CapsuleSwitchToggleStyle: ToggleStyle {
                     .fill(Color.white)
                     .overlay {
                         Image(systemName: "wifi")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                             .foregroundStyle(configuration.isOn
                                              ? Color.semanticGreen(for: colorScheme)
                                              : Color.secondary)

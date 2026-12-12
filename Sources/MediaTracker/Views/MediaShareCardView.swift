@@ -186,7 +186,7 @@ struct MediaShareCardView: View {
                             .fill(themeColor.opacity(0.18))
                             .frame(width: 24, height: 24)
                         Image(systemName: placeholderIcon)
-                            .font(.system(size: 11, weight: .bold))
+                            .font(AppTheme.Font.captionBold)
                             .foregroundStyle(themeColor)
                     }
                 }
@@ -201,7 +201,7 @@ struct MediaShareCardView: View {
             HStack(spacing: 6) {
                 if isTV, let network = networkNameString {
                     Text(network.uppercased())
-                        .font(.system(size: 10, weight: .black, design: .monospaced))
+                        .font(AppTheme.Font.monoBadgeBlack)
                         .foregroundStyle(.white.opacity(0.95))
                         .padding(.horizontal, AppTheme.Spacing.tiny)
                         .padding(.vertical, AppTheme.Spacing.micro)
@@ -395,7 +395,7 @@ struct MediaShareCardView: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(taste.color)
                         Text(taste.rawValue.uppercased())
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                             .kerning(1.1)
                     }
                     .foregroundStyle(.white)
@@ -412,7 +412,7 @@ struct MediaShareCardView: View {
                             .font(.system(size: 10, weight: .semibold))
                             .foregroundStyle(mood.color)
                         Text(mood.rawValue)
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                             .kerning(1.1)
                     }
                     .foregroundStyle(.white)

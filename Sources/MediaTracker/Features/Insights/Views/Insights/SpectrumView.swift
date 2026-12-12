@@ -68,7 +68,7 @@ struct SpectrumView: View {
                         Text("·")
                             .foregroundStyle(.secondary)
                         Text(item.tasteValue == TasteValue.none.rawValue ? "UNRATED" : item.tasteValue.uppercased())
-                            .font(.system(size: 10, weight: .bold, design: .monospaced))
+                            .font(AppTheme.Font.monoBadge)
                             .foregroundStyle(barColor(item))
                     }
                     .padding(.horizontal, AppTheme.Spacing.small)

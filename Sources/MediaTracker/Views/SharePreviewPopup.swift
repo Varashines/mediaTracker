@@ -183,7 +183,7 @@ struct SharePreviewPopup: View {
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text("FEATURED CAST")
-                            .font(.system(size: 10, weight: .black, design: .monospaced))
+                            .font(AppTheme.Font.monoBadgeBlack)
                             .kerning(1.5)
                             .foregroundStyle(.primary.opacity(0.6))
 

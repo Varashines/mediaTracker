@@ -121,7 +121,7 @@ struct YearReviewShareCardView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("MEDIATRACKER")
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(AppTheme.Font.monoBadge)
                 .kerning(AppTheme.Kerning.wide)
                 .foregroundStyle(.white.opacity(0.7))
 
@@ -195,7 +195,7 @@ struct YearReviewShareCardView: View {
     private var favoriteTitles: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
             Text("MY TOP 10")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.caption2Bold)
                 .kerning(AppTheme.Kerning.wide)
                 .foregroundStyle(.white.opacity(0.65))
 

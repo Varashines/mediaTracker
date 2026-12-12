@@ -250,7 +250,7 @@ private struct PosterThumbnail: View {
                                 .fill(AppTheme.Colors.accent)
                                 .frame(width: 22, height: 22)
                             Image(systemName: "checkmark")
-                                .font(.system(size: 11, weight: .bold))
+                                .font(AppTheme.Font.captionBold)
                                 .foregroundStyle(AppTheme.Colors.accent.readableForeground)
                         }
                         .shadow(color: .black.opacity(0.3), radius: 3, y: 1)

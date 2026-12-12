@@ -243,7 +243,7 @@ private struct SeasonTab: View {
                 if season.totalEpisodesCount > 0 {
                     if isFullyWatched {
                         Image(systemName: "checkmark.circle.fill")
-                            .font(.system(size: 11, weight: .bold))
+                            .font(AppTheme.Font.captionBold)
                             .foregroundStyle(green)
                     } else if progress > 0 {
                         HStack(spacing: 4) {

@@ -56,7 +56,7 @@ struct CustomShareMenuView: View {
             // System Sharing Services
             VStack(alignment: .leading, spacing: 10) {
                 Text("SHARE VIA")
-                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                    .font(AppTheme.Font.monoBadgeBlack)
                     .kerning(1.5)
                     .foregroundStyle(themeColor.opacity(0.7))
 

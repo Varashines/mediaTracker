@@ -147,7 +147,7 @@ struct EpisodeSharePopup: View {
     private var artworkSelector: some View {
         VStack(alignment: .leading, spacing: 8) {
             Text("ARTWORK")
-                .font(.system(size: 10, weight: .black, design: .monospaced))
+                .font(AppTheme.Font.monoBadgeBlack)
                 .kerning(1.4)
                 .foregroundStyle(.secondary)
 
@@ -193,7 +193,7 @@ struct EpisodeSharePopup: View {
                 }
 
                 Text(option.label)
-                    .font(.system(size: 9, weight: .bold, design: .monospaced))
+                    .font(AppTheme.Font.monoSmallBold)
                     .kerning(0.8)
                     .foregroundStyle(isSelected ? .primary : .secondary)
             }

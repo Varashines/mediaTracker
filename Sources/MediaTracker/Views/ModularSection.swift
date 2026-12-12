@@ -14,7 +14,7 @@ struct ModularSection<Content: View>: View {
             HStack(spacing: 0) {
                 HStack(spacing: AppTheme.Spacing.small) {
                     Image(systemName: icon)
-                        .font(.system(size: 11, weight: .bold))
+                        .font(AppTheme.Font.captionBold)
                         .foregroundStyle(effectiveColor.highContrastAccent(colorScheme: colorScheme))
                         .padding(AppTheme.Spacing.micro)
                         .background(
