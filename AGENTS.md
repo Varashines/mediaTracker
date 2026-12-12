@@ -102,6 +102,7 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 - Views are `<Feature>View.swift` structs, prefixed by domain
 - View models use `@Observable @MainActor` (not `ObservableObject`)
 - Design system in `AppTheme.swift` — **always use AppTheme constants**, never hardcode values
+- `Scripts/design-token-audit.sh` counts raw paddings/radii/font sizes that bypass the tokens. CI enforces a budget (`Scripts/design-token-budget.txt`) that may only go down; lower it as phases clean up.
 
 ## Critical Conventions
 
