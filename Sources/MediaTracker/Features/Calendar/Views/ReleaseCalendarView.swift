@@ -475,7 +475,7 @@ struct ReleaseCalendarView: View {
         
         VStack(alignment: .leading, spacing: 15) {
             HStack(spacing: 6) {
-                ForEach(["S", "M", "T", "W", "T", "F", "S"], id: \.self) { day in
+                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, day in
                     Text(day)
                         .font(AppTheme.Font.small)
                         .frame(width: 38)

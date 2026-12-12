@@ -612,7 +612,7 @@ private struct YearCalendarSection: View {
         let weeks = computeWeeks()
         return VStack(alignment: .leading, spacing: cellSpacing) {
             HStack(spacing: cellSpacing) {
-                ForEach(["S", "M", "T", "W", "T", "F", "S"], id: \.self) { label in
+                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, label in
                     Text(label)
                         .font(.system(size: 9, weight: .semibold, design: .rounded))
                         .foregroundStyle(.secondary.opacity(0.6))
