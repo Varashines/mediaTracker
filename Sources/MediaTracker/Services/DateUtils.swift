@@ -234,6 +234,27 @@ struct DateUtils {
         return false
     }
 
+    /// The day in `week` whose month/day matches `release`, if any.
+    ///
+    /// A release from a previous year is displayed on the current year's
+    /// anniversary of that date, not on the weekday it happened to fall on back
+    /// then.
+    static func matchingDay(for release: Date, in week: [Date], calendar: Calendar = .current) -> Date? {
+        let releaseMD = calendar.dateComponents([.month, .day], from: release)
+        return week.first {
+            calendar.dateComponents([.month, .day], from: $0) == releaseMD
+        }
+    }
+
+    /// Whole years from `release` to its anniversary date in the current week.
+    ///
+    /// Measuring from `Date()` gives the wrong answer for the days later in the
+    /// week: a December 14 release viewed on December 13 reads one year short.
+    /// Measure from the anniversary day instead.
+    static func yearsSince(_ release: Date, on anniversary: Date, calendar: Calendar = .current) -> Int {
+        max(0, calendar.dateComponents([.year], from: release, to: anniversary).year ?? 0)
+    }
+
     private static let weekdayDisplayFormatterLock = OSAllocatedUnfairLock<[String: DateFormatter]>(uncheckedState: [:])
 
     private static func withWeekdayDisplayFormatter<Result: Sendable>(
