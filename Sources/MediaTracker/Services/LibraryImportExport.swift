@@ -72,6 +72,7 @@ struct WatchCycleBackupData: Codable, Sendable {
     let isRewatch: Bool
     let isComplete: Bool
     let scopeEpisodeIDs: [String]
+    let stateChangedAt: Date?
 }
 
 /// One immutable occurrence in a portable backup. Mirrors `WatchEvent`.
@@ -866,7 +867,8 @@ enum LibraryBackupBuilder {
                     isBackfilled: cycle.isBackfilled,
                     isRewatch: cycle.isRewatch,
                     isComplete: cycle.isComplete,
-                    scopeEpisodeIDs: cycle.scopeEpisodeIDs
+                    scopeEpisodeIDs: cycle.scopeEpisodeIDs,
+                    stateChangedAt: cycle.stateChangedAt
                 )
             }
         }

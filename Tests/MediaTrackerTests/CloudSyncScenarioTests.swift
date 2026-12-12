@@ -758,6 +758,119 @@ final class CloudSyncScenarioTests: MTTestCase {
         XCTAssertEqual(refreshed?.items.map(\.id), ["movie_1"])
     }
 
+    /// Paused/archived states are real changes; before this they never converged.
+    @MainActor
+    func testPulledPausedCycleConverges() async throws {
+        let item = MediaItem(id: "tv_7", title: "Show", overview: "", type: .tvShow)
+        container.mainContext.insert(item)
+        let cycleID = UUID()
+        let started = Date().addingTimeInterval(-7200)
+        let cycle = WatchCycle(
+            id: cycleID, mediaID: "tv_7", kind: .tvShow,
+            startedAt: started, state: .active
+        )
+        cycle.stateChangedAt = started
+        container.mainContext.insert(cycle)
+        try save()
+
+        stub.tables["user_watch_cycles"] = [[
+            "user_id": "mt_sync_scenarios",
+            "cycle_id": cycleID.uuidString,
+            "media_id": "tv_7",
+            "kind": "tvShow",
+            "started_at": stamp(-7200),
+            "completed_at": NSNull(),
+            "state": "paused",
+            "is_rewatch": false,
+            "is_complete": false,
+            "scope_episode_ids": [],
+            "is_backfilled": false,
+            "updated_at": stamp(-60)
+        ]]
+        setWatermark(-7200)
+
+        _ = await sync()
+
+        let refreshed = try fresh(WatchCycle.self, where: #Predicate { $0.id == cycleID })
+        XCTAssertEqual(refreshed?.state, .paused)
+        XCTAssertNotNil(refreshed?.stateChangedAt)
+    }
+
+    /// A pulled episode watch must update the denormalized counters, not just the row.
+    @MainActor
+    func testPulledEpisodeWatchUpdatesShowCounters() async throws {
+        let item = MediaItem(id: "tv_293610", title: "Show", overview: "", type: .tvShow)
+        container.mainContext.insert(item)
+        let tv = TVShowDetails(tmdbID: 293610)
+        tv.item = item
+        item.tvShowDetails = tv
+        container.mainContext.insert(tv)
+        let season = TVSeason(seasonNumber: 1, name: "S1", episodeCount: 3)
+        season.tvShowDetails = tv
+        tv.seasons.append(season)
+        container.mainContext.insert(season)
+        let episode = TVEpisode(
+            episodeNumber: 3, seasonNumber: 1, name: "E3", overview: "",
+            isWatched: false, showID: 293610
+        )
+        episode.runtime = 45
+        episode.season = season
+        season.episodes.append(episode)
+        container.mainContext.insert(episode)
+        try save()
+
+        stub.tables["user_episodes"] = [[
+            "user_id": "mt_sync_scenarios",
+            "episode_id": "293610_1_3",
+            "show_id": "tv_293610",
+            "season_number": 1,
+            "episode_number": 3,
+            "is_watched": true,
+            "watched_date": stamp(-60),
+            "updated_at": stamp(-60)
+        ]]
+        setWatermark(-7200)
+
+        _ = await sync()
+
+        let freshShow = try fresh(TVShowDetails.self, where: #Predicate { $0.tmdbID == 293610 })
+        XCTAssertEqual(freshShow?.watchedEpisodesCount, 1, "show progress must follow a pulled watch")
+        let freshEpisode = try fresh(TVEpisode.self, where: #Predicate { $0.uniqueID == "293610_1_3" })
+        XCTAssertEqual(freshEpisode?.isWatched, true)
+        let freshItem = try fresh(MediaItem.self, where: #Predicate { $0.id == "tv_293610" })
+        XCTAssertEqual(freshItem?.cachedRuntime, 45, "cached runtime must include the episode")
+        let freshSeason = try fresh(TVSeason.self, where: #Predicate { $0.seasonNumber == 1 })
+        XCTAssertEqual(freshSeason?.watchedEpisodesCount, 1)
+    }
+
+    /// A pulled rewatch state must move the ledger, not just the state string.
+    @MainActor
+    func testPulledRewatchStateOpensACycle() async throws {
+        let item = MediaItem(id: "tv_42", title: "Show", overview: "", type: .tvShow)
+        item.stateValue = MediaState.active.rawValue
+        item.lastInteractionDate = Date().addingTimeInterval(-7200)
+        container.mainContext.insert(item)
+        try save()
+
+        stub.tables["user_media"] = [cloudMedia(
+            "tv_42",
+            type: "TV Show",
+            state: "Re-watching",
+            lastInteraction: stamp(-60),
+            updatedAt: stamp(-60),
+            dateAdded: stamp(-7200)
+        )]
+        setWatermark(-7200)
+
+        _ = await sync(approving: ["tv_42"])
+
+        let refreshed = try fresh(MediaItem.self, where: #Predicate { $0.id == "tv_42" })
+        XCTAssertEqual(refreshed?.state, .rewatching)
+        XCTAssertEqual(refreshed?.rewatchCount, 1, "a remote rewatch moves the local count")
+        let cycles = try ModelContext(container).fetch(FetchDescriptor<WatchCycle>())
+        XCTAssertTrue(cycles.contains { $0.isRewatch }, "a rewatch cycle must be opened")
+    }
+
     /// A change that touches only artwork metadata must still propagate; the old diff
     /// gate only looked at state, taste and soft-delete.
     @MainActor

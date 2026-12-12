@@ -244,6 +244,38 @@ final class MediaItem: Identifiable {
         }
     }
 
+    /// Applies a state that came from another device.
+    ///
+    /// Updates the projection and the watch ledger (so rewatch cycles and
+    /// `rewatchCount` move) but never broadcasts or schedules a save: the sync pass
+    /// owns persistence, and posting here would echo the change back as a local edit.
+    func applyRemoteState(_ newState: MediaState, at date: Date?) {
+        let oldValue = stateValue
+        let newValue = newState.rawValue
+        guard oldValue != newValue else { return }
+
+        let oldState = MediaState(rawValue: oldValue)
+        stateValue = newValue
+        if let date {
+            lastStateChangeDate = date
+            if newState == .completed { recordFirstWatchIfNeeded(date) }
+        }
+
+        if typeValue == "TV Show" {
+            BadgeEngine.invalidateScan(for: persistentModelID)
+        }
+
+        guard let context = modelContext else { return }
+        WatchHistoryCoordinator.handleStateChange(
+            item: self,
+            from: oldState,
+            to: newState,
+            context: context,
+            now: date ?? Date(),
+            source: .remote
+        )
+    }
+
     func applyAutomaticState(_ newState: MediaState, now: Date = Date()) {
         let oldValue = stateValue
         let newValue = newState.rawValue

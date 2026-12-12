@@ -803,7 +803,17 @@ actor CloudSyncService {
 
                 if remoteIsNewer {
                     if existing.stateValue != remote.state {
-                        existing.stateValue = remote.state
+                        if existing.type == .tvShow, let newState = MediaState(rawValue: remote.state) {
+                            // Shows route through the ledger so cycles and rewatch counts move.
+                            // Movies keep the direct path: the movie event is recorded below and
+                            // completing a cycle as well would create a second, empty one.
+                            existing.applyRemoteState(
+                                newState,
+                                at: parseISO8601(remote.last_state_change_date ?? "")
+                            )
+                        } else {
+                            existing.stateValue = remote.state
+                        }
                         changed = true
                     }
                     // Store the canonical spelling so a legacy value pulled from the cloud heals
@@ -1067,8 +1077,18 @@ actor CloudSyncService {
                     let remoteTime = parseISO8601(remote.updated_at) ?? .distantPast
                     guard remoteTime > ep.syncEditTime else { continue }
                 }
-                ep.isWatched = remote.is_watched
-                if let correctedDate {
+                if ep.isWatched != remote.is_watched {
+                    // Route through the model's own mutation path so season/show counters,
+                    // cached runtime, remaining count and first-watch stay correct.
+                    ep.applyWatchedState(
+                        remote.is_watched,
+                        date: remote.is_watched
+                            ? (correctedDate ?? ep.watchedDate ?? ep.lastWatchedDate ?? Date())
+                            : nil,
+                        updatesInteractionDate: false
+                    )
+                } else if let correctedDate {
+                    // Date-only correction: the projection moves, the counters must not.
                     ep.watchedDate = correctedDate
                     ep.lastWatchedDate = correctedDate
                 }
@@ -1632,13 +1652,20 @@ actor CloudSyncService {
             let descriptor = FetchDescriptor<WatchCycle>(predicate: #Predicate { $0.id == uuid })
             let remoteCompleted = parseISO8601(item.completed_at)
             if let existing = try? modelContext.fetch(descriptor).first {
-                // Only completion moves; started/isRewatch/scope are fixed at creation.
-                let remoteTime = cycleChangeTime(
+                // Converge any state change — including paused/archived — using the
+                // remote row's own update stamp.
+                let remoteUpdated = parseISO8601(item.updated_at)
+                let remoteTime = remoteUpdated ?? cycleChangeTime(
                     startedAt: parseISO8601(item.started_at) ?? .distantPast,
                     completedAt: remoteCompleted
                 )
-                guard remoteTime > cycleChangeTime(startedAt: existing.startedAt, completedAt: existing.completedAt) else { continue }
+                let localTime = existing.stateChangedAt ?? cycleChangeTime(
+                    startedAt: existing.startedAt,
+                    completedAt: existing.completedAt
+                )
+                guard remoteTime > localTime else { continue }
                 existing.stateRaw = item.state
+                existing.stateChangedAt = remoteUpdated ?? Date()
                 existing.completedAt = remoteCompleted
                 existing.isComplete = item.is_complete
                 pulledCount += 1
@@ -1656,7 +1683,8 @@ actor CloudSyncService {
                     isBackfilled: true,
                     isRewatch: item.is_rewatch,
                     isComplete: item.is_complete,
-                    scopeEpisodeIDs: item.scope_episode_ids
+                    scopeEpisodeIDs: item.scope_episode_ids,
+                    stateChangedAt: parseISO8601(item.updated_at)
                 )
                 modelContext.insert(created)
                 pulledCount += 1

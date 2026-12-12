@@ -131,6 +131,7 @@ extension BackgroundDataService {
             if let existing = existingCycles[record.id] {
                 if strategy == .overwrite {
                     existing.stateRaw = record.stateRaw
+                    existing.stateChangedAt = record.stateChangedAt
                     existing.completedAt = record.completedAt
                     existing.isComplete = record.isComplete
                     existing.isRewatch = record.isRewatch
@@ -151,7 +152,8 @@ extension BackgroundDataService {
                 isBackfilled: record.isBackfilled,
                 isRewatch: record.isRewatch,
                 isComplete: record.isComplete,
-                scopeEpisodeIDs: record.scopeEpisodeIDs
+                scopeEpisodeIDs: record.scopeEpisodeIDs,
+                stateChangedAt: record.stateChangedAt
             )
             modelContext.insert(cycle)
             knownCycleIDs.insert(record.id)

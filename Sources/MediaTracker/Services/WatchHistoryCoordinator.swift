@@ -16,10 +16,11 @@ enum WatchHistoryCoordinator {
         if newState == .rewatching, oldState != .rewatching {
             // Starting a rewatch clears the whole current projection — every episode unmarked.
             // That is a destructive thing to do on a user's behalf, so it only happens when the
-            // user asked for it. The `.automatic` path used to reach here from a state the app
-            // set itself, which wiped a season on its own and then re-added the announced episodes
-            // from TMDB, so the show flipped from "7 of 8" to "nothing of 10" on open.
-            guard source == .manual else {
+            // user asked for it, or when another device already did it and the projection is
+            // arriving through sync. The `.automatic` path used to reach here from a state the
+            // app set itself, which wiped a season on its own and then re-added the announced
+            // episodes from TMDB, so the show flipped from "7 of 8" to "nothing of 10" on open.
+            guard source == .manual || source == .remote else {
                 AppLogger.warning(
                     "Ignoring automatic rewatch start for \(item.id); projection left intact",
                     logger: AppLogger.sync
