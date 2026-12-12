@@ -110,9 +110,9 @@ struct YearReviewShareCardView: View {
             .padding(.vertical, AppTheme.Spacing.xLarge)
         }
         .frame(width: Self.cardSize.width, height: Self.cardSize.height)
-        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous))
+        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous))
         .overlay {
-            RoundedRectangle(cornerRadius: AppTheme.Radius.xl, style: .continuous)
+            RoundedRectangle(cornerRadius: AppTheme.Radius.card, style: .continuous)
                 .stroke(accent.opacity(0.45), lineWidth: 1)
         }
         .environment(\.colorScheme, .dark)
@@ -121,7 +121,7 @@ struct YearReviewShareCardView: View {
     private var header: some View {
         HStack(alignment: .firstTextBaseline) {
             Text("MEDIATRACKER")
-                .font(.system(size: 10, weight: .bold, design: .monospaced))
+                .font(AppTheme.Font.monoBadge)
                 .kerning(AppTheme.Kerning.wide)
                 .foregroundStyle(.white.opacity(0.7))
 
@@ -176,7 +176,7 @@ struct YearReviewShareCardView: View {
     private func supportStat(value: String, label: String, icon: String) -> some View {
         VStack(spacing: AppTheme.Spacing.micro) {
             Image(systemName: icon)
-                .font(.system(size: 12, weight: .semibold))
+                .font(AppTheme.Font.labelStrong)
                 .foregroundStyle(accent)
             Text(value)
                 .font(.system(size: 19, weight: .heavy, design: .rounded))
@@ -195,7 +195,7 @@ struct YearReviewShareCardView: View {
     private var favoriteTitles: some View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.small) {
             Text("MY TOP 10")
-                .font(.system(size: 10, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.caption2Bold)
                 .kerning(AppTheme.Kerning.wide)
                 .foregroundStyle(.white.opacity(0.65))
 
@@ -223,7 +223,7 @@ struct YearReviewShareCardView: View {
                             .multilineTextAlignment(.center)
                             .frame(maxWidth: .infinity, minHeight: 34)
                             .padding(.horizontal, AppTheme.Spacing.tiny)
-                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                             .background(.white.opacity(0.07), in: Capsule())
                     }
                 }

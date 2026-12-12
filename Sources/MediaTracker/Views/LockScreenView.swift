@@ -15,7 +15,7 @@ struct LockScreenView: View {
                         .resizable()
                         .aspectRatio(contentMode: .fit)
                         .frame(width: 72, height: 72)
-                        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                        .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous))
                         .shadow(color: Color.black.opacity(0.35), radius: 12, x: 0, y: 6)
                 } else {
                     Image(systemName: "lock.fill")
@@ -31,7 +31,7 @@ struct LockScreenView: View {
                     Button {
                         attemptUnlock()
                     } label: {
-                        HStack(spacing: AppTheme.Spacing.mini) {
+                        HStack(spacing: AppTheme.Spacing.tiny) {
                             Image(systemName: AppLockService.biometricsAvailable ? "touchid" : "lock.open")
                             Text(AppLockService.biometricsAvailable ? "Unlock with Touch ID" : "Unlock")
                         }

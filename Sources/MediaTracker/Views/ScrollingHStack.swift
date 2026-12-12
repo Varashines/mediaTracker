@@ -147,7 +147,7 @@ private struct CarouselScrollChevrons: View {
         .buttonStyle(.plain)
         .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .padding(-AppTheme.Spacing.mini)
+        .padding(-AppTheme.Spacing.tiny)
         .accessibilityLabel(direction == .left ? "Scroll left" : "Scroll right")
     }
 }

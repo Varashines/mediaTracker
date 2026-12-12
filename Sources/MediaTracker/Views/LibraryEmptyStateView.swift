@@ -99,7 +99,7 @@ struct LibraryEmptyStateView: View {
                             Text(actionLabel)
                                 .font(AppTheme.Font.bodyBold)
                                 .foregroundStyle(AppTheme.Colors.accent)
-                                .padding(.horizontal, 18)
+                                .padding(.horizontal, AppTheme.Spacing.grid)
                                 .padding(.vertical, AppTheme.Spacing.tiny)
                                 .background(
                                     Capsule()
@@ -116,7 +116,7 @@ struct LibraryEmptyStateView: View {
                 }
             }
         }
-        .padding(AppTheme.Spacing.section)
+        .padding(AppTheme.Spacing.pageMargin)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

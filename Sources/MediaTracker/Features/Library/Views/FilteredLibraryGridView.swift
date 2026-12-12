@@ -256,7 +256,7 @@ struct FilteredLibraryGridView: View {
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, AppTheme.Spacing.medium)
-                    .padding(.vertical, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .background(.secondary)
                     .clipShape(Capsule())
                     .shadow(color: .secondary.opacity(0.3), radius: 8, y: 4)

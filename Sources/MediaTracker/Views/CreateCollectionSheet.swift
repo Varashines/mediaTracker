@@ -150,7 +150,7 @@ struct CreateCollectionSheet: View {
                  .keyboardShortcut(.defaultAction)
 
             }
-            .padding(.top, AppTheme.Spacing.compact)
+            .padding(.top, AppTheme.Spacing.small)
         }
         .padding(AppTheme.Spacing.xLarge)
         .frame(minWidth: 420, idealWidth: 520, maxWidth: 640, minHeight: 560, idealHeight: 680)
@@ -303,10 +303,10 @@ struct CreateCollectionSheet: View {
                             if expandedRuleIndex == idx {
                                 RuleEditorRow(rule: binding(for: idx), metadata: metadata)
                                     .padding(.horizontal, AppTheme.Spacing.small)
-                                    .padding(.vertical, AppTheme.Spacing.compact)
+                                    .padding(.vertical, AppTheme.Spacing.small)
                                     .background(Color.primary.opacity(0.03))
                                     .cornerRadius(10)
-                                    .padding(.top, AppTheme.Spacing.mini)
+                                    .padding(.top, AppTheme.Spacing.tiny)
                                     .transition(
                                         AppThemeCoordinator.isReducingVisualEffects
                                             ? .opacity
@@ -333,7 +333,7 @@ struct CreateCollectionSheet: View {
                         }
                     }
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springGentle), value: previewCount)
                 }
             }

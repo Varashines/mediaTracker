@@ -110,7 +110,7 @@ struct SettingsView: View {
                 topBarPills
             }
         }
-        .padding(.horizontal, AppTheme.Spacing.smallMedium)
+        .padding(.horizontal, AppTheme.Spacing.medium)
     }
 
     private var topBarPills: some View {
@@ -145,8 +145,8 @@ struct SettingsView: View {
                         }
                     }
                     .foregroundStyle(isSelected ? .primary : .secondary)
-                    .padding(.horizontal, AppTheme.Spacing.compact)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.horizontal, AppTheme.Spacing.small)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .background {
                         if isSelected {
                             Capsule()

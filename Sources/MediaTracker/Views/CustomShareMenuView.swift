@@ -24,9 +24,9 @@ struct CustomShareMenuView: View {
                 .resizable()
                 .aspectRatio(contentMode: .fit)
                 .frame(maxHeight: 260)
-                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous))
                 .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.large, style: .continuous)
                         .stroke(AppTheme.Colors.strokeDefault(for: colorScheme), lineWidth: 1)
                 )
                 .shadow(color: .black.opacity(0.4), radius: 16, y: 8)
@@ -56,7 +56,7 @@ struct CustomShareMenuView: View {
             // System Sharing Services
             VStack(alignment: .leading, spacing: 10) {
                 Text("SHARE VIA")
-                    .font(.system(size: 10, weight: .black, design: .monospaced))
+                    .font(AppTheme.Font.monoBadgeBlack)
                     .kerning(1.5)
                     .foregroundStyle(themeColor.opacity(0.7))
 
@@ -96,12 +96,12 @@ struct CustomShareMenuView: View {
                                 .contentShape(Rectangle())
                             }
                         }
-                        .padding(.vertical, 2)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                     }
                 }
             }
         }
-        .padding(22)
+        .padding(AppTheme.Spacing.large)
         .frame(width: 360)
         .background(
             ZStack {
@@ -145,7 +145,7 @@ struct CustomShareMenuView: View {
         HStack {
             HStack(spacing: 8) {
                 if let secondary = secondaryColor {
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                         .fill(
                             LinearGradient(
                                 colors: [themeColor, secondary],
@@ -167,7 +167,7 @@ struct CustomShareMenuView: View {
                 onDismiss()
             } label: {
                 Image(systemName: "xmark.circle.fill")
-                    .font(.system(size: 18))
+                    .font(AppTheme.Font.bodyLarge)
                     .foregroundStyle(.secondary, .quaternary)
             }
             .buttonStyle(.plain)
@@ -189,7 +189,7 @@ struct CustomShareMenuView: View {
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)
-            .padding(.vertical, AppTheme.Spacing.compact)
+            .padding(.vertical, AppTheme.Spacing.small)
             .background(Capsule().fill(accent))
             .shadow(color: accent.opacity(0.3), radius: 6, y: 3)
         }

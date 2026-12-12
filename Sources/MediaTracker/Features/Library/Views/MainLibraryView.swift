@@ -132,8 +132,8 @@ struct MainLibraryView: View {
                                 .contentShape(Circle())
                                 .help("Remove \(entry.label)")
                             }
-                            .padding(.leading, AppTheme.Spacing.compact)
-                            .padding(.trailing, AppTheme.Spacing.mini)
+                            .padding(.leading, AppTheme.Spacing.small)
+                            .padding(.trailing, AppTheme.Spacing.tiny)
                             .padding(.vertical, AppTheme.Spacing.micro)
                             .background(
                                 Capsule()
@@ -154,7 +154,7 @@ struct MainLibraryView: View {
                             Text("Clear all")
                                 .font(AppTheme.Font.caption.weight(.bold))
                                 .foregroundStyle(AppTheme.Colors.accent)
-                                .padding(.horizontal, AppTheme.Spacing.compact)
+                                .padding(.horizontal, AppTheme.Spacing.small)
                                 .padding(.vertical, AppTheme.Spacing.micro)
                                 .background(Capsule().fill(AppTheme.Colors.surfaceSubtle(for: colorScheme)))
                                 .overlay {
@@ -172,7 +172,7 @@ struct MainLibraryView: View {
 
             ScrollViewReader { scrollProxy in
                 ScrollView {
-                    LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+                    LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.pageMargin) {
                     if selectedCategory == .home && searchText.isEmpty && (selectedNetworks?.isEmpty ?? true) {
                         HomeViewSections(
                             homeContinueWatching: homeContinueWatching,

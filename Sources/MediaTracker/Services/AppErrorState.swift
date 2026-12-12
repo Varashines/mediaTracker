@@ -173,7 +173,7 @@ struct ToastView: View {
         HStack(spacing: 12) {
             Image(systemName: toast.style.icon)
                 .foregroundStyle(toast.style.color)
-                .font(.system(size: 18, weight: .bold))
+                .font(AppTheme.Font.bodyLargeBold)
 
             Text(toast.message)
                 .font(.system(size: 14, weight: .bold, design: .rounded))

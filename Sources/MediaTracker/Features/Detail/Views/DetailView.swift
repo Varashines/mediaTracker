@@ -261,12 +261,12 @@ struct DetailView: View {
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                .padding(.vertical, AppTheme.Spacing.section)
+                .padding(.vertical, AppTheme.Spacing.pageMargin)
             }
             .scrollBounceBehavior(.always)
             .scrollIndicators(.hidden)
             .onScrollGeometryChange(for: Bool.self) { geometry in
-                geometry.contentOffset.y > (AppTheme.Spacing.section - 30)
+                geometry.contentOffset.y > (AppTheme.Spacing.pageMargin - 30)
             } action: { _, shouldShow in
                 if showNavTitle != shouldShow {
                     showNavTitle = shouldShow
@@ -552,7 +552,7 @@ struct DetailView: View {
 
                 Divider()
                     .frame(height: 14)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, AppTheme.Spacing.micro)
 
                 Button {
                     AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showSharePreview = true }
@@ -574,7 +574,7 @@ struct DetailView: View {
 
                 Divider()
                     .frame(height: 14)
-                    .padding(.horizontal, 2)
+                    .padding(.horizontal, AppTheme.Spacing.micro)
 
                 Button(role: .destructive) {
                     if AppThemeCoordinator.isReducingVisualEffects {
@@ -603,7 +603,7 @@ struct DetailView: View {
                 .onHover { isHoveringDelete = $0 }
             }
             .padding(.horizontal, AppTheme.Spacing.micro)
-            .padding(.vertical, 2)
+            .padding(.vertical, AppTheme.Spacing.micro)
                 .background(
                     Capsule()
                         .fill(AppTheme.Colors.surfaceMuted(for: colorScheme))
@@ -703,7 +703,7 @@ struct DetailView: View {
                 )
             }
         }
-        .padding(.horizontal, AppTheme.Spacing.smallMedium)
+        .padding(.horizontal, AppTheme.Spacing.medium)
         .padding(.vertical, AppTheme.Spacing.tiny)
             .background {
                 // Flat accent-tinted capsule — dual material+gradient shadows
@@ -868,14 +868,14 @@ struct DetailView: View {
             }
             .transition(.opacity)
 
-            VStack(spacing: AppTheme.Spacing.compact) {
+            VStack(spacing: AppTheme.Spacing.small) {
                 if let posterURL = viewModel.item.effectivePosterURL, let url = URL(string: posterURL) {
                     CachedImage(url: url, targetSize: AppTheme.Thumbnail.tiny) { _ in } placeholder: {
-                        RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
                             .fill(Color.secondary.opacity(0.1))
                     }
                     .frame(width: 80, height: 120)
-                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.appleTV))
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium))
                     .padding(.bottom, AppTheme.Spacing.micro)
                 }
 
@@ -917,7 +917,7 @@ struct DetailView: View {
                     .frame(minHeight: 44)
                     .contentShape(Rectangle())
                 }
-                .padding(.top, AppTheme.Spacing.mini)
+                .padding(.top, AppTheme.Spacing.tiny)
             }
             .padding(AppTheme.Spacing.large)
             .frame(maxWidth: 280)
@@ -1014,8 +1014,8 @@ private struct ActionChipButton: View {
                 Text(label)
                     .font(AppTheme.Font.caption)
             }
-            .padding(.horizontal, AppTheme.Spacing.compact)
-            .padding(.vertical, 5)
+            .padding(.horizontal, AppTheme.Spacing.small)
+            .padding(.vertical, AppTheme.Spacing.micro)
             .background {
                 Capsule()
                     .fill(isHovered
@@ -1071,7 +1071,7 @@ private struct CastScopeToggle: View {
                 scopePill(option)
             }
         }
-        .padding(3)
+        .padding(AppTheme.Spacing.micro)
         .background {
             Capsule()
                 .fill(.ultraThinMaterial)
@@ -1092,7 +1092,7 @@ private struct CastScopeToggle: View {
                 Text(label(value))
             }
             .font(AppTheme.Font.caption)
-            .padding(.horizontal, AppTheme.Spacing.smallMedium)
+            .padding(.horizontal, AppTheme.Spacing.medium)
             .padding(.vertical, AppTheme.Spacing.tiny)
             .foregroundStyle(isSelected ? contrast : .secondary)
             .background {
@@ -1207,7 +1207,7 @@ private struct DetailRecommendationsSection: View {
                                 .font(AppTheme.Font.caption)
                         }
                         .foregroundStyle(viewModel.themeColor.highContrastAccent(colorScheme: colorScheme))
-                        .padding(.horizontal, AppTheme.Spacing.smallMedium)
+                        .padding(.horizontal, AppTheme.Spacing.medium)
                         .padding(.vertical, AppTheme.Spacing.tiny)
                         .background(viewModel.themeColor.opacity(colorScheme == .dark ? 0.15 : 0.12))
                         .clipShape(Capsule())
@@ -1232,7 +1232,7 @@ private struct DetailRecommendationsSection: View {
                                     }
                             }
                         }
-                        .padding(.vertical, AppTheme.Spacing.mini)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                     }
                 } else {
                     RecommendationSectionView(

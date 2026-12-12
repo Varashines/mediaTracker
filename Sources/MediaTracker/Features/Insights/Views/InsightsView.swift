@@ -143,7 +143,7 @@ struct InsightsView: View {
                                 AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showPassportPreview = false }
                             } label: {
                                 Image(systemName: "xmark.circle.fill")
-                                    .font(.system(size: 18))
+                                    .font(AppTheme.Font.bodyLarge)
                                     .foregroundStyle(.white.opacity(0.4), .white.opacity(0.12))
                             }
                             .buttonStyle(.plain)
@@ -189,8 +189,8 @@ struct InsightsView: View {
                             )
                             .font(AppTheme.Font.bodyBold)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, 22)
-                            .padding(.vertical, AppTheme.Spacing.compact)
+                            .padding(.horizontal, AppTheme.Spacing.large)
+                            .padding(.vertical, AppTheme.Spacing.small)
                             .background(Capsule().fill(AppTheme.Colors.accent))
                         }
                         .buttonStyle(.plain)

@@ -30,7 +30,7 @@ struct GroupedMediaGrid: View {
                             }
                         }
                         .padding(.horizontal, AppTheme.Spacing.pageMargin)
-                    .padding(.top, AppTheme.Spacing.compact)
+                    .padding(.top, AppTheme.Spacing.small)
                 }
             }
         }

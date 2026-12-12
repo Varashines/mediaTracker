@@ -164,7 +164,7 @@ struct StatusBadgePrimitive: View {
             }
         }
         .frame(minHeight: 20)
-        .padding(.horizontal, AppTheme.Spacing.compact)
+        .padding(.horizontal, AppTheme.Spacing.small)
         .padding(.vertical, AppTheme.Spacing.micro)
         .foregroundStyle(foregroundColor ?? (isSolid ? .white : contrastColor))
         .background {

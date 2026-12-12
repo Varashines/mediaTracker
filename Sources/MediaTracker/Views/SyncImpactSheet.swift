@@ -108,7 +108,7 @@ struct SyncImpactSheet: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: AppTheme.Spacing.smallMedium) {
+        HStack(spacing: AppTheme.Spacing.medium) {
             ZStack {
                 Circle()
                     .fill(AppTheme.Colors.accent.opacity(0.15))
@@ -144,7 +144,7 @@ struct SyncImpactSheet: View {
             .keyboardShortcut(.cancelAction)
         }
         .padding(.horizontal, AppTheme.Spacing.large)
-        .padding(.vertical, AppTheme.Spacing.smallMedium)
+        .padding(.vertical, AppTheme.Spacing.medium)
         .background(AppTheme.Colors.surface(for: colorScheme))
     }
 
@@ -177,7 +177,7 @@ struct SyncImpactSheet: View {
         } label: {
             HStack(spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: item.systemImage)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppTheme.Font.labelStrong)
                     .foregroundStyle(count > 0 ? AppTheme.Colors.accent : .secondary)
                     .frame(width: 16)
 
@@ -190,8 +190,8 @@ struct SyncImpactSheet: View {
                 Text("\(count)")
                     .font(AppTheme.Font.caption2)
                     .foregroundStyle(count > 0 ? AppTheme.Colors.accent : .secondary)
-                    .padding(.horizontal, AppTheme.Spacing.mini)
-                    .padding(.vertical, 2)
+                    .padding(.horizontal, AppTheme.Spacing.tiny)
+                    .padding(.vertical, AppTheme.Spacing.micro)
                     .background(
                         Capsule().fill(
                             count > 0
@@ -201,7 +201,7 @@ struct SyncImpactSheet: View {
                     )
             }
             .padding(.horizontal, AppTheme.Spacing.tiny)
-            .padding(.vertical, AppTheme.Spacing.mini)
+            .padding(.vertical, AppTheme.Spacing.tiny)
             .background(
                 RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                     .fill(isSelected ? AppTheme.Colors.surface(for: colorScheme) : .clear)
@@ -226,7 +226,7 @@ struct SyncImpactSheet: View {
     // MARK: - Detail
 
     private var sectionDetail: some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.smallMedium) {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.medium) {
             HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: section.systemImage)
                     .font(AppTheme.Font.bodyBold)
@@ -258,7 +258,7 @@ struct SyncImpactSheet: View {
             if impact.titlesToUpdate.isEmpty {
                 emptyState(title: "No Conflicts", message: "Every shared title already agrees on status and taste.")
             } else {
-                VStack(spacing: AppTheme.Spacing.mini) {
+                VStack(spacing: AppTheme.Spacing.tiny) {
                     ForEach(impact.titlesToUpdate) { item in
                         titleRow(
                             title: item.title,
@@ -282,7 +282,7 @@ struct SyncImpactSheet: View {
             if impact.titlesToImport.isEmpty {
                 emptyState(title: "Nothing Incoming", message: "No cloud titles are missing from this Mac.")
             } else {
-                VStack(spacing: AppTheme.Spacing.mini) {
+                VStack(spacing: AppTheme.Spacing.tiny) {
                     ForEach(impact.titlesToImport) { item in
                         titleRow(
                             title: item.title,
@@ -318,7 +318,7 @@ struct SyncImpactSheet: View {
                     .font(AppTheme.Font.caption)
                 }
 
-                VStack(spacing: AppTheme.Spacing.mini) {
+                VStack(spacing: AppTheme.Spacing.tiny) {
                     ForEach(impact.titlesToUpload.prefix(100)) { item in
                         titleRow(
                             title: item.title,
@@ -341,7 +341,7 @@ struct SyncImpactSheet: View {
     }
 
     private var episodesDetail: some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.smallMedium) {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.medium) {
             Toggle(isOn: $syncEpisodes) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Reconcile episode progress")
@@ -395,7 +395,7 @@ struct SyncImpactSheet: View {
             if impact.collectionsToUpload.isEmpty && impact.collectionsToImport.isEmpty {
                 emptyState(title: "No Collection Changes", message: "Collections already match on both sides.")
             } else {
-                VStack(alignment: .leading, spacing: AppTheme.Spacing.smallMedium) {
+                VStack(alignment: .leading, spacing: AppTheme.Spacing.medium) {
                     if !impact.collectionsToUpload.isEmpty {
                         collectionGroup(title: "This Mac → Cloud", items: impact.collectionsToUpload, systemImage: "arrow.up.circle")
                     }
@@ -412,10 +412,10 @@ struct SyncImpactSheet: View {
         items: [CloudSyncService.ImpactCollection],
         systemImage: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: AppTheme.Spacing.mini) {
-            HStack(spacing: AppTheme.Spacing.mini) {
+        VStack(alignment: .leading, spacing: AppTheme.Spacing.tiny) {
+            HStack(spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 12, weight: .semibold))
+                    .font(AppTheme.Font.labelStrong)
                     .foregroundStyle(AppTheme.Colors.accent)
                 Text("\(title) (\(items.count))")
                     .font(AppTheme.Font.caption)
@@ -487,7 +487,7 @@ struct SyncImpactSheet: View {
                 .font(AppTheme.Font.caption2)
                 .foregroundStyle(badgeColor)
                 .padding(.horizontal, AppTheme.Spacing.tiny)
-                .padding(.vertical, 3)
+                .padding(.vertical, AppTheme.Spacing.micro)
                 .background(Capsule().fill(badgeColor.opacity(0.14)))
         }
         .padding(.horizontal, AppTheme.Spacing.small)
@@ -507,7 +507,7 @@ struct SyncImpactSheet: View {
                 .foregroundStyle(.secondary)
         }
         .padding(.horizontal, AppTheme.Spacing.small)
-        .padding(.vertical, AppTheme.Spacing.compact)
+        .padding(.vertical, AppTheme.Spacing.small)
         .background(AppTheme.Colors.surface(for: colorScheme))
         .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium))
     }
@@ -527,7 +527,7 @@ struct SyncImpactSheet: View {
     }
 
     private func emptyState(title: String, message: String) -> some View {
-        VStack(spacing: AppTheme.Spacing.mini) {
+        VStack(spacing: AppTheme.Spacing.tiny) {
             Image(systemName: "checkmark.circle.fill")
                 .font(.system(size: 26))
                 .foregroundStyle(Color.green)
@@ -549,14 +549,14 @@ struct SyncImpactSheet: View {
             Button {
                 onConfirmBackup()
             } label: {
-                HStack(spacing: AppTheme.Spacing.mini) {
+                HStack(spacing: AppTheme.Spacing.tiny) {
                     Image(systemName: "icloud.and.arrow.up.fill")
                     Text("Force Backup Mac to Cloud")
                 }
                 .font(AppTheme.Font.caption)
                 .foregroundStyle(.orange)
-                .padding(.horizontal, AppTheme.Spacing.compact)
-                .padding(.vertical, AppTheme.Spacing.mini)
+                .padding(.horizontal, AppTheme.Spacing.small)
+                .padding(.vertical, AppTheme.Spacing.tiny)
                 .background(
                     RoundedRectangle(cornerRadius: AppTheme.Radius.small)
                         .fill(Color.orange.opacity(0.12))
@@ -589,7 +589,7 @@ struct SyncImpactSheet: View {
             .keyboardShortcut(.defaultAction)
         }
         .padding(.horizontal, AppTheme.Spacing.large)
-        .padding(.vertical, AppTheme.Spacing.smallMedium)
+        .padding(.vertical, AppTheme.Spacing.medium)
         .background(AppTheme.Colors.surface(for: colorScheme))
     }
 

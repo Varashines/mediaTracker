@@ -235,9 +235,9 @@ struct BulkItemCard: View {
                             .frame(width: 120, height: 180)
                     }
                     .frame(width: 120, height: 180)
-                    .clipShape(RoundedRectangle(cornerRadius: 16))
+                    .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.large))
                 } else {
-                    RoundedRectangle(cornerRadius: 16)
+                    RoundedRectangle(cornerRadius: AppTheme.Radius.large)
                         .fill(Color.primary.opacity(0.1))
                         .frame(width: 120, height: 180)
                         .overlay {

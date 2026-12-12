@@ -181,7 +181,7 @@ private struct ClaymorphicHeroCard: View {
                         ForEach(tasteCounts) { tasteCount in
                             VStack(spacing: 1) {
                                 Text("\(tasteCount.count)")
-                                    .font(.system(size: 10, weight: .bold, design: .monospaced))
+                                    .font(AppTheme.Font.monoBadge)
                                     .foregroundStyle(tasteCount.color)
                                     .lineLimit(1)
                                     .minimumScaleFactor(0.7)

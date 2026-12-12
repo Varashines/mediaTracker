@@ -283,7 +283,7 @@ struct YearReviewSharePopup: View {
                         .font(AppTheme.Font.bodyBold)
                         .foregroundStyle(.primary)
                         .padding(.horizontal, AppTheme.Spacing.small)
-                        .padding(.vertical, AppTheme.Spacing.compact)
+                        .padding(.vertical, AppTheme.Spacing.small)
                         .background(.primary.opacity(0.07), in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -297,7 +297,7 @@ struct YearReviewSharePopup: View {
                     .font(AppTheme.Font.bodyBold)
                     .foregroundStyle(.white)
                     .padding(.horizontal, AppTheme.Spacing.medium)
-                    .padding(.vertical, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .background(AppTheme.Colors.accent, in: Capsule())
                 }
                 .buttonStyle(.plain)
@@ -441,7 +441,7 @@ struct YearReviewSharePopup: View {
         return Button {
             toggle(title)
         } label: {
-            VStack(spacing: AppTheme.Spacing.mini) {
+            VStack(spacing: AppTheme.Spacing.tiny) {
                 CachedImage(
                     url: title.posterURL.flatMap(URL.init(string:)),
                     targetSize: AppTheme.Thumbnail.small,
@@ -458,7 +458,7 @@ struct YearReviewSharePopup: View {
                         Text("#\(rank)")
                             .font(AppTheme.Font.smallBold)
                             .foregroundStyle(.white)
-                            .padding(.horizontal, AppTheme.Spacing.mini)
+                            .padding(.horizontal, AppTheme.Spacing.tiny)
                             .padding(.vertical, AppTheme.Spacing.micro)
                             .background(AppTheme.Colors.accent, in: Capsule())
                             .padding(AppTheme.Spacing.micro)

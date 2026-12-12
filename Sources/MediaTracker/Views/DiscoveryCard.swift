@@ -93,7 +93,7 @@ struct DiscoveryCard: View {
             ZStack {
                 if let logo = node.logoPath, let urlString = APIClient.tmdbImageURL(path: logo, size: "w300"), let url = URL(string: urlString) {
                     ZStack {
-                        RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        RoundedRectangle(cornerRadius: AppTheme.Radius.small, style: .continuous)
                             .fill(Color.white)
                             .shadow(color: AppTheme.Colors.shadowElevated(for: colorScheme), radius: 2, y: 1)
 
@@ -122,7 +122,7 @@ struct DiscoveryCard: View {
                         .foregroundStyle(accent)
                         .multilineTextAlignment(.center)
                         .lineLimit(2)
-                        .padding(.horizontal, AppTheme.Spacing.compact)
+                        .padding(.horizontal, AppTheme.Spacing.small)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -132,11 +132,11 @@ struct DiscoveryCard: View {
                     .font(AppTheme.Font.small.monospacedDigit())
                     .contentTransition(.numericText())
                     .foregroundStyle(accent.opacity(0.8))
-                    .padding(.horizontal, 5)
+                    .padding(.horizontal, AppTheme.Spacing.micro)
                     .padding(.vertical, 2.5)
                     .background(themeColor.opacity(colorScheme == .dark ? 0.12 : 0.05))
                     .clipShape(Capsule())
-                    .padding(AppTheme.Spacing.mini)
+                    .padding(AppTheme.Spacing.tiny)
             }
         }
     }

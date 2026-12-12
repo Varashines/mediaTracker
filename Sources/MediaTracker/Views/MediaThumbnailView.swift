@@ -525,7 +525,7 @@ struct MediaThumbnailView: View, Equatable {
             }
         }
             .font(AppTheme.Icon.small)
-            .padding(.horizontal, 7)
+            .padding(.horizontal, AppTheme.Spacing.tiny)
             .padding(.vertical, AppTheme.Spacing.micro)
             .foregroundStyle(.white)
             .background {

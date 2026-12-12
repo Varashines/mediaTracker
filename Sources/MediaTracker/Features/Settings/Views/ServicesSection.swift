@@ -211,7 +211,7 @@ struct ServicesSection: View {
                                 .padding(.horizontal, AppTheme.Spacing.tiny)
                                 .padding(.vertical, AppTheme.Spacing.micro)
                                 .background(Color.secondary.opacity(0.1))
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
                                 .frame(width: 260)
                         }
 
@@ -234,7 +234,7 @@ struct ServicesSection: View {
                                 .padding(.horizontal, AppTheme.Spacing.tiny)
                                 .padding(.vertical, AppTheme.Spacing.micro)
                                 .background(Color.secondary.opacity(0.1))
-                                .clipShape(RoundedRectangle(cornerRadius: 6))
+                                .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
                                 .frame(width: 220)
 
                                 Button {
@@ -434,7 +434,7 @@ struct ServicesSection: View {
         VStack(spacing: 0) {
             HStack(alignment: .center, spacing: AppTheme.Spacing.small) {
                 VStack(alignment: .leading, spacing: AppTheme.Spacing.micro) {
-                    HStack(spacing: AppTheme.Spacing.mini) {
+                    HStack(spacing: AppTheme.Spacing.tiny) {
                         Text(name)
                             .font(AppTheme.Font.settingsRowTitle)
                             .foregroundStyle(.primary)
@@ -457,7 +457,7 @@ struct ServicesSection: View {
                     }
                     .textFieldStyle(.plain)
                     .font(AppTheme.Font.label)
-                    .padding(.vertical, AppTheme.Spacing.mini)
+                    .padding(.vertical, AppTheme.Spacing.tiny)
                     .padding(.horizontal, AppTheme.Spacing.tiny)
                     .frame(width: 180)
                     .background(AppTheme.Colors.surfaceGhost(for: scheme))

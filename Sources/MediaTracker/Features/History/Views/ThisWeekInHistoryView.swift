@@ -52,7 +52,7 @@ struct ThisWeekInHistoryView: View {
                     ProgressView()
                         .controlSize(.small)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, AppTheme.Spacing.section)
+                        .padding(.vertical, AppTheme.Spacing.pageMargin)
                 } else if items.isEmpty {
                     emptyAllWeek
                 } else {
@@ -65,7 +65,7 @@ struct ThisWeekInHistoryView: View {
             }
             .padding(.horizontal, AppTheme.Spacing.pageMargin)
             .padding(.top, AppTheme.Spacing.large)
-            .padding(.bottom, AppTheme.Spacing.section)
+            .padding(.bottom, AppTheme.Spacing.pageMargin)
         }
         .adaptiveBackground()
         .task { await reload() }
@@ -135,7 +135,7 @@ struct ThisWeekInHistoryView: View {
                 .accessibilityLabel(mode.label)
             }
         }
-        .padding(3)
+        .padding(AppTheme.Spacing.micro)
         .background(Capsule().fill(AppTheme.Colors.surfaceGhost(for: scheme)))
         .overlay(Capsule().stroke(AppTheme.Colors.strokeDefault(for: scheme), lineWidth: 0.5))
     }
@@ -271,7 +271,7 @@ struct ThisWeekInHistoryView: View {
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, AppTheme.Spacing.section)
+        .padding(.vertical, AppTheme.Spacing.pageMargin)
     }
 
     // MARK: - Data
@@ -440,14 +440,14 @@ private struct HistoryPosterCard: View {
                 .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
             }
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
-            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .clipShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous))
             .overlay {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous)
                     .stroke(AppTheme.Colors.strokeDefault(for: colorScheme), lineWidth: 0.5)
             }
             .scaleEffect(isHovered ? 1.02 : 1)
             .animation(.easeOut(duration: 0.16), value: isHovered)
-            .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.medium, style: .continuous))
             .onHover { hovering in
                 isHovered = hovering
             }

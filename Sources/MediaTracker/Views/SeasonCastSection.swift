@@ -31,7 +31,7 @@ struct SeasonCastSection: View {
                     }
                 }
             }
-            .padding(.horizontal, AppTheme.Spacing.compact)
+            .padding(.horizontal, AppTheme.Spacing.small)
             .padding(.vertical, AppTheme.Spacing.small)
             .scrollTargetLayout()
         }

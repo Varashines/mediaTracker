@@ -33,7 +33,7 @@ struct DiscoveryManagementView: View {
                                     toggleHidden(name)
                                     FeedbackManager.shared.trigger(.click)
                                 } label: {
-                                    HStack(spacing: AppTheme.Spacing.mini) {
+                                    HStack(spacing: AppTheme.Spacing.tiny) {
                                         Text(name)
                                             .font(AppTheme.Font.label)
                                         Image(systemName: "eye.slash.fill")
@@ -78,7 +78,7 @@ struct DiscoveryManagementView: View {
                     }
                     .foregroundStyle(.tertiary)
                     .frame(maxWidth: .infinity)
-                    .padding(.vertical, AppTheme.Spacing.section)
+                    .padding(.vertical, AppTheme.Spacing.pageMargin)
                 } else {
                     VStack(spacing: 0) {
                         ForEach(hiddenList, id: \.self) { name in

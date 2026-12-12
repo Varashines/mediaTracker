@@ -17,7 +17,7 @@ struct DiscoveryHubView: View {
     
     var body: some View {
         ScrollView {
-            LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.section) {
+            LazyVStack(alignment: .leading, spacing: AppTheme.Spacing.pageMargin) {
                 if isResyncing {
                     // Compact inline indicator for background re-syncs over live content
                     HStack(spacing: AppTheme.Spacing.small) {
@@ -114,10 +114,10 @@ struct DiscoveryHubView: View {
                             .shimmering()
                         }
                     }
-                    .padding(.vertical, 30)
+                    .padding(.vertical, AppTheme.Spacing.xLarge)
                 }
             }
-            .padding(.top, 30)
+            .padding(.top, AppTheme.Spacing.xLarge)
             .padding(.bottom, AppTheme.Spacing.grid)
         }
         .accessibilityElement(children: .contain)
@@ -251,7 +251,7 @@ private struct NetworkTabPill: View {
             Text(title)
                 .font(AppTheme.Font.caption)
                 .kerning(0.5)
-                .padding(.horizontal, AppTheme.Spacing.compact)
+                .padding(.horizontal, AppTheme.Spacing.small)
                 .padding(.vertical, AppTheme.Spacing.micro)
                 .background(
                     Capsule()

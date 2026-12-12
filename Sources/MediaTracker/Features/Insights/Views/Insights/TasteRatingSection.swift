@@ -109,7 +109,7 @@ struct TasteRatingSection: View {
                         .font(AppTheme.Font.caption2)
                         .foregroundStyle(.secondary)
                     Text("\(entry.count)")
-                        .font(.system(size: 10, weight: .bold, design: .monospaced))
+                        .font(AppTheme.Font.monoBadge)
                         .foregroundStyle(.primary.opacity(0.6))
                         .frame(minWidth: 24, alignment: .trailing)
                 }

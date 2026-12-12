@@ -338,7 +338,7 @@ struct SearchView: View {
                             .padding(.horizontal, AppTheme.Spacing.pageMargin)
                         }
                     }
-                    .padding(.vertical, AppTheme.Spacing.compact)
+                    .padding(.vertical, AppTheme.Spacing.small)
                     .shimmering()
                 } else {
                     if !isOnlineOnly {
@@ -427,7 +427,7 @@ struct SearchView: View {
                         .font(AppTheme.Font.caption2)
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, AppTheme.Spacing.tiny)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                         .background(.secondary.opacity(0.12))
                         .clipShape(Capsule())
                 }
@@ -544,8 +544,8 @@ struct SearchView: View {
                                 .buttonStyle(.plain)
                                 .accessibilityLabel("Remove \(query) from recent searches")
                             }
-                            .padding(.horizontal, AppTheme.Spacing.compact)
-                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .padding(.horizontal, AppTheme.Spacing.small)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                             .background(Color.primary.opacity(0.06))
                             .cornerRadius(AppTheme.Radius.medium)
                         }
@@ -577,7 +577,7 @@ struct SearchView: View {
                                     .foregroundStyle(.primary)
                             }
                             .padding(.horizontal, AppTheme.Spacing.small)
-                            .padding(.vertical, AppTheme.Spacing.mini)
+                            .padding(.vertical, AppTheme.Spacing.tiny)
                             .background(AppTheme.Colors.cardFill(for: colorScheme))
                             .overlay(
                                 RoundedRectangle(cornerRadius: AppTheme.Radius.medium)
@@ -608,7 +608,7 @@ struct SearchView: View {
                         .contentTransition(.numericText())
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, AppTheme.Spacing.tiny)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                         .background(.secondary.opacity(0.12))
                         .clipShape(Capsule())
                 }
@@ -651,7 +651,7 @@ struct SearchView: View {
                         .contentTransition(.numericText())
                         .foregroundStyle(.secondary)
                         .padding(.horizontal, AppTheme.Spacing.tiny)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, AppTheme.Spacing.micro)
                         .background(.secondary.opacity(0.12))
                         .clipShape(Capsule())
                 }
@@ -729,7 +729,7 @@ struct SearchView: View {
                         .font(AppTheme.Font.bodyBold)
                         .foregroundStyle(AppTheme.Colors.accent)
                         .padding(.horizontal, AppTheme.Spacing.small)
-                        .padding(.vertical, AppTheme.Spacing.mini)
+                        .padding(.vertical, AppTheme.Spacing.tiny)
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -788,11 +788,11 @@ private struct CastCrewCell: View {
 
             if entry.isLocal {
                 Image(systemName: "tray.full.fill")
-                    .font(.system(size: 10, weight: .bold))
+                    .font(AppTheme.Font.captionStrong)
                     .foregroundStyle(.white)
                     .frame(width: 22, height: 22)
                     .background(Capsule().fill(.green.opacity(0.85)))
-                    .padding(AppTheme.Spacing.mini)
+                    .padding(AppTheme.Spacing.tiny)
                     .opacity(isHovered ? 0 : 1)
                     .animation(AppTheme.Animation.fade, value: isHovered)
             }
@@ -832,7 +832,7 @@ private struct CapsuleSwitchToggleStyle: ToggleStyle {
                     .fill(Color.white)
                     .overlay {
                         Image(systemName: "wifi")
-                            .font(.system(size: 10, weight: .bold))
+                            .font(AppTheme.Font.captionStrong)
                             .foregroundStyle(configuration.isOn
                                              ? Color.semanticGreen(for: colorScheme)
                                              : Color.secondary)
