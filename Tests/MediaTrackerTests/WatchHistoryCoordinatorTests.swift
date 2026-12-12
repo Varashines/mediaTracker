@@ -304,7 +304,7 @@ final class WatchHistoryCoordinatorTests: MTTestCase {
         XCTAssertNil(byKey["movie"]?.voidedAt)
     }
 
-    func testUpdatingEpisodeDateUpdatesActiveHistoryEvent() throws {
+    func testUpdatingEpisodeDateVoidsAndReinsertsTheEvent() throws {
         let container = try makeContainer()
         let context = container.mainContext
         let originalDate = Date(timeIntervalSince1970: 100)
@@ -327,7 +327,12 @@ final class WatchHistoryCoordinatorTests: MTTestCase {
         )
         try context.save()
 
-        XCTAssertEqual(try context.fetch(FetchDescriptor<WatchEvent>()).first?.watchedAt, editedDate)
+        let events = try context.fetch(FetchDescriptor<WatchEvent>())
+        let active = events.filter(\.isActive)
+        XCTAssertEqual(active.count, 1)
+        XCTAssertEqual(active.first?.watchedAt, editedDate)
+        XCTAssertEqual(events.filter { $0.voidedAt != nil }.count, 1,
+                       "the superseded event is voided rather than edited")
     }
 
     func testEpisodeMutationRecordsAndVoidsOnlyActiveCycleEvent() throws {

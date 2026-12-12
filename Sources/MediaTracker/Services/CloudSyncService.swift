@@ -534,6 +534,7 @@ actor CloudSyncService {
                 watermark: watermark
             )
             summary.eventsPulled = try await applyRemoteWatchEvents(remoteEvents)
+            drainOrphanedLedgerRows()
             syncStage = "save"
 
             // Persist the pulled rows FIRST. The watermark is the only record of how
@@ -556,90 +557,6 @@ actor CloudSyncService {
         } catch {
             summary.errorDescription = "\(syncStage): \(error.localizedDescription)"
             AppLogger.error("performSelectiveSync failed at \(syncStage): \(error.localizedDescription)", logger: AppLogger.sync)
-        }
-
-        return summary
-    }
-
-    func performSync() async -> SyncSummary {
-        guard !Self.supabaseURL.isEmpty else {
-            return SyncSummary(errorDescription: "Missing Supabase Project URL")
-        }
-        guard !Self.supabaseAnonKey.isEmpty else {
-            return SyncSummary(errorDescription: "Missing Supabase Anon/API Key")
-        }
-
-        let syncKey = Self.getOrGenerateSyncKey()
-        guard !syncKey.isEmpty else {
-            return SyncSummary(errorDescription: "Missing Sync Key")
-        }
-
-        var summary = SyncSummary()
-
-        do {
-            // Reconcile against the cloud, resolving every row by edit time (newest wins) —
-            // the same rule Android's CloudSyncManager uses. The previous order pushed local
-            // changes unconditionally and then overwrote local with whatever the cloud had,
-            // so a macOS sync could silently clobber a newer edit made on another device, and
-            // a soft-delete was never propagated.
-            let remoteMediaByID = try await fetchRemoteMediaMap(syncKey: syncKey)
-            let remoteEpisodesByID = try await fetchRemoteEpisodesMap(syncKey: syncKey)
-
-            summary.mediaPushed = try await pushMediaItems(
-                syncKey: syncKey,
-                remoteById: remoteMediaByID
-            )
-
-            var mediaIterator = remoteMediaByID.values.makeIterator()
-            while true {
-                var chunk: [RemoteMediaItem] = []
-                while chunk.count < LibraryScanLimits.refinementBatchSize,
-                      let row = mediaIterator.next() {
-                    chunk.append(row)
-                }
-                if chunk.isEmpty { break }
-                summary.mediaPulled += try await applyRemoteMedia(chunk)
-            }
-
-            summary.episodesPushed = try await pushEpisodes(
-                syncKey: syncKey,
-                remoteById: remoteEpisodesByID
-            )
-
-            var episodeIterator = remoteEpisodesByID.values.makeIterator()
-            while true {
-                var chunk: [RemoteEpisode] = []
-                while chunk.count < LibraryScanLimits.refinementBatchSize,
-                      let row = episodeIterator.next() {
-                    chunk.append(row)
-                }
-                if chunk.isEmpty { break }
-                summary.episodesPulled += try await applyRemoteEpisodes(chunk)
-            }
-
-            // Collections: the collection rows plus their membership (a join table), so a
-            // collection created or edited on either device shows up on the other.
-            let remoteCollections = try await fetchRemoteCollections(syncKey: syncKey)
-            let remoteCollectionItems = try await fetchRemoteCollectionItems(syncKey: syncKey)
-
-            summary.collectionsPushed = try await pushCollections(
-                syncKey: syncKey,
-                remoteById: Dictionary(remoteCollections.map { ($0.collection_id, $0) }, uniquingKeysWith: { first, _ in first })
-            )
-            summary.collectionsPulled = try await applyRemoteCollections(remoteCollections)
-            summary.collectionItemsPushed = try await pushCollectionItems(
-                syncKey: syncKey,
-                remote: remoteCollectionItems
-            )
-            summary.collectionItemsPulled = try await applyRemoteCollectionItems(remoteCollectionItems)
-
-            // Persist pulled rows before advancing the checkpoint. A failed save must
-            // leave the previous timestamp intact so the next sync retries the pull.
-            try saveBeforeCheckpoint()
-            UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: UserDefaultsKeys.cloudSyncLastTimestamp.rawValue)
-        } catch {
-            summary.errorDescription = error.localizedDescription
-            AppLogger.error("CloudSyncService failed: \(error.localizedDescription)", logger: AppLogger.sync)
         }
 
         return summary
@@ -875,54 +792,83 @@ actor CloudSyncService {
         for remote in remoteItems {
             let mediaID = remote.media_id
             if let existing = existingByID[mediaID] {
-                let differs = existing.stateValue != remote.state
-                    || TasteValue.canonicalRaw(existing.tasteValue) != TasteValue.canonicalRaw(remote.taste)
-                    || existing.isSoftDeleted != remote.is_soft_deleted
-                guard differs else { continue }
-                if !force {
-                    let remoteTime = SyncTimestamps.remoteEditTime(
-                        lastInteraction: parseISO8601(remote.last_interaction_date),
-                        updatedAt: parseISO8601(remote.updated_at)
-                    )
-                    guard remoteTime > existing.syncEditTime else { continue }
+                let remoteTime = SyncTimestamps.remoteEditTime(
+                    lastInteraction: parseISO8601(remote.last_interaction_date),
+                    updatedAt: parseISO8601(remote.updated_at)
+                )
+                let remoteIsNewer = force || remoteTime > existing.syncEditTime
+                let becameCompleted = remote.state == MediaState.completedRaw
+                    && existing.stateValue != remote.state
+                var changed = false
+
+                if remoteIsNewer {
+                    if existing.stateValue != remote.state {
+                        existing.stateValue = remote.state
+                        changed = true
+                    }
+                    // Store the canonical spelling so a legacy value pulled from the cloud heals
+                    // locally and the next push carries the fix back.
+                    let canonicalTaste = TasteValue.canonicalRaw(remote.taste)
+                    if existing.tasteValue != canonicalTaste {
+                        existing.tasteValue = canonicalTaste
+                        changed = true
+                    }
+                    // The flag alone is not enough. `purgeSoftDeleted` reads `softDeletedAt` to
+                    // decide whether the undo window has passed, and treats a missing one as
+                    // "never" — so a title deleted on another device would hide correctly and
+                    // then sit invisible for good, its events and images kept forever.
+                    if existing.isSoftDeleted != remote.is_soft_deleted {
+                        existing.isSoftDeleted = remote.is_soft_deleted
+                        existing.softDeletedAt = remote.is_soft_deleted
+                            ? (existing.softDeletedAt ?? Date())
+                            : nil
+                        changed = true
+                    }
+                    // Absent means "no opinion"; "" means a deliberate reset.
+                    if let custom = remote.custom_poster_url, custom != existing.customPosterURL {
+                        existing.customPosterURL = custom
+                        changed = true
+                    }
+                    if let raw = remote.last_interaction_date, let d = parseISO8601(raw),
+                       d > (existing.lastInteractionDate ?? .distantPast) {
+                        existing.lastInteractionDate = d
+                        changed = true
+                    }
+                    if let raw = remote.last_state_change_date, let d = parseISO8601(raw),
+                       d > (existing.lastStateChangeDate ?? .distantPast) {
+                        existing.lastStateChangeDate = d
+                        changed = true
+                    }
                 }
-                existing.stateValue = remote.state
-                // Store the canonical spelling so a legacy value pulled from the cloud heals
-                // locally and the next push carries the fix back.
-                existing.tasteValue = TasteValue.canonicalRaw(remote.taste)
-                // The flag alone is not enough. `purgeSoftDeleted` reads `softDeletedAt` to decide
-                // whether the undo window has passed, and treats a missing one as "never" — so a
-                // title deleted on another device would hide correctly and then sit invisible for
-                // good, its events and images kept forever. `softDelete()`/`restore()` keep the two
-                // in step for local deletes; the pull has to do the same, but without stamping `now`
-                // over the remote timestamps the lines below adopt.
-                if remote.is_soft_deleted {
-                    existing.isSoftDeleted = true
-                    if existing.softDeletedAt == nil { existing.softDeletedAt = Date() }
-                } else {
-                    existing.isSoftDeleted = false
-                    existing.softDeletedAt = nil
+
+                // The palette is derived, not a conflict: adopt a remote one that differs so a
+                // poster-only change still reaches the other Mac.
+                let remoteHasPalette = remote.theme_color_hex != nil
+                    || remote.theme_secondary_color_hex != nil
+                    || remote.theme_muted_color_hex != nil
+                if remoteHasPalette,
+                   remote.theme_color_hex != existing.themeColorHex
+                    || remote.theme_secondary_color_hex != existing.themeSecondaryColorHex
+                    || remote.theme_muted_color_hex != existing.themeMutedColorHex {
+                    existing.themeColorHex = remote.theme_color_hex ?? existing.themeColorHex
+                    existing.themeSecondaryColorHex = remote.theme_secondary_color_hex ?? existing.themeSecondaryColorHex
+                    existing.themeMutedColorHex = remote.theme_muted_color_hex ?? existing.themeMutedColorHex
+                    changed = true
                 }
-                if let custom = remote.custom_poster_url { existing.customPosterURL = custom }
-                if let interStr = remote.last_interaction_date, let d = parseISO8601(interStr) {
-                    existing.lastInteractionDate = d
+
+                // Added date only moves backwards: the device that held the title longest wins.
+                if let raw = remote.date_added, let d = parseISO8601(raw) {
+                    if existing.dateAdded == nil || d < (existing.dateAdded ?? .distantFuture) {
+                        existing.dateAdded = d
+                        changed = true
+                    }
                 }
-                if let stateStr = remote.last_state_change_date, let d = parseISO8601(stateStr) {
-                    existing.lastStateChangeDate = d
-                }
-                // Adopt the cloud's added date only when we have none: a Mac that has held the
-                // title longer shouldn't have its dateAdded replaced by a later device's.
-                if existing.dateAdded == nil, let addedStr = remote.date_added, let d = parseISO8601(addedStr) {
-                    existing.dateAdded = d
-                }
+
+                guard changed else { continue }
                 existing.syncCachedProperties(dirty: .progress)
-                // Only movies get the movie-shaped event. A TV show's `cachedRuntime` is the
-                // cumulative runtime of every watched episode, so logging it here created one
-                // bogus "watch" of 36+ hours on the day the show was completed. Episode watches
-                // are recorded from `applyRemoteEpisodes` instead.
-                if remote.state == MediaState.completedRaw, existing.type == .movie {
-                    // Same reason as episodes: log the watch so it appears in the history /
-                    // "watched this year" (which is WatchEvent-driven).
+                // Only movies get the movie-shaped event, and only on the transition into
+                // Completed — running it on every changed pull re-logged the same watch.
+                if becameCompleted, existing.stateValue == MediaState.completedRaw, existing.type == .movie {
                     WatchHistoryCoordinator.recordImportedMovie(
                         mediaID: remote.media_id,
                         watchedAt: existing.lastStateChangeDate ?? Date(),
@@ -1077,6 +1023,25 @@ actor CloudSyncService {
         }
 
         return pushedCount
+    }
+
+    /// Removes voided ledger rows whose title no longer exists locally. Their voids
+    /// were pushed earlier in this sync, so the rows are redundant; keeping them
+    /// would let dead media accumulate in stats and cycle queries.
+    private func drainOrphanedLedgerRows() {
+        var itemDescriptor = FetchDescriptor<MediaItem>()
+        itemDescriptor.propertiesToFetch = [\.id]
+        let localIDs = Set(((try? modelContext.fetch(itemDescriptor)) ?? []).map(\.id))
+        guard !localIDs.isEmpty else { return }
+
+        let events = (try? modelContext.fetch(FetchDescriptor<WatchEvent>())) ?? []
+        for event in events where !localIDs.contains(event.mediaID) && event.voidedAt != nil {
+            modelContext.delete(event)
+        }
+        let cycles = (try? modelContext.fetch(FetchDescriptor<WatchCycle>())) ?? []
+        for cycle in cycles where !localIDs.contains(cycle.mediaID) && cycle.state == .archived {
+            modelContext.delete(cycle)
+        }
     }
 
     /// Applies remote episode watch state locally, newest-wins unless [force] is set.
@@ -1658,6 +1623,9 @@ actor CloudSyncService {
 
     private func applyRemoteWatchCycles(_ remote: [RemoteWatchCycle]) async throws -> Int {
         guard !remote.isEmpty else { return 0 }
+        var itemDescriptor = FetchDescriptor<MediaItem>()
+        itemDescriptor.propertiesToFetch = [\.id]
+        let localMediaIDs = Set(((try? modelContext.fetch(itemDescriptor)) ?? []).map(\.id))
         var pulledCount = 0
         for item in remote {
             guard let uuid = UUID(uuidString: item.cycle_id) else { continue }
@@ -1675,6 +1643,9 @@ actor CloudSyncService {
                 existing.isComplete = item.is_complete
                 pulledCount += 1
             } else {
+                // Never create history for a title this device does not have (purged
+                // or deleted elsewhere). Existing rows still accept updates.
+                guard localMediaIDs.contains(item.media_id) else { continue }
                 let created = WatchCycle(
                     id: uuid,
                     mediaID: item.media_id,
@@ -1696,6 +1667,9 @@ actor CloudSyncService {
 
     private func applyRemoteWatchEvents(_ remote: [RemoteWatchEvent]) async throws -> Int {
         guard !remote.isEmpty else { return 0 }
+        var itemDescriptor = FetchDescriptor<MediaItem>()
+        itemDescriptor.propertiesToFetch = [\.id]
+        let localMediaIDs = Set(((try? modelContext.fetch(itemDescriptor)) ?? []).map(\.id))
         var pulledCount = 0
         for item in remote {
             guard let uuid = UUID(uuidString: item.event_id) else { continue }
@@ -1710,6 +1684,9 @@ actor CloudSyncService {
                 }
                 continue
             }
+            // Existing rows always accept a void; only *creating* history requires the
+            // title to exist locally.
+            guard localMediaIDs.contains(item.media_id) else { continue }
             // Bounded like every other edit stamp: an event cannot be watched after it was
             // written, and the old Android formatter stamped local time as UTC (hours ahead,
             // occasionally past midnight).
@@ -1835,7 +1812,20 @@ actor CloudSyncService {
 
     private func noteWatermark(_ stamp: String?) {
         guard let stamp, !stamp.isEmpty else { return }
-        if observedMaxUpdatedAt.map({ stamp > $0 }) ?? true { observedMaxUpdatedAt = stamp }
+        guard let current = observedMaxUpdatedAt else {
+            observedMaxUpdatedAt = stamp
+            return
+        }
+        // ISO strings can mix second-only and fractional forms (`...:00Z` and
+        // `...:00.123Z`). Comparing strings puts `.` before `Z`, so the "maximum"
+        // can be the older instant and rows get skipped. Compare dates.
+        let newDate = parseISO8601(stamp)
+        let currentDate = parseISO8601(current)
+        if let newDate, let currentDate {
+            if newDate > currentDate { observedMaxUpdatedAt = stamp }
+        } else if stamp > current {
+            observedMaxUpdatedAt = stamp
+        }
     }
 
     /// The watermark to persist: the newest stamp seen, backed off slightly so a read racing an
