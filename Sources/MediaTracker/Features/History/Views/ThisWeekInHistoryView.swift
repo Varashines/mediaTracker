@@ -52,7 +52,7 @@ struct ThisWeekInHistoryView: View {
                     ProgressView()
                         .controlSize(.small)
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, AppTheme.Spacing.section)
+                        .padding(.vertical, AppTheme.Spacing.pageMargin)
                 } else if items.isEmpty {
                     emptyAllWeek
                 } else {
@@ -65,7 +65,7 @@ struct ThisWeekInHistoryView: View {
             }
             .padding(.horizontal, AppTheme.Spacing.pageMargin)
             .padding(.top, AppTheme.Spacing.large)
-            .padding(.bottom, AppTheme.Spacing.section)
+            .padding(.bottom, AppTheme.Spacing.pageMargin)
         }
         .adaptiveBackground()
         .task { await reload() }
@@ -271,7 +271,7 @@ struct ThisWeekInHistoryView: View {
                 .multilineTextAlignment(.center)
         }
         .frame(maxWidth: .infinity)
-        .padding(.vertical, AppTheme.Spacing.section)
+        .padding(.vertical, AppTheme.Spacing.pageMargin)
     }
 
     // MARK: - Data
