@@ -221,12 +221,12 @@ struct PassportCardView: View {
                     .foregroundStyle(personalityColor)
                 Spacer()
                 Image(systemName: icon)
-                    .font(.system(size: 11))
+                    .font(AppTheme.Font.settingsSubtitle)
                     .foregroundStyle(.white.opacity(0.6))
             }
 
             Text(value)
-                .font(.system(size: 20, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.title3)
                 .foregroundStyle(.white)
                 .lineLimit(1)
 

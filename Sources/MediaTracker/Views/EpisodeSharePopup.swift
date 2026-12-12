@@ -269,7 +269,7 @@ struct EpisodeSharePopup: View {
             ProgressView()
                 .controlSize(.regular)
             Text("Fetching episode artwork…")
-                .font(.system(size: 11, weight: .medium))
+                .font(AppTheme.Font.small)
                 .foregroundStyle(.secondary)
         }
         .frame(
@@ -293,7 +293,7 @@ struct EpisodeSharePopup: View {
             }
         } label: {
             Label("Share Card", systemImage: "square.and.arrow.up")
-                .font(.system(size: 13, weight: .semibold))
+                .font(AppTheme.Font.bodyBold)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 22)
                 .padding(.vertical, AppTheme.Spacing.compact)

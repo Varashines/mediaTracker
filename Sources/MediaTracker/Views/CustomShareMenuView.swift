@@ -63,7 +63,7 @@ struct CustomShareMenuView: View {
                 let services = availableSharingServices
                 if services.isEmpty {
                     Text("No sharing services available")
-                        .font(.system(size: 11))
+                        .font(AppTheme.Font.settingsSubtitle)
                         .foregroundStyle(.secondary)
                 } else {
                     ScrollView(.horizontal, showsIndicators: false) {
@@ -183,9 +183,9 @@ struct CustomShareMenuView: View {
         Button(action: action) {
             HStack(spacing: 8) {
                 Image(systemName: icon)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppTheme.Font.bodyBold)
                 Text(title)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppTheme.Font.bodyBold)
             }
             .foregroundStyle(.white)
             .frame(maxWidth: .infinity)

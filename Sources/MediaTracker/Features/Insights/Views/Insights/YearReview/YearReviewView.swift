@@ -387,7 +387,7 @@ private struct MonthActivityCard: View {
             VStack(alignment: .leading, spacing: 6) {
                 HStack {
                     Text(month.formatted(.dateTime.month(.abbreviated)))
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption)
                     Spacer(minLength: 0)
                     if isSelected {
                         Image(systemName: "checkmark.circle.fill")
@@ -614,7 +614,7 @@ private struct YearCalendarSection: View {
             HStack(spacing: cellSpacing) {
                 ForEach(["S", "M", "T", "W", "T", "F", "S"], id: \.self) { label in
                     Text(label)
-                        .font(.system(size: 9, weight: .semibold, design: .rounded))
+                        .font(AppTheme.Font.small)
                         .foregroundStyle(.secondary.opacity(0.6))
                         .frame(width: cellSize)
                 }
@@ -948,7 +948,7 @@ private struct MonthDetailPanel: View {
                                             Text("+\(titleCount - shown)")
                                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                             Text("more")
-                                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                                .font(AppTheme.Font.tiny)
                                                 .foregroundStyle(.secondary)
                                         }
                                         .foregroundStyle(AppTheme.Colors.accent)
@@ -1135,7 +1135,7 @@ private struct DayDetailPanel: View {
                                             Text("+\(titles.count - shown)")
                                                 .font(.system(size: 12, weight: .bold, design: .rounded))
                                             Text("more")
-                                                .font(.system(size: 8, weight: .bold, design: .rounded))
+                                                .font(AppTheme.Font.tiny)
                                                 .foregroundStyle(.secondary)
                                         }
                                         .foregroundStyle(AppTheme.Colors.accent)
@@ -1169,7 +1169,7 @@ private struct DayDetailPanel: View {
                 .font(.system(size: 20, weight: .heavy, design: .rounded))
                 .foregroundStyle(.primary)
             Text(label.uppercased())
-                .font(.system(size: 9, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.smallBold)
                 .kerning(0.8)
                 .foregroundStyle(.secondary)
         }

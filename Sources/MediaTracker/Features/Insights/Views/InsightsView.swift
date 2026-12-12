@@ -187,7 +187,7 @@ struct InsightsView: View {
                                 isRenderingPassport ? "Rendering…" : "Share Passport",
                                 systemImage: "square.and.arrow.up"
                             )
-                            .font(.system(size: 13, weight: .semibold))
+                            .font(AppTheme.Font.bodyBold)
                             .foregroundStyle(.white)
                             .padding(.horizontal, 22)
                             .padding(.vertical, AppTheme.Spacing.compact)

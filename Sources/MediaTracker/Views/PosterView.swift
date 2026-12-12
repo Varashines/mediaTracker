@@ -164,10 +164,10 @@ private struct PosterPickerGrid: View {
                 Text("Select Poster")
                     .font(.system(size: 12, weight: .semibold))
                 Text("·")
-                    .font(.system(size: 11))
+                    .font(AppTheme.Font.settingsSubtitle)
                     .foregroundStyle(.tertiary)
                 Text("\(options.count)")
-                    .font(.system(size: 11))
+                    .font(AppTheme.Font.settingsSubtitle)
                     .foregroundStyle(.secondary)
                     .contentTransition(.numericText())
             }
@@ -202,7 +202,7 @@ private struct PosterPickerGrid: View {
                         Image(systemName: "arrow.counterclockwise")
                             .font(.system(size: 10))
                         Text("Reset to default")
-                            .font(.system(size: 11))
+                            .font(AppTheme.Font.settingsSubtitle)
                     }
                     .foregroundStyle(.secondary)
                     .padding(.vertical, AppTheme.Spacing.compact)
@@ -315,7 +315,7 @@ private struct RewatchMultiplierBadge: View {
         let completedCount = cycles.filter { $0.isComplete || $0.state == .completed }.count
         if completedCount > 1 {
             Text("×\(completedCount)")
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.caption)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 7)
                 .padding(.vertical, 3.5)

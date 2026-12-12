@@ -35,7 +35,7 @@ struct CollectionPickerView: View {
                 VStack(spacing: AppTheme.Spacing.small) {
                     HStack(spacing: 6) {
                         Image(systemName: "magnifyingglass")
-                            .font(.system(size: 12))
+                            .font(AppTheme.Font.label)
                             .foregroundStyle(.tertiary)
                         TextField("Search collections", text: $searchText)
                             .textFieldStyle(.plain)

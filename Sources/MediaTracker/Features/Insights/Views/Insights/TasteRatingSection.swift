@@ -44,7 +44,7 @@ struct TasteRatingSection: View {
             Text(personalityEmoji)
                 .font(.system(size: 15))
             Text(stats.ratingPersonality.uppercased())
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.caption)
                 .kerning(0.6)
                 .foregroundStyle(.primary)
                 .lineLimit(1)
@@ -84,7 +84,7 @@ struct TasteRatingSection: View {
             if let top = topSegment {
                 VStack(spacing: 0) {
                     Text(top.label.capitalized)
-                        .font(.system(size: 11, weight: .bold, design: .rounded))
+                        .font(AppTheme.Font.caption)
                         .foregroundStyle(.secondary)
                         .lineLimit(1)
                     Text("\(Int(top.pct))%")
@@ -106,7 +106,7 @@ struct TasteRatingSection: View {
                         .fill(entry.color)
                         .frame(width: 7, height: 7)
                     Text(entry.label)
-                        .font(.system(size: 10, weight: .semibold, design: .rounded))
+                        .font(AppTheme.Font.caption2)
                         .foregroundStyle(.secondary)
                     Text("\(entry.count)")
                         .font(.system(size: 10, weight: .bold, design: .monospaced))

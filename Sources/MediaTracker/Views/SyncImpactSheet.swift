@@ -229,7 +229,7 @@ struct SyncImpactSheet: View {
         VStack(alignment: .leading, spacing: AppTheme.Spacing.smallMedium) {
             HStack(alignment: .firstTextBaseline, spacing: AppTheme.Spacing.tiny) {
                 Image(systemName: section.systemImage)
-                    .font(.system(size: 13, weight: .semibold))
+                    .font(AppTheme.Font.bodyBold)
                     .foregroundStyle(AppTheme.Colors.accent)
                 Text(section.title)
                     .font(AppTheme.Font.heading)
@@ -518,7 +518,7 @@ struct SyncImpactSheet: View {
                 .fill(Color.secondary.opacity(0.2))
                 .overlay {
                     Image(systemName: "film")
-                        .font(.system(size: 12))
+                        .font(AppTheme.Font.label)
                         .foregroundStyle(.secondary)
                 }
         }

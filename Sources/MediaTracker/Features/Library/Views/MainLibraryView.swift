@@ -123,7 +123,7 @@ struct MainLibraryView: View {
                                     }
                                 } label: {
                                     Image(systemName: "xmark.circle.fill")
-                                        .font(.system(size: 11))
+                                        .font(AppTheme.Font.settingsSubtitle)
                                         .foregroundStyle(.secondary)
                                         .frame(width: 32, height: 32)
                                 }

@@ -136,7 +136,7 @@ struct YearReviewShareCardView: View {
     private var watchTimeHeadline: some View {
         VStack(spacing: AppTheme.Spacing.micro) {
             Text(scope.cardTitle)
-                .font(.system(size: 11, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.caption)
                 .kerning(AppTheme.Kerning.wide)
                 .foregroundStyle(.white.opacity(0.65))
 
@@ -147,7 +147,7 @@ struct YearReviewShareCardView: View {
                 .foregroundStyle(.white)
 
             Text("watched")
-                .font(.system(size: 18, weight: .semibold, design: .rounded))
+                .font(AppTheme.Font.titleMedium)
                 .foregroundStyle(accent)
         }
         .frame(maxWidth: .infinity)
@@ -184,7 +184,7 @@ struct YearReviewShareCardView: View {
                 .lineLimit(1)
                 .minimumScaleFactor(0.75)
             Text(label.uppercased())
-                .font(.system(size: 8, weight: .bold, design: .rounded))
+                .font(AppTheme.Font.tiny)
                 .kerning(AppTheme.Kerning.tight)
                 .foregroundStyle(.white.opacity(0.55))
         }
@@ -216,7 +216,7 @@ struct YearReviewShareCardView: View {
                 HStack(spacing: AppTheme.Spacing.tiny) {
                     ForEach(textHighlights) { highlight in
                         Text(highlight.title)
-                            .font(.system(size: 10, weight: .semibold, design: .rounded))
+                            .font(AppTheme.Font.caption2)
                             .foregroundStyle(.white.opacity(0.78))
                             .lineLimit(2)
                             .minimumScaleFactor(0.8)

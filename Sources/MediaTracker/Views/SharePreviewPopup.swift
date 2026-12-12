@@ -188,7 +188,7 @@ struct SharePreviewPopup: View {
                             .foregroundStyle(.primary.opacity(0.6))
 
                         Text("Select up to 3 cast members to feature on your card")
-                            .font(.system(size: 11, weight: .medium))
+                            .font(AppTheme.Font.small)
                             .foregroundStyle(.secondary)
                     }
 
@@ -197,7 +197,7 @@ struct SharePreviewPopup: View {
                             ProgressView()
                                 .controlSize(.small)
                             Text("Loading season cast…")
-                                .font(.system(size: 11, weight: .medium))
+                                .font(AppTheme.Font.small)
                                 .foregroundStyle(.secondary)
                         }
                         .frame(maxWidth: .infinity, minHeight: 410)
@@ -316,7 +316,7 @@ struct SharePreviewPopup: View {
     private func shareButton(action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Label("Share Card", systemImage: "square.and.arrow.up")
-                .font(.system(size: 13, weight: .semibold))
+                .font(AppTheme.Font.bodyBold)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 22)
                 .padding(.vertical, AppTheme.Spacing.compact)
