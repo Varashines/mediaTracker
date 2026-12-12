@@ -74,7 +74,7 @@ enum DiskCachePruner {
     }
 
     nonisolated static func pruneAutomatedBackups(
-        in directory: URL = URL.applicationSupportDirectory.appendingPathComponent("AutoBackups"),
+        in directory: URL = (try? StoreLocation.autoBackupDirectory()) ?? URL.applicationSupportDirectory.appendingPathComponent("AutoBackups"),
         keep: Int = 5
     ) {
         guard let files = try? FileManager.default.contentsOfDirectory(
