@@ -1,0 +1,371 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>This Week in History — design explorations</title>
+<style>
+  :root{
+    --bg:#141518; --sidebar:#191A1E; --panel:#1D1F24; --card:#22252B;
+    --card-hi:#282C34; --line:rgba(255,255,255,.08); --line-soft:rgba(255,255,255,.045);
+    --text:#F2F4F7; --muted:#9AA1AC; --dim:#6E7683;
+    --accent:#0A84FF; --accent-soft:rgba(10,132,255,.16);
+    --gold:#E8B44A; --teal:#4BC4B8; --rose:#E57A9A;
+    --radius:16px; --radius-sm:10px;
+  }
+  [data-theme="light"]{
+    --bg:#F3F4F6; --sidebar:#E9EBEF; --panel:#FFFFFF; --card:#FFFFFF;
+    --card-hi:#F5F7FA; --line:rgba(0,0,0,.09); --line-soft:rgba(0,0,0,.05);
+    --text:#17191D; --muted:#5C6470; --dim:#8A929E;
+    --accent:#0A6DDB; --accent-soft:rgba(10,109,219,.12);
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{
+    margin:0; background:var(--bg); color:var(--text);
+    font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Inter,sans-serif;
+    -webkit-font-smoothing:antialiased; font-size:14px;
+  }
+  .app{display:grid; grid-template-columns:248px 1fr; height:100vh; overflow:hidden}
+  /* ---------- sidebar ---------- */
+  .sidebar{
+    background:var(--sidebar); border-right:1px solid var(--line-soft);
+    padding:18px 12px; display:flex; flex-direction:column; gap:4px; overflow:auto;
+  }
+  .brand{display:flex; align-items:center; gap:10px; padding:6px 10px 18px}
+  .brand-dot{width:26px;height:26px;border-radius:8px;background:linear-gradient(145deg,#2F80ED,#6B5BFF)}
+  .brand b{font-size:14px;letter-spacing:.2px}
+  .nav-label{font-size:10.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--dim);padding:14px 12px 6px}
+  .nav-item{
+    display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:9px;
+    color:var(--muted); text-decoration:none; font-size:13px;
+  }
+  .nav-item:hover{background:rgba(255,255,255,.04);color:var(--text)}
+  .nav-item .ico{width:16px;text-align:center;opacity:.9;font-size:13px}
+  .nav-item.active{background:var(--accent-soft);color:var(--text)}
+  .nav-item.active .ico{color:var(--accent)}
+  .nav-item .count{margin-left:auto;font-size:10.5px;color:var(--dim)}
+  /* ---------- main ---------- */
+  .main{overflow:auto; padding:26px 34px 60px}
+  .topbar{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;flex-wrap:wrap}
+  .kicker{font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--dim)}
+  h1{font-size:30px;line-height:1.1;margin:6px 0 6px;letter-spacing:-.02em}
+  .range{color:var(--muted);font-size:13px}
+  .range b{color:var(--text);font-weight:600}
+  .controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .seg{display:flex;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:3px}
+  .seg button{
+    appearance:none;border:0;background:transparent;color:var(--muted);font:inherit;font-size:12px;
+    padding:6px 11px;border-radius:7px;cursor:pointer
+  }
+  .seg button.on{background:var(--card-hi);color:var(--text);box-shadow:0 1px 0 rgba(255,255,255,.04) inset}
+  .icon-btn{
+    appearance:none;border:1px solid var(--line);background:var(--panel);color:var(--muted);
+    width:32px;height:32px;border-radius:9px;cursor:pointer;font-size:13px
+  }
+  .icon-btn:hover{color:var(--text);border-color:rgba(255,255,255,.16)}
+  .weeknav{display:flex;align-items:center;gap:6px}
+  .divider{height:1px;background:var(--line-soft);margin:22px 0 26px}
+  /* ---------- shared cards ---------- */
+  .poster{
+    flex:0 0 auto; border-radius:8px; position:relative; overflow:hidden;
+    background:linear-gradient(160deg, hsl(var(--h) 42% 28%), hsl(var(--h) 48% 15%));
+    box-shadow:inset 0 0 0 1px rgba(255,255,255,.06);
+  }
+  .poster:after{
+    content:""; position:absolute; inset:0;
+    background:radial-gradient(120% 80% at 20% 0%, rgba(255,255,255,.16), transparent 55%);
+  }
+  .poster .initial{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    font-weight:800; color:rgba(255,255,255,.82); letter-spacing:-.04em;
+  }
+  .tag{
+    display:inline-flex; align-items:center; gap:5px; padding:2px 7px; border-radius:999px;
+    font-size:10.5px; color:var(--muted); background:rgba(255,255,255,.045); border:1px solid var(--line-soft)
+  }
+  .tag.accent{color:var(--accent); background:var(--accent-soft); border-color:transparent}
+  .years{
+    display:flex; align-items:baseline; gap:6px; white-space:nowrap;
+  }
+  .years b{font-size:26px; font-weight:800; letter-spacing:-.03em}
+  .years span{font-size:11px; color:var(--muted)}
+  .years.today b{color:var(--gold)}
+  .years.new b{color:var(--teal)}
+  .years.old b{color:var(--rose)}
+  /* ---------- variant: timeline ---------- */
+  .timeline{display:flex;flex-direction:column;gap:26px}
+  .day-head{display:flex;align-items:baseline;gap:12px;margin-bottom:12px}
+  .day-head h2{font-size:15px;margin:0;font-weight:650}
+  .day-head .date{color:var(--muted);font-size:12px}
+  .day-head .rule{flex:1;height:1px;background:var(--line-soft)}
+  .day-head .n{color:var(--dim);font-size:11px}
+  .day-items{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:10px}
+  .row-card{
+    display:flex;gap:12px;padding:10px;background:var(--card);border:1px solid var(--line-soft);
+    border-radius:var(--radius-sm); align-items:center; transition:border-color .15s, background .15s;
+  }
+  .row-card:hover{border-color:rgba(255,255,255,.14);background:var(--card-hi)}
+  .row-card .poster{width:46px;height:68px}
+  .row-card .poster .initial{font-size:18px}
+  .row-meta{min-width:0;flex:1}
+  .row-meta .title{font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row-meta .sub{color:var(--muted);font-size:11.5px;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .row-meta .chips{display:flex;gap:6px;margin-top:7px;flex-wrap:wrap}
+  .empty-day{
+    padding:12px;border:1px dashed var(--line);border-radius:var(--radius-sm);
+    color:var(--dim);font-size:12px;background:transparent
+  }
+  /* ---------- variant: year lanes ---------- */
+  .lanes{display:flex;flex-direction:column;gap:22px}
+  .lane-head{display:flex;align-items:baseline;gap:10px;margin-bottom:10px}
+  .lane-head .big{font-size:22px;font-weight:800;letter-spacing:-.03em}
+  .lane-head .cap{color:var(--muted);font-size:12px}
+  .lane-rail{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px}
+  .mini-card{flex:0 0 150px;background:var(--card);border:1px solid var(--line-soft);border-radius:var(--radius-sm);overflow:hidden}
+  .mini-card .poster{width:100%;height:96px;border-radius:0}
+  .mini-card .body{padding:9px 10px 11px}
+  .mini-card .title{font-size:12px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mini-card .sub{font-size:10.5px;color:var(--muted);margin-top:3px}
+  .mini-card .years{margin-top:6px}
+  .mini-card .years b{font-size:18px}
+  /* ---------- variant: editorial ---------- */
+  .editorial{display:grid;grid-template-columns:1.25fr .9fr;gap:18px}
+  .hero-card{
+    position:relative;border-radius:var(--radius);overflow:hidden;min-height:330px;display:flex;
+    background:linear-gradient(150deg, hsl(var(--h) 45% 24%), hsl(var(--h) 50% 10%));
+    border:1px solid var(--line);align-items:flex-end
+  }
+  .hero-card .hero-art{position:absolute;inset:0;background:
+    radial-gradient(90% 70% at 80% 10%, rgba(255,255,255,.16), transparent 60%),
+    radial-gradient(60% 50% at 10% 90%, rgba(0,0,0,.4), transparent 70%)}
+  .hero-body{position:relative;padding:26px;display:flex;flex-direction:column;gap:10px}
+  .hero-body .years b{font-size:52px;color:#fff}
+  .hero-body .years span{color:rgba(255,255,255,.7)}
+  .hero-body h3{margin:0;font-size:26px;letter-spacing:-.02em}
+  .hero-body .meta{color:rgba(255,255,255,.72);font-size:12px}
+  .side-list{display:flex;flex-direction:column;gap:10px}
+  .side-item{display:flex;gap:10px;align-items:center;padding:9px;background:var(--card);border:1px solid var(--line-soft);border-radius:var(--radius-sm)}
+  .side-item .poster{width:38px;height:56px}
+  .side-item .poster .initial{font-size:14px}
+  .side-item .t{font-size:12px;font-weight:600}
+  .side-item .s{font-size:10.5px;color:var(--muted);margin-top:2px}
+  .side-item .years{margin-left:auto;text-align:right}
+  .side-item .years b{font-size:16px;display:block}
+  .side-item .years span{font-size:9px}
+  .hidden{display:none!important}
+  .footnote{margin-top:34px;color:var(--dim);font-size:11px;line-height:1.6;max-width:70ch}
+  @media (max-width:980px){
+    .app{grid-template-columns:1fr}
+    .sidebar{display:none}
+    .main{padding:20px}
+    .editorial{grid-template-columns:1fr}
+  }
+</style>
+</head>
+<body data-theme="dark">
+<div class="app">
+  <!-- sidebar -->
+  <aside class="sidebar">
+    <div class="brand"><div class="brand-dot"></div><b>MediaTracker</b></div>
+    <div class="nav-label">Library</div>
+    <a class="nav-item" href="#"><span class="ico">⌂</span>Home</a>
+    <a class="nav-item" href="#"><span class="ico">▦</span>Library<span class="count">869</span></a>
+    <a class="nav-item" href="#"><span class="ico">●</span>Movies</a>
+    <a class="nav-item" href="#"><span class="ico">▣</span>TV Shows</a>
+    <a class="nav-item" href="#"><span class="ico">◷</span>Release Calendar</a>
+    <div class="nav-label">Discover</div>
+    <a class="nav-item" href="#"><span class="ico">✦</span>Smart Hub</a>
+    <a class="nav-item active" href="#"><span class="ico">◔</span>This Week in History</a>
+    <a class="nav-item" href="#"><span class="ico">◧</span>Snapshot</a>
+    <a class="nav-item" href="#"><span class="ico">▤</span>Year in Review</a>
+  </aside>
+
+  <!-- main -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="kicker">From your library</div>
+        <h1>This Week in History</h1>
+        <div class="range"><b>December 8 – 14</b> · 47 releases across 6 days · 3 today</div>
+      </div>
+      <div class="controls">
+        <div class="weeknav">
+          <button class="icon-btn" title="Previous week">‹</button>
+          <button class="icon-btn" title="Next week">›</button>
+        </div>
+        <div class="seg" id="variant-switch">
+          <button data-v="timeline" class="on">Timeline</button>
+          <button data-v="lanes">Year lanes</button>
+          <button data-v="editorial">Editorial</button>
+        </div>
+        <button class="icon-btn" id="theme" title="Toggle appearance">◐</button>
+      </div>
+    </div>
+
+    <div class="divider"></div>
+
+    <!-- TIMELINE -->
+    <section id="v-timeline" class="timeline"></section>
+
+    <!-- YEAR LANES -->
+    <section id="v-lanes" class="lanes hidden"></section>
+
+    <!-- EDITORIAL -->
+    <section id="v-editorial" class="editorial hidden">
+      <article class="hero-card" style="--h:200">
+        <div class="hero-art"></div>
+        <div class="hero-body">
+          <div class="years old"><b>12</b><span>years ago today</span></div>
+          <h3>The Hobbit: The Battle of the Five Armies</h3>
+          <div class="meta">Released December 12, 2014 · New Line Cinema · 144 min</div>
+          <div><span class="tag">Movie</span> <span class="tag">Liked</span> <span class="tag">4K</span></div>
+        </div>
+      </article>
+      <div class="side-list" id="editorial-side"></div>
+    </section>
+
+    <p class="footnote">
+      Mockup only — synthetic titles and counts. Three directions: a day-by-day timeline (top),
+      lanes grouped by how long ago a release was (middle), and a magazine layout led by one
+      anniversary (right). “Years ago” is the primary label in all three; the exact date is
+      secondary so the page reads as history rather than a release calendar.
+    </p>
+  </main>
+</div>
+
+<script>
+const DAYS = [
+  { weekday:"Monday", date:"December 8", iso:"2014-12-08", items:[
+    {title:"Interstellar", year:2014, type:"Movie", network:"Paramount", runtime:"169 min", hue:212, taste:"Loved"},
+    {title:"The Wire", year:2002, type:"TV Show", network:"HBO", runtime:"S1 finale", hue:190, taste:"Loved"},
+    {title:"Rogue One: A Star Wars Story", year:2016, type:"Movie", network:"Lucasfilm", runtime:"133 min", hue:35, taste:"Liked"},
+  ]},
+  { weekday:"Tuesday", date:"December 9", iso:"2003-12-09", items:[
+    {title:"The Return of the King", year:2003, type:"Movie", network:"New Line", runtime:"201 min", hue:268, taste:"Loved"},
+  ]},
+  { weekday:"Wednesday", date:"December 10", iso:"2010-12-10", items:[
+    {title:"Black Swan", year:2010, type:"Movie", network:"Fox Searchlight", runtime:"108 min", hue:330, taste:"Loved"},
+    {title:"The Office", year:2005, type:"TV Show", network:"NBC", runtime:"S2 · 6 eps", hue:205, taste:"Liked"},
+    {title:"Fleabag", year:2016, type:"TV Show", network:"BBC Three", runtime:"S1 · 6 eps", hue:18, taste:"Loved"},
+    {title:"Arrival", year:2016, type:"Movie", network:"Paramount", runtime:"116 min", hue:185, taste:"Loved"},
+  ]},
+  { weekday:"Thursday", date:"December 11", iso:"2015-12-11", items:[
+    {title:"Mad Max: Fury Road", year:2015, type:"Movie", network:"Warner Bros.", runtime:"120 min", hue:22, taste:"Loved"},
+    {title:"Succession", year:2018, type:"TV Show", network:"HBO", runtime:"S1 · 10 eps", hue:220, taste:"Liked"},
+  ]},
+  { weekday:"Friday", date:"December 12", iso:"2014-12-12", today:true, items:[
+    {title:"The Hobbit: The Battle of the Five Armies", year:2014, type:"Movie", network:"New Line", runtime:"144 min", hue:200, taste:"Liked"},
+    {title:"The Expanse", year:2015, type:"TV Show", network:"Syfy", runtime:"S1 · 10 eps", hue:195, taste:"Loved"},
+    {title:"Severance", year:2022, type:"TV Show", network:"Apple TV+", runtime:"S1 · 9 eps", hue:255, taste:"Loved"},
+  ]},
+  { weekday:"Saturday", date:"December 13", iso:"1997-12-13", items:[
+    {title:"Titanic", year:1997, type:"Movie", network:"Paramount", runtime:"194 min", hue:205, taste:"Liked"},
+  ]},
+  { weekday:"Sunday", date:"December 14", iso:"2012-12-14", items:[] },
+];
+
+const CURRENT_YEAR = 2026;
+
+function yearsAgo(year){ return CURRENT_YEAR - year; }
+function ageClass(n){ if(n>=20) return "old"; if(n>=10) return "mid"; if(n>=3) return "mid"; return "new"; }
+function initial(t){ return t.replace(/^(The|A|An) /,"").trim()[0] || "?"; }
+
+function yearsBlock(y, cls="years"){
+  const n = yearsAgo(y);
+  return `<div class="${cls} ${ageClass(n)}"><b>${n}</b><span>years ago</span></div>`;
+}
+
+/* ---------- timeline ---------- */
+const timeline = document.getElementById('v-timeline');
+timeline.innerHTML = DAYS.map(day=>{
+  const items = day.items;
+  const header = `
+    <div class="day-head">
+      <h2>${day.weekday}${day.today?' · Today':''}</h2>
+      <span class="date">${day.date}</span>
+      <div class="rule"></div>
+      <span class="n">${items.length ? items.length + (items.length===1?' release':' releases') : 'nothing yet'}</span>
+    </div>`;
+  const body = items.length
+    ? `<div class="day-items">` + items.map(it=>`
+        <article class="row-card">
+          <div class="poster" style="--h:${it.hue}"><span class="initial">${initial(it.title)}</span></div>
+          <div class="row-meta">
+            <div class="title">${it.title}</div>
+            <div class="sub">Released ${day.date}, ${it.year} · ${it.network}</div>
+            <div class="chips">
+              <span class="tag accent">${yearsAgo(it.year)} years ago</span>
+              <span class="tag">${it.type}</span>
+              <span class="tag">${it.runtime}</span>
+              ${it.taste?`<span class="tag">${it.taste}</span>`:''}
+            </div>
+          </div>
+        </article>`).join('') + `</div>`
+    : `<div class="empty-day">No releases from your library on this day.</div>`;
+  return `<section>${header}${body}</section>`;
+}).join('');
+
+/* ---------- year lanes ---------- */
+const buckets = [
+  {label:"20+ years", test:n=>n>=20},
+  {label:"10–19 years", test:n=>n>=10 && n<20},
+  {label:"5–9 years", test:n=>n>=5 && n<10},
+  {label:"1–4 years", test:n=>n>=1 && n<5},
+];
+const allItems = DAYS.flatMap(d=>d.items.map(it=>({...it, day:d})));
+const lanes = document.getElementById('v-lanes');
+lanes.innerHTML = buckets.map(b=>{
+  const items = allItems.filter(it=>b.test(yearsAgo(it.year)))
+    .sort((a,b)=>a.year-b.year);
+  if(!items.length) return '';
+  const cap = items.length===1?'release':'releases';
+  return `<section>
+    <div class="lane-head"><span class="big">${b.label}</span><span class="cap">${items.length} ${cap} from this week</span></div>
+    <div class="lane-rail">` + items.map(it=>`
+      <article class="mini-card">
+        <div class="poster" style="--h:${it.hue}"><span class="initial" style="font-size:28px">${initial(it.title)}</span></div>
+        <div class="body">
+          <div class="title">${it.title}</div>
+          <div class="sub">${it.day.date} · ${it.year}</div>
+          ${yearsBlock(it.year)}
+        </div>
+      </article>`).join('') + `</div>
+  </section>`;
+}).join('');
+
+/* ---------- editorial side list ---------- */
+const side = allItems
+  .filter(it=>it.year !== 2014) // hero is the 2014 entry
+  .sort((a,b)=>a.year-b.year)
+  .slice(0,6);
+document.getElementById('editorial-side').innerHTML = side.map(it=>`
+  <article class="side-item">
+    <div class="poster" style="--h:${it.hue}"><span class="initial">${initial(it.title)}</span></div>
+    <div>
+      <div class="t">${it.title}</div>
+      <div class="s">${it.day.date}, ${it.year}</div>
+    </div>
+    <div class="years ${ageClass(yearsAgo(it.year))}">
+      <b>${yearsAgo(it.year)}</b><span>years</span>
+    </div>
+  </article>
+`).join('');
+
+/* ---------- controls ---------- */
+document.querySelectorAll('#variant-switch button').forEach(btn=>{
+  btn.addEventListener('click',()=>{
+    document.querySelectorAll('#variant-switch button').forEach(b=>b.classList.toggle('on', b===btn));
+    const v = btn.dataset.v;
+    for(const [id,key] of [['v-timeline','timeline'],['v-lanes','lanes'],['v-editorial','editorial']]){
+      document.getElementById(id).classList.toggle('hidden', key!==v);
+    }
+  });
+});
+document.getElementById('theme').addEventListener('click',()=>{
+  const el = document.body;
+  el.dataset.theme = el.dataset.theme === 'dark' ? 'light' : 'dark';
+});
+</script>
+</body>
+</html>
