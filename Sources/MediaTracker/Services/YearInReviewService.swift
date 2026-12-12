@@ -1,4 +1,5 @@
 import Foundation
+import os
 import SwiftData
 
 /// In-memory snapshot cache for the year review (mirrors `ScopedStatsCache`).
@@ -44,6 +45,8 @@ struct YearDayActivity: Sendable, Equatable {
 /// watched episodes that day).
 struct YearWatchedTitle: Sendable, Identifiable, Hashable, Equatable {
     let id: PersistentIdentifier
+    /// Stable media id (`tv_123`, `movie_456`) for persistence and title matching.
+    let mediaID: String
     let title: String
     let posterURL: String?
     let type: MediaType
@@ -61,6 +64,24 @@ struct YearRewatchedTitle: Sendable, Identifiable, Hashable, Equatable {
     let rewatchCount: Int
 }
 
+/// Per-title viewing rhythm for the year: how many episodes, how often it
+/// was binged in one day, and how many episodes were watched within a day of
+/// airing. Movies are absent from this map.
+struct YearTitleWatchPattern: Sendable, Equatable {
+    let episodeCount: Int
+    let distinctDays: Int
+    let distinctWeeks: Int
+    let maxEpisodesInDay: Int
+    let immediateCount: Int
+    let withinWeekCount: Int
+    let lastWatched: Date
+    /// Completion of the latest watched season against episodes that have
+    /// already aired, not the season's full episode order.
+    let completion: Double
+    let airedEpisodeCount: Int
+    let watchedAiredEpisodeCount: Int
+}
+
 /// Snapshot of a single year's review: watch-activity heatmap data, the set of
 /// titles released that year and watched by the user, and taste derived ONLY
 /// from that released-that-year set (not general library taste).
@@ -70,6 +91,8 @@ struct YearInReview: Sendable {
     /// Titles watched per calendar day (for day drill-down + month collages).
     let titlesByDay: [Date: [YearWatchedTitle]]
     let totalMinutes: Int
+    let totalSeriesMinutes: Int
+    let totalMovieMinutes: Int
     let totalEpisodes: Int
     let totalMovies: Int
     let totalSeries: Int
@@ -78,7 +101,10 @@ struct YearInReview: Sendable {
     let totalRewatches: Int
     let titlesRewatched: Int
     let rewatchedTitles: [YearRewatchedTitle]
+    let titleWatchPatterns: [String: YearTitleWatchPattern]
     let releasedTitleIDs: Set<PersistentIdentifier>
+    /// Release dates used by the film share score (`release -> first watch`).
+    let releaseDateByMediaID: [String: Date]
 
     func monthStats(for month: Date) -> (movies: Int, series: Int, minutes: Int) {
         let calendar = Calendar.current
@@ -131,23 +157,28 @@ struct YearInReview: Sendable {
     /// fetch or coupling its title choices to a particular calendar day.
     func allWatchedTitles() -> [YearWatchedTitle] {
         var titlesByID: [PersistentIdentifier: YearWatchedTitle] = [:]
-        for title in titlesByDay.values.flatMap({ $0 }) {
-            guard let existing = titlesByID[title.id] else {
-                titlesByID[title.id] = title
-                continue
-            }
+        // Sorted so the last entry for a show carries the most recently
+        // watched season's effective taste.
+        for day in titlesByDay.keys.sorted() {
+            for title in titlesByDay[day] ?? [] {
+                guard let existing = titlesByID[title.id] else {
+                    titlesByID[title.id] = title
+                    continue
+                }
 
-            // A series can appear on multiple watched days. Preserve one title
-            // record while combining its yearly episode engagement for recap
-            // ranking. Movies appear at most once and retain their zero count.
-            titlesByID[title.id] = YearWatchedTitle(
-                id: existing.id,
-                title: existing.title,
-                posterURL: existing.posterURL,
-                type: existing.type,
-                tasteValue: existing.tasteValue,
-                episodeCount: existing.episodeCount + title.episodeCount
-            )
+                // A series can appear on multiple watched days. Preserve one title
+                // record while combining its yearly episode engagement for recap
+                // ranking. Movies appear at most once and retain their zero count.
+                titlesByID[title.id] = YearWatchedTitle(
+                    id: existing.id,
+                    mediaID: existing.mediaID,
+                    title: existing.title,
+                    posterURL: existing.posterURL,
+                    type: existing.type,
+                    tasteValue: title.tasteValue,
+                    episodeCount: existing.episodeCount + title.episodeCount
+                )
+            }
         }
 
         return titlesByID.values.sorted {
@@ -198,6 +229,8 @@ struct YearInReview: Sendable {
             activityByDay: [:],
             titlesByDay: [:],
             totalMinutes: 0,
+            totalSeriesMinutes: 0,
+            totalMovieMinutes: 0,
             totalEpisodes: 0,
             totalMovies: 0,
             totalSeries: 0,
@@ -206,7 +239,9 @@ struct YearInReview: Sendable {
             totalRewatches: 0,
             titlesRewatched: 0,
             rewatchedTitles: [],
-            releasedTitleIDs: []
+            titleWatchPatterns: [:],
+            releasedTitleIDs: [],
+            releaseDateByMediaID: [:]
         )
     }
 }
@@ -218,6 +253,10 @@ actor YearInReviewService {
     }
 
     func compute(year: Int) async -> YearInReview {
+        let signposter = OSSignposter(subsystem: "com.mediaTracker", category: "yearReview")
+        let computeState = signposter.beginInterval("compute")
+        defer { signposter.endInterval("compute", computeState) }
+
         // Fast path: return the in-memory snapshot if one exists for this store.
         let containerID = ObjectIdentifier(modelContext.container)
         if let cached = await YearReviewCache.shared.review(containerID: containerID, year: year) {
@@ -225,13 +264,21 @@ actor YearInReviewService {
         }
 
         let calendar = Calendar.current
+        // Distinct weeks use ISO-8601 weeks so ranking does not change with the
+        // user's locale (first weekday / minimum days in a week).
+        var isoWeekCalendar = Calendar(identifier: .iso8601)
+        isoWeekCalendar.timeZone = calendar.timeZone
         guard let start = calendar.date(from: DateComponents(year: year, month: 1, day: 1)),
               let end = calendar.date(from: DateComponents(year: year + 1, month: 1, day: 1)) else {
             return .empty(year: year)
         }
+        // Completion is measured as of the review cutoff, never against
+        // episodes that have not aired yet.
+        let cutoff = min(Date(), end)
 
         let itemBatchSize = LibraryScanLimits.refinementBatchSize
         var itemDescriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.isSoftDeleted == false })
+        itemDescriptor.propertiesToFetch = MediaItem.thumbnailProperties
         itemDescriptor.fetchLimit = itemBatchSize
         var itemOffset = 0
         itemDescriptor.fetchOffset = itemOffset
@@ -245,10 +292,26 @@ actor YearInReviewService {
             itemDescriptor.fetchOffset = itemOffset
         }
         let itemByMediaID = Dictionary(uniqueKeysWithValues: allItems.map { ($0.id, $0) })
+        let releaseDateByMediaID = Dictionary(uniqueKeysWithValues: allItems.compactMap { item -> (String, Date)? in
+            guard let releaseDate = item.releaseDate else { return nil }
+            return (item.id, releaseDate)
+        })
         var itemByShowID: [Int: MediaItem] = [:]
         for item in allItems where item.typeValue == "TV Show" {
             let tmdbString = item.id.split(separator: "_").last.map(String.init) ?? ""
             if let showID = Int(tmdbString) { itemByShowID[showID] = item }
+        }
+
+        var seasonDescriptor = FetchDescriptor<TVSeason>(
+            predicate: #Predicate { $0.seasonNumber > 0 }
+        )
+        seasonDescriptor.propertiesToFetch = [\.showID, \.seasonNumber, \.tasteOverrideRaw]
+        let seasons = (try? modelContext.fetch(seasonDescriptor)) ?? []
+        var seasonTaste: [String: String] = [:]
+        for season in seasons {
+            if let override = season.tasteOverrideRaw, let showID = season.showID {
+                seasonTaste["\(showID)_\(season.seasonNumber)"] = override
+            }
         }
 
         var eventDescriptor = FetchDescriptor<WatchEvent>(
@@ -267,18 +330,94 @@ actor YearInReviewService {
 
         // 1. TV episodes watched within the year (drives per-day activity + TV "watched" ids).
         //    Season 0 (specials) are excluded, matching the app's progress logic.
-        let episodeDescriptor = FetchDescriptor<TVEpisode>(
+        //    Note: SwiftData predicates reject comparisons against the optional
+        //    `watchedDate`, so the year filter stays in memory.
+        var episodeDescriptor = FetchDescriptor<TVEpisode>(
             predicate: #Predicate { $0.isWatched && $0.seasonNumber > 0 }
         )
+        episodeDescriptor.propertiesToFetch = [\.showID, \.seasonNumber, \.watchedDate, \.airDateValue, \.uniqueID, \.runtime]
         let watchedEpisodes = ((try? modelContext.fetch(episodeDescriptor)) ?? []).filter { episode in
             guard let watchedDate = episode.watchedDate else { return false }
             return watchedDate >= start && watchedDate < end
+        }
+
+        var episodeByID: [String: TVEpisode] = [:]
+        for episode in watchedEpisodes {
+            if let uniqueID = episode.uniqueID { episodeByID[uniqueID] = episode }
+        }
+
+        struct PatternAccumulator {
+            var episodes = 0
+            var days = Set<Date>()
+            var weeks = Set<Int>()
+            var perDay: [Date: Int] = [:]
+            var immediate = 0
+            var withinWeek = 0
+            var lastWatched = Date.distantPast
+            var latestSeason: Int?
+            var latestSeasonWatchedAt = Date.distantPast
+        }
+        var patternAcc: [String: PatternAccumulator] = [:]
+        // Ledger rows can contain the same episode twice (legacy sync/import
+        // duplicates). One episode should only feed promptness/binge once.
+        var seenPatternEpisodes = Set<String>()
+        var showDayTaste: [String: (date: Date, taste: String)] = [:]
+
+        func effectiveTaste(_ item: MediaItem, seasonNumber: Int?, showID: Int?) -> String {
+            guard item.type == .tvShow, let seasonNumber else { return item.tasteValue }
+            let resolvedShowID = showID ?? Int(item.id.split(separator: "_").last ?? "")
+            guard let resolvedShowID else { return item.tasteValue }
+            return seasonTaste["\(resolvedShowID)_\(seasonNumber)"] ?? item.tasteValue
+        }
+
+        func recordTaste(mediaID: String, day: Date, watchedAt: Date, taste: String) {
+            let key = "\(mediaID)_\(day)"
+            if let existing = showDayTaste[key], existing.date > watchedAt { return }
+            showDayTaste[key] = (watchedAt, taste)
+        }
+
+        func recordPattern(
+            mediaID: String,
+            watchedAt: Date,
+            airDate: Date?,
+            episodeID: String?,
+            seasonNumber: Int?
+        ) {
+            if let episodeID {
+                let key = "\(mediaID)|\(episodeID)"
+                guard seenPatternEpisodes.insert(key).inserted else { return }
+            }
+            var acc = patternAcc[mediaID] ?? PatternAccumulator()
+            acc.episodes += 1
+            let day = calendar.startOfDay(for: watchedAt)
+            acc.days.insert(day)
+            let weekParts = isoWeekCalendar.dateComponents([.yearForWeekOfYear, .weekOfYear], from: day)
+            if let week = weekParts.weekOfYear, let year = weekParts.yearForWeekOfYear {
+                acc.weeks.insert(year * 100 + week)
+            }
+            acc.perDay[day, default: 0] += 1
+            if let airDate {
+                let lag = calendar.dateComponents(
+                    [.day],
+                    from: calendar.startOfDay(for: airDate),
+                    to: day
+                ).day ?? -1
+                if lag >= 0 && lag <= 3 { acc.immediate += 1 }
+                if lag >= 0 && lag <= 7 { acc.withinWeek += 1 }
+            }
+            if let seasonNumber, watchedAt >= acc.latestSeasonWatchedAt {
+                acc.latestSeason = seasonNumber
+                acc.latestSeasonWatchedAt = watchedAt
+            }
+            acc.lastWatched = max(acc.lastWatched, watchedAt)
+            patternAcc[mediaID] = acc
         }
 
         var activity: [Date: YearDayActivity] = [:]
         var watchedShowIDs = Set<Int>()
         var showDayCounts: [Int: [Date: Int]] = [:]
         var totalEpisodes = 0
+        var totalSeriesMinutes = 0
         for episode in watchedEpisodes {
             guard let watchedDate = episode.watchedDate else { continue }
             if let showID = episode.showID, episodeEventMediaIDs.contains("tv_\(showID)") { continue }
@@ -286,18 +425,31 @@ actor YearInReviewService {
             var slot = activity[day] ?? .zero
             slot.episodes += 1
             slot.minutes += episode.runtime ?? 0
+            totalSeriesMinutes += episode.runtime ?? 0
             activity[day] = slot
             totalEpisodes += 1
             if let showID = episode.showID {
                 watchedShowIDs.insert(showID)
                 showDayCounts[showID, default: [:]][day, default: 0] += 1
+                if let item = itemByShowID[showID] {
+                    let taste = effectiveTaste(item, seasonNumber: episode.seasonNumber, showID: showID)
+                    recordTaste(mediaID: item.id, day: day, watchedAt: watchedDate, taste: taste)
+                    recordPattern(
+                        mediaID: item.id,
+                        watchedAt: watchedDate,
+                        airDate: episode.airDateValue,
+                        episodeID: episode.uniqueID,
+                        seasonNumber: episode.seasonNumber
+                    )
+                }
             }
         }
 
         // 2. Movies completed within the year.
-        let movieDescriptor = FetchDescriptor<MediaItem>(
+        var movieDescriptor = FetchDescriptor<MediaItem>(
             predicate: #Predicate { $0.typeValue == "Movie" && $0.stateValue == "Completed" }
         )
+        movieDescriptor.propertiesToFetch = MediaItem.thumbnailProperties
         let completedMovies = ((try? modelContext.fetch(movieDescriptor)) ?? []).filter { movie in
             guard let completedDate = movie.lastStateChangeDate else { return false }
             return completedDate >= start && completedDate < end
@@ -305,6 +457,7 @@ actor YearInReviewService {
 
         var titlesByDay: [Date: [YearWatchedTitle]] = [:]
         var totalMovies = 0
+        var totalMovieMinutes = 0
         for movie in completedMovies {
             guard let completedDate = movie.lastStateChangeDate,
                   !eventMediaIDs.contains(movie.id) else { continue }
@@ -312,10 +465,12 @@ actor YearInReviewService {
             var slot = activity[day] ?? .zero
             slot.movies += 1
             slot.minutes += movie.cachedRuntime ?? 0
+            totalMovieMinutes += movie.cachedRuntime ?? 0
             activity[day] = slot
             totalMovies += 1
             titlesByDay[day, default: []].append(YearWatchedTitle(
                 id: movie.persistentModelID,
+                mediaID: movie.id,
                 title: movie.title,
                 posterURL: movie.effectivePosterURL,
                 type: .movie,
@@ -332,10 +487,11 @@ actor YearInReviewService {
             for (day, count) in dayCounts {
                 titlesByDay[day, default: []].append(YearWatchedTitle(
                     id: item.persistentModelID,
+                    mediaID: item.id,
                     title: item.title,
                     posterURL: item.effectivePosterURL,
                     type: .tvShow,
-                    tasteValue: item.tasteValue,
+                    tasteValue: showDayTaste["\(item.id)_\(day)"]?.taste ?? item.tasteValue,
                     episodeCount: count
                 ))
             }
@@ -352,6 +508,20 @@ actor YearInReviewService {
             let day = calendar.startOfDay(for: watchedAt)
             let isTV = item.type == .tvShow || event.episodeID != nil
             let runtime = event.runtimeMinutes ?? (isTV ? item.cachedEpisodeRuntime : item.cachedRuntime) ?? 0
+            let effectiveTasteValue: String
+            if isTV, let episodeID = event.episodeID, let episode = episodeByID[episodeID] {
+                effectiveTasteValue = effectiveTaste(item, seasonNumber: episode.seasonNumber, showID: episode.showID)
+                recordPattern(
+                    mediaID: event.mediaID,
+                    watchedAt: watchedAt,
+                    airDate: episode.airDateValue,
+                    episodeID: event.episodeID ?? episode.uniqueID,
+                    seasonNumber: episode.seasonNumber
+                )
+            } else {
+                effectiveTasteValue = item.tasteValue
+            }
+            recordTaste(mediaID: event.mediaID, day: day, watchedAt: watchedAt, taste: effectiveTasteValue)
             var slot = activity[day] ?? .zero
             if isTV {
                 slot.episodes += 1
@@ -364,6 +534,11 @@ actor YearInReviewService {
                 totalMovies += 1
             }
             slot.minutes += runtime
+            if isTV {
+                totalSeriesMinutes += runtime
+            } else {
+                totalMovieMinutes += runtime
+            }
             activity[day] = slot
 
             var entry = eventTitleData[day]?[event.mediaID] ?? (item, 0)
@@ -374,10 +549,11 @@ actor YearInReviewService {
             for entry in entries.values {
                 titlesByDay[day, default: []].append(YearWatchedTitle(
                     id: entry.item.persistentModelID,
+                    mediaID: entry.item.id,
                     title: entry.item.title,
                     posterURL: entry.item.effectivePosterURL,
                     type: entry.item.type ?? .movie,
-                    tasteValue: entry.item.tasteValue,
+                    tasteValue: showDayTaste["\(entry.item.id)_\(day)"]?.taste ?? entry.item.tasteValue,
                     episodeCount: entry.episodeCount
                 ))
             }
@@ -419,36 +595,102 @@ actor YearInReviewService {
             releasedTitleIDs.insert(item.persistentModelID)
         }
 
-        let trackedShowIDs = Set(itemByShowID.keys)
+        // Only shows watched this year can feed the review, so scope this fetch
+        // to them instead of loading every episode of every show in the library.
+        let trackedShowIDs = watchedShowIDs
+        struct SeasonCounts {
+            var aired = 0
+            var watchedAired = 0
+        }
+        var completionByMediaID: [String: (completion: Double, aired: Int, watched: Int)] = [:]
         if !trackedShowIDs.isEmpty {
+            let completionState = signposter.beginInterval("completion")
             let showIDOptions = Set(trackedShowIDs.map { $0 as Int? })
             var releaseEpisodeDescriptor = FetchDescriptor<TVEpisode>(
                 predicate: #Predicate { episode in
                     episode.showID != nil && showIDOptions.contains(episode.showID)
                 }
             )
-            releaseEpisodeDescriptor.propertiesToFetch = [\.showID, \.airDate, \.airDateValue]
+            releaseEpisodeDescriptor.propertiesToFetch = [
+                \.showID, \.seasonNumber, \.airDate, \.airDateValue, \.isWatched, \.watchedDate
+            ]
             let releaseEpisodes = (try? modelContext.fetch(releaseEpisodeDescriptor)) ?? []
-            var releasedShowIDs = Set<Int>()
+            // One pass over the episodes: earliest air per show (for "premiered
+            // this year") and aired/watched-aired counts per season (for the
+            // completion credit). The old code filtered the whole array once per
+            // watched show and parsed each air date inside that filter.
+            var earliestAirByShow: [Int: Date] = [:]
+            var airedBySeason: [Int: [Int: SeasonCounts]] = [:]
             for episode in releaseEpisodes {
                 guard let showID = episode.showID,
-                      let airDate = episode.airDateValue ?? DateUtils.parseDate(episode.airDate),
-                      calendar.component(.year, from: airDate) == year else { continue }
-                releasedShowIDs.insert(showID)
+                      let airDate = episode.airDateValue ?? DateUtils.parseDate(episode.airDate) else { continue }
+                if earliestAirByShow[showID].map({ airDate < $0 }) ?? true {
+                    earliestAirByShow[showID] = airDate
+                }
+                guard airDate <= cutoff else { continue }
+                var counts = airedBySeason[showID]?[episode.seasonNumber] ?? SeasonCounts()
+                counts.aired += 1
+                if episode.isWatched, episode.watchedDate == nil || episode.watchedDate! <= cutoff {
+                    counts.watchedAired += 1
+                }
+                airedBySeason[showID, default: [:]][episode.seasonNumber] = counts
             }
-            for showID in releasedShowIDs {
+
+            // Share candidates are for shows that PREMIERED in the review
+            // year, not established shows that merely aired a new season.
+            for (showID, firstAir) in earliestAirByShow where calendar.component(.year, from: firstAir) == year {
                 if let item = itemByShowID[showID] {
                     releasedTitleIDs.insert(item.persistentModelID)
                 }
             }
+            // Fallback for shows with no episode rows.
+            for showID in trackedShowIDs where earliestAirByShow[showID] == nil {
+                guard let item = itemByShowID[showID],
+                      let releaseDate = item.releaseDate,
+                      calendar.component(.year, from: releaseDate) == year else { continue }
+                releasedTitleIDs.insert(item.persistentModelID)
+            }
+
+            // Completion is only read for titles that can appear on the share
+            // card (watched and released this year), so skip the rest.
+            let releasedMediaIDs = Set(
+                titlesByDay.values.flatMap { $0 }
+                    .filter { releasedTitleIDs.contains($0.id) }
+                    .map(\.mediaID)
+            )
+            for (mediaID, acc) in patternAcc where releasedMediaIDs.contains(mediaID) {
+                guard let season = acc.latestSeason,
+                      let showID = Int(mediaID.split(separator: "_").last ?? "") else { continue }
+                let counts = airedBySeason[showID]?[season] ?? SeasonCounts()
+                let completion = counts.aired == 0 ? 1.0 : Double(counts.watchedAired) / Double(counts.aired)
+                completionByMediaID[mediaID] = (completion, counts.aired, counts.watchedAired)
+            }
+            signposter.endInterval("completion", completionState)
         }
         let busiestDay = activity.max { $0.value.minutes < $1.value.minutes }.map { ($0.key, $0.value.minutes) }
+        let titleWatchPatterns = Dictionary(uniqueKeysWithValues: patternAcc.map { mediaID, acc in
+            let completion = completionByMediaID[mediaID]
+            return (mediaID, YearTitleWatchPattern(
+                episodeCount: acc.episodes,
+                distinctDays: acc.days.count,
+                distinctWeeks: acc.weeks.count,
+                maxEpisodesInDay: acc.perDay.values.max() ?? 0,
+                immediateCount: acc.immediate,
+                withinWeekCount: acc.withinWeek,
+                lastWatched: acc.lastWatched,
+                completion: completion?.completion ?? 1.0,
+                airedEpisodeCount: completion?.aired ?? 0,
+                watchedAiredEpisodeCount: completion?.watched ?? 0
+            ))
+        })
 
         let result = YearInReview(
             year: year,
             activityByDay: activity,
             titlesByDay: titlesByDay,
             totalMinutes: activity.values.reduce(0) { $0 + $1.minutes },
+            totalSeriesMinutes: totalSeriesMinutes,
+            totalMovieMinutes: totalMovieMinutes,
             totalEpisodes: totalEpisodes,
             totalMovies: totalMovies,
             totalSeries: watchedTVItems.count,
@@ -457,7 +699,9 @@ actor YearInReviewService {
             totalRewatches: completedRewatchCycles.count,
             titlesRewatched: titlesRewatched,
             rewatchedTitles: rewatchedTitles,
-            releasedTitleIDs: releasedTitleIDs
+            titleWatchPatterns: titleWatchPatterns,
+            releasedTitleIDs: releasedTitleIDs,
+            releaseDateByMediaID: releaseDateByMediaID
         )
         await YearReviewCache.shared.setReview(result, containerID: containerID, year: year, container: modelContext.container)
         return result

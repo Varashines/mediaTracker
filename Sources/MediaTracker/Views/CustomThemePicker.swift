@@ -17,7 +17,7 @@ private struct SegmentPicker: View {
                 let isHovered = hoveredTag == option.id
 
                 Button {
-                    withAnimation(AppTheme.Animation.springSnappy) {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                         onSelect(option.id)
                     }
                 } label: {
@@ -43,10 +43,14 @@ private struct SegmentPicker: View {
                         }
                     }
                     .contentShape(Rectangle())
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -AppTheme.Spacing.tiny)
                 }
                 .buttonStyle(.plain)
+                .accessibilityAddTraits(isSelected ? .isSelected : [])
                 .onHover { hovering in
-                    withAnimation(AppTheme.Animation.easeInOut) {
+                    AppTheme.Animation.with(AppTheme.Animation.easeInOut) {
                         hoveredTag = hovering ? option.id : nil
                     }
                 }

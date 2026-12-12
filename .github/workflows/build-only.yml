@@ -131,6 +131,9 @@ jobs:
           cp ".build/${ARCH}-apple-macosx/release/$EXECUTABLE_NAME" "$MACOS_DIR/"
           cp AppIcon.icns "$RESOURCES_DIR/"
 
+          # Strip local/debug symbols from the shipped copy, then sign below.
+          strip -x "$APP_BUNDLE/Contents/MacOS/$EXECUTABLE_NAME"
+
           cat > "$CONTENTS_DIR/Info.plist" <<EOF
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

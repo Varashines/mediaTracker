@@ -50,7 +50,7 @@ struct DiscoveryCard: View {
         .if(!AppThemeCoordinator.isReducingVisualEffects) { view in
             view.scaleEffect(isHovered ? 1.02 : 1.0)
                 .shadow(color: isHovered ? themeColor.opacity(colorScheme == .dark ? 0.12 : 0.15) : .clear, radius: isHovered ? 8 : 0, y: isHovered ? 4 : 0)
-                .animation(AppTheme.Animation.springSnappy, value: isHovered)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         }
         .onHover { isHovered = $0 }
         .accessibilityLabel("\(node.name), \(node.count) items")

@@ -15,7 +15,7 @@ final class ImageCacheLoadTests: MTTestCase {
         return URLSession(configuration: config)
     }
 
-    private func pngData() -> Data {
+    nonisolated private func pngData() -> Data {
         let space = CGColorSpaceCreateDeviceRGB()
         guard let ctx = CGContext(
             data: nil,
@@ -38,7 +38,7 @@ final class ImageCacheLoadTests: MTTestCase {
         """.utf8)
     }
 
-    private func response(_ url: URL, status: Int = 200, type: String = "image/png") -> HTTPURLResponse {
+    nonisolated private func response(_ url: URL, status: Int = 200, type: String = "image/png") -> HTTPURLResponse {
         HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type])!
     }
 
@@ -118,6 +118,53 @@ final class ImageCacheLoadTests: MTTestCase {
             ImageCache.shared.checkMemoryCache(forKey: url.absoluteString, targetSize: target),
             "the decode must still be cached for the next caller"
         )
+    }
+
+    // MARK: - Prewarming
+
+    func testPrewarmSessionDoesNotCancelSiblingBatches() async throws {
+        let session = makeSession()
+        ImageCache.shared.configureForTesting(session: session)
+        let urls = (1...3).map { URL(string: "https://example.test/prewarm-\($0).png")! }
+        let allRequested = expectation(description: "all sibling prewarm batches requested")
+        let lock = NSLock()
+        var requestedURLs: [URL] = []
+        MockURLProtocol.requestHandler = { request in
+            let url = request.url!
+            lock.lock()
+            requestedURLs.append(url)
+            let requestCount = requestedURLs.count
+            lock.unlock()
+            if requestCount == urls.count { allRequested.fulfill() }
+            return (self.response(url), self.pngData())
+        }
+
+        let prewarmSession = ImageCache.shared.beginPrewarmSession(scope: .libraryViewport)
+        for url in urls {
+            ImageCache.shared.prewarmImages(
+                urls: [url],
+                targetSize: target,
+                priority: .low,
+                session: prewarmSession
+            )
+        }
+        await fulfillment(of: [allRequested], timeout: 2)
+
+        for _ in 0..<100 where urls.contains(where: {
+            ImageCache.shared.checkMemoryCache(forKey: $0.absoluteString, targetSize: target) == nil
+        }) {
+            try await Task.sleep(nanoseconds: 10_000_000)
+        }
+
+        lock.withLock {
+            XCTAssertEqual(Set(requestedURLs), Set(urls))
+        }
+        for url in urls {
+            XCTAssertNotNil(
+                ImageCache.shared.checkMemoryCache(forKey: url.absoluteString, targetSize: target),
+                "a later sibling batch must not cancel \(url.lastPathComponent)"
+            )
+        }
     }
 
     // MARK: - Eviction

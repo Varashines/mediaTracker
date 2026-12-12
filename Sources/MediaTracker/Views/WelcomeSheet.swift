@@ -74,7 +74,7 @@ struct WelcomeSheet: View {
                 .scaleEffect(isPrimaryHovered ? 1.03 : 1.0)
                 .shadow(color: .black.opacity(isPrimaryHovered ? 0.15 : 0), radius: 8, y: isPrimaryHovered ? 4 : 0)
                 .onHover { hovering in
-                    withAnimation(AppTheme.Animation.springSnappy) { isPrimaryHovered = hovering }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { isPrimaryHovered = hovering }
                 }
                 .accessibilityLabel("Get Free TMDB API Key")
 
@@ -100,7 +100,7 @@ struct WelcomeSheet: View {
                 .buttonStyle(.plain)
                 .scaleEffect(isSecondaryHovered ? 1.02 : 1.0)
                 .onHover { hovering in
-                    withAnimation(AppTheme.Animation.springSnappy) { isSecondaryHovered = hovering }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { isSecondaryHovered = hovering }
                 }
                 .accessibilityLabel("I already have a key, I will add it later in Settings")
 
@@ -127,7 +127,7 @@ struct WelcomeSheet: View {
                 .buttonStyle(.plain)
                 .scaleEffect(isImportHovered ? 1.02 : 1.0)
                 .onHover { hovering in
-                    withAnimation(AppTheme.Animation.springSnappy) { isImportHovered = hovering }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { isImportHovered = hovering }
                 }
                 .accessibilityLabel("Import from Backup")
 
@@ -149,7 +149,7 @@ struct WelcomeSheet: View {
                 .buttonStyle(.plain)
                 .scaleEffect(isEmptyHovered ? 1.02 : 1.0)
                 .onHover { hovering in
-                    withAnimation(AppTheme.Animation.springSnappy) { isEmptyHovered = hovering }
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { isEmptyHovered = hovering }
                 }
                 .accessibilityLabel("Start with empty library")
             }
@@ -173,10 +173,10 @@ struct WelcomeSheet: View {
                 .allowsHitTesting(false)
         }
         .onAppear {
-            withAnimation(AppTheme.Animation.springGentle.delay(0.1)) { showIcon = true }
-            withAnimation(AppTheme.Animation.springGentle.delay(0.25)) { showTitle = true }
-            withAnimation(AppTheme.Animation.springGentle.delay(0.4)) { showDescription = true }
-            withAnimation(AppTheme.Animation.springGentle.delay(0.55)) { showButtons = true }
+            AppTheme.Animation.with(AppTheme.Animation.springGentle.delay(0.1)) { showIcon = true }
+            AppTheme.Animation.with(AppTheme.Animation.springGentle.delay(0.25)) { showTitle = true }
+            AppTheme.Animation.with(AppTheme.Animation.springGentle.delay(0.4)) { showDescription = true }
+            AppTheme.Animation.with(AppTheme.Animation.springGentle.delay(0.55)) { showButtons = true }
         }
     }
 }

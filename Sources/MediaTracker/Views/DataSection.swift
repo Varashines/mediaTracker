@@ -30,12 +30,12 @@ struct DataSection: View {
 
     private var dateRepairSubtitle: String {
         if backgroundManager.isRepairingMissingDates {
-            return "Checking titles and episodes for missing dates…"
+            return "Checking titles for missing or stale dates…"
         }
         if let summary = backgroundManager.lastDateRepairSummary {
             return summary
         }
-        return "Repair titles and episodes without dates"
+        return "Repair missing or stale release and episode dates"
     }
 
     private var backgroundManager: BackgroundTaskManager {
@@ -49,16 +49,21 @@ struct DataSection: View {
                     SettingsRow(title: "Export Library", subtitle: "Save a JSON backup of your collection", showDivider: true) {
                         SettingsButton(title: "Export") {
                             let container = modelContext.container
-                            Task {
-                                let context = ModelContext(container)
-                                let descriptor = FetchDescriptor<MediaItem>(sortBy: [SortDescriptor(\.title)])
+                            Task.detached(priority: .utility) {
                                 do {
+                                    let context = ModelContext(container)
+                                    let descriptor = FetchDescriptor<MediaItem>(sortBy: [SortDescriptor(\.title)])
                                     let items = try context.fetch(descriptor)
-                                    let exportItems = LibraryImportExportService.shared.prepareExportData(items: items, context: context)
-                                    exportData = exportItems
-                                    showExportDialog = true
+                                    let backup = LibraryBackupBuilder.build(items: items, context: context)
+                                    let exportData = try LibraryBackupBuilder.encode(backup, prettyPrinted: true)
+                                    await MainActor.run {
+                                        self.exportData = exportData
+                                        self.showExportDialog = true
+                                    }
                                 } catch {
-                                    AppErrorState.shared.surfaceError("Export failed: \(error.localizedDescription)")
+                                    await MainActor.run {
+                                        AppErrorState.shared.surfaceError("Export failed: \(error.localizedDescription)")
+                                    }
                                 }
                             }
                         }

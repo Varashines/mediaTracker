@@ -181,6 +181,58 @@ final class NetworkingTests: MTTestCase {
         XCTAssertEqual(details.genres, ["Drama"])
     }
 
+    func testForceMovieDetailsBypassesURLCache() async throws {
+        let json = """
+        {"id": 901, "runtime": 120, "genres": [], "poster_path": "/poster.jpg"}
+        """
+        var policies: [URLRequest.CachePolicy] = []
+        MockURLProtocol.requestHandler = { request in
+            policies.append(request.cachePolicy)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, json.data(using: .utf8))
+        }
+
+        let client = APIClient(testing: mockSession)
+        _ = try await client.fetchMovieDetails(tmdbID: 901, force: true)
+
+        XCTAssertEqual(policies, [.reloadIgnoringLocalCacheData])
+    }
+
+    func testForceTVDetailsBypassesURLCache() async throws {
+        let json = """
+        {"id": 902, "status": "Returning Series", "genres": [], "poster_path": "/poster.jpg"}
+        """
+        var policies: [URLRequest.CachePolicy] = []
+        MockURLProtocol.requestHandler = { request in
+            policies.append(request.cachePolicy)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, json.data(using: .utf8))
+        }
+
+        let client = APIClient(testing: mockSession)
+        _ = try await client.fetchTVDetails(tmdbID: 902, force: true)
+
+        XCTAssertEqual(policies, [.reloadIgnoringLocalCacheData])
+    }
+
+    func testForceImageFetchBypassesURLCache() async throws {
+        let json = """
+        {"posters": [{"file_path": "/poster.jpg", "width": 500, "height": 750, "vote_average": 5}], "logos": []}
+        """
+        var policies: [URLRequest.CachePolicy] = []
+        MockURLProtocol.requestHandler = { request in
+            policies.append(request.cachePolicy)
+            let response = HTTPURLResponse(url: request.url!, statusCode: 200, httpVersion: nil, headerFields: nil)!
+            return (response, json.data(using: .utf8))
+        }
+
+        let client = APIClient(testing: mockSession)
+        let posters = try await client.fetchMoviePosters(tmdbID: 903, force: true)
+
+        XCTAssertEqual(posters.first, "https://image.tmdb.org/t/p/w780/poster.jpg")
+        XCTAssertEqual(policies, [.reloadIgnoringLocalCacheData])
+    }
+
     func testRateLimitRetry() async throws {
         var callCount = 0
         let json = """

@@ -44,8 +44,10 @@ struct OverviewSection: View {
                             .foregroundStyle(isHovering ? .primary : .secondary)
                     }
                     .buttonStyle(.plain)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+                    .padding(.vertical, -AppTheme.Spacing.medium)
                     .accessibilityLabel("About this title")
-                    .contentShape(Circle())
                     .help("More about this title")
                 }
             }

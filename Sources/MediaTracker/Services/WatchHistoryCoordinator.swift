@@ -279,11 +279,21 @@ enum WatchHistoryCoordinator {
         // The same-watch rule bounds it, because a rewatch is a later cycle by design: only an
         // event for the same episode at the same time counts as already recorded. SwiftData cannot
         // call a function inside `#Predicate`, so the title's live events are fetched and compared
-        // here instead.
+        // here instead. The predicate still prefilters to the window `isSameWatch` can match
+        // (12h clock skew, or the same UTC day) so a long-lived title does not load its whole
+        // ledger on every mark.
         let canonicalEpisodeID = EpisodeIdentifier.canonical(episodeID)
+        let prefilterWindow = SyncTimestamps.sameWatchWindow + TimeInterval.secondsInDay
+        let lowerBound = watchedAt.addingTimeInterval(-prefilterWindow)
+        let upperBound = watchedAt.addingTimeInterval(prefilterWindow)
         let liveEvents = (try? context.fetch(
             FetchDescriptor<WatchEvent>(
-                predicate: #Predicate { $0.mediaID == mediaID && $0.voidedAt == nil }
+                predicate: #Predicate { event in
+                    event.mediaID == mediaID
+                        && event.voidedAt == nil
+                        && event.watchedAt >= lowerBound
+                        && event.watchedAt <= upperBound
+                }
             )
         )) ?? []
         let activeEvent = liveEvents.first {
@@ -346,9 +356,28 @@ enum WatchHistoryCoordinator {
         // record one episode in two cycles. The same-watch test is applied per mutation, so a
         // rewatch in a later cycle still records.
         let mutEpisodeIDs = Set(mutations.map { EpisodeIdentifier.canonical($0.episodeID) ?? $0.episodeID })
+        // One representative mutation per episode key, first wins, preserving the
+        // old `mutations.first(where:)` semantics without rescanning the array for
+        // every event (a bulk mark could be hundreds of mutations).
+        var mutationByEpisodeID: [String: (episodeID: String, watchedAt: Date, runtimeMinutes: Int?, isWatched: Bool)] = [:]
+        for mut in mutations {
+            let key = EpisodeIdentifier.canonical(mut.episodeID) ?? mut.episodeID
+            if mutationByEpisodeID[key] == nil { mutationByEpisodeID[key] = mut }
+        }
+        // Same prefilter as `recordEpisodeMutation`: a batch can span days, so
+        // bound the fetch by the batch's own range instead of loading the
+        // title's entire ledger.
+        let prefilterWindow = SyncTimestamps.sameWatchWindow + TimeInterval.secondsInDay
+        let earliest = mutations.map(\.watchedAt).min() ?? Date()
+        let latest = mutations.map(\.watchedAt).max() ?? earliest
+        let lowerBound = earliest.addingTimeInterval(-prefilterWindow)
+        let upperBound = latest.addingTimeInterval(prefilterWindow)
         let existingEvents = (try? context.fetch(
             FetchDescriptor<WatchEvent>(predicate: #Predicate { event in
-                event.mediaID == mediaID && event.voidedAt == nil
+                event.mediaID == mediaID
+                    && event.voidedAt == nil
+                    && event.watchedAt >= lowerBound
+                    && event.watchedAt <= upperBound
             })
         )) ?? []
 
@@ -357,9 +386,7 @@ enum WatchHistoryCoordinator {
             guard let epID = event.episodeID else { continue }
             let key = EpisodeIdentifier.canonical(epID) ?? epID
             guard mutEpisodeIDs.contains(key) else { continue }
-            guard let mut = mutations.first(where: {
-                (EpisodeIdentifier.canonical($0.episodeID) ?? $0.episodeID) == key
-            }) else { continue }
+            guard let mut = mutationByEpisodeID[key] else { continue }
             if SyncTimestamps.isSameWatch(event.watchedAt, mut.watchedAt) {
                 activeEventsByEpisodeID[key] = event
             }

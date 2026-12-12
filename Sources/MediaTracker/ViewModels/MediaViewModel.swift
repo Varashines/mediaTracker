@@ -91,8 +91,16 @@ class MediaViewModel {
         }
     }
 
-    func fetchRecommendationsIfNeeded(actor: MediaFilterActor, forceRefresh: Bool = false) {
-        if !forceRefresh {
+    func fetchRecommendationsIfNeeded(
+        actor: MediaFilterActor,
+        forceRefresh: Bool = false,
+        reloadExisting: Bool = false
+    ) {
+        if reloadExisting {
+            // A background recompute has just refreshed the in-memory picks.
+            // Re-read them even though the visible row is already populated.
+            guard recommendationsTask == nil else { return }
+        } else if !forceRefresh {
             guard display.recommendations.isEmpty else {
                 display.recommendationsFetched = true
                 return
@@ -112,9 +120,10 @@ class MediaViewModel {
                 self.recommendationsTask = nil
                 self.display.recommendations = recs
                 self.display.recommendationsFetched = true
-                ImageCache.shared.prewarmImages(recs, limit: 6, targetSize: .thumbSmall, priority: .low)
+                let session = ImageCache.shared.beginPrewarmSession(scope: .recommendations)
+                ImageCache.shared.prewarmImages(recs, limit: 6, targetSize: .thumbSmall, priority: .low, session: session)
                 let backdrops = recs.prefix(6).compactMap(\.cardBackdropURL).compactMap(URL.init(string:))
-                ImageCache.shared.prewarmImages(urls: backdrops, targetSize: .backdropCompact, priority: .low)
+                ImageCache.shared.prewarmImages(urls: backdrops, targetSize: .backdropCompact, priority: .low, session: session)
             }
         }
     }
@@ -124,7 +133,7 @@ class MediaViewModel {
     func fetchPickOfTheDayIfNeeded(actor: MediaFilterActor) {
         guard display.pickOfTheDay.isEmpty, pickOfTheDayTask == nil else { return }
         pickOfTheDayTask = Task { [weak self] in
-            let picks = await actor.fetchPickOfTheDay()
+            let picks = (try? await actor.fetchPickOfTheDay()) ?? []
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 self?.display.pickOfTheDay = picks
@@ -136,7 +145,9 @@ class MediaViewModel {
     func purgeSleepCache() {
         pickOfTheDayTask?.cancel()
         pickOfTheDayTask = nil
-        display.purgeAll()
+        // Keep lightweight value snapshots so wake-up never reveals a false
+        // empty Home/library while the refresh is in flight. Expensive image,
+        // network, filter, and derived-stat caches are cleared by ContentView.
         discovery.purgeAll()
         ImageCache.shared.cancelPrewarming()
     }

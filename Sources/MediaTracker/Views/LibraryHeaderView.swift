@@ -21,7 +21,7 @@ struct LibraryHeaderView: View {
                     .padding(.leading, AppTheme.Spacing.tiny)
 
                     Button {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             onNetworkSelected([])
                         }
                     } label: {

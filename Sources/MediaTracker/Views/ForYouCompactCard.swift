@@ -4,6 +4,7 @@ struct ForYouCompactCard: View, Equatable {
     let metadata: MediaThumbnailMetadata
     var staggerIndex: Int? = nil
     @Environment(\.isFastScrolling) private var isFastScrolling
+    @Environment(\.colorScheme) private var colorScheme
     @State private var isHovered = false
     @State private var hasAppeared = false
 
@@ -18,7 +19,7 @@ struct ForYouCompactCard: View, Equatable {
     private let posterCornerRadius: CGFloat = AppTheme.Radius.small
     private let posterPadding: CGFloat = 14
     @State private var isLogoLight = false
-    @AppStorage("use_title_logos") private var useTitleLogos = true
+    @AppStorage(AppPreference.useTitleLogos.rawValue) private var useTitleLogos = true
 
     var body: some View {
         ZStack(alignment: .leading) {
@@ -58,7 +59,11 @@ struct ForYouCompactCard: View, Equatable {
                         .padding(.vertical, 5)
                         .background {
                             Capsule()
-                                .fill(.ultraThinMaterial)
+                                .fill(
+                                    AppThemeCoordinator.isReducingVisualEffects
+                                        ? AnyShapeStyle(AppTheme.Colors.cardFill(for: colorScheme))
+                                        : AnyShapeStyle(.ultraThinMaterial)
+                                )
                                 .overlay {
                                     Capsule()
                                         .fill(accent.opacity(0.18))

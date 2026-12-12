@@ -92,15 +92,21 @@ final class TVShowDetails {
             // TMDB announces episodes TVMaze has not scheduled yet, and the union leaves them in
             // the list while the count that aired is TVMaze's. So there the stored count wins.
             let isThai = item?.cachedLanguage == "th"
-            season.totalEpisodesCount = if isThai && season.episodeCount > 0 {
+            let seasonTotal = if isThai && season.episodeCount > 0 {
                 season.episodeCount
             } else {
                 max(season.episodeCount, seasonEpisodes.count)
             }
+            // Only touch the row when the value changed. Unconditional writes
+            // dirtied every season on every recount, so one episode mark rewrote
+            // the whole show at save time.
+            if season.totalEpisodesCount != seasonTotal {
+                season.totalEpisodesCount = seasonTotal
+            }
 
             // Standard progress calculations usually exclude Specials (Season 0)
             if season.seasonNumber > 0 {
-                total += season.totalEpisodesCount
+                total += seasonTotal
                 
                 for ep in sortedEpisodes {
                     if ep.isWatched {
@@ -126,15 +132,24 @@ final class TVShowDetails {
                     seasonWatched += 1
                 }
             }
-            season.watchedEpisodesCount = seasonWatched
+            if season.watchedEpisodesCount != seasonWatched {
+                season.watchedEpisodesCount = seasonWatched
+            }
         }
         
         let remaining = max(0, aired - watched)
         
-        // Update denormalized properties
-        self.totalEpisodesCount = total
-        self.watchedEpisodesCount = watched
-        self.remainingEpisodesCount = remaining
+        // Update denormalized properties, but only when they changed: assigning
+        // an identical value still marks the model dirty.
+        if self.totalEpisodesCount != total {
+            self.totalEpisodesCount = total
+        }
+        if self.watchedEpisodesCount != watched {
+            self.watchedEpisodesCount = watched
+        }
+        if self.remainingEpisodesCount != remaining {
+            self.remainingEpisodesCount = remaining
+        }
         
         return TVProgressResult(
             totalCount: total,
@@ -251,17 +266,101 @@ final class TVShowDetails {
         return upcoming.min { $0.air < $1.air }?.episode
     }
 
+    /// Earliest episode airing today or later across regular seasons. Used by the
+    /// refresh/repair paths to rebuild the show-level next snapshot from the
+    /// episode catalog when a provider has no usable date.
+    func futureAiringEpisode(now: Date = Date(), calendar: Calendar = .current) -> AiringEpisode? {
+        let start = calendar.startOfDay(for: now)
+        var earliest: AiringEpisode?
+        for season in seasons.liveModels where season.seasonNumber > 0 {
+            for episode in season.episodes.liveModels {
+                guard let air = episode.airDateAsDate, air >= start else { continue }
+                if let current = earliest, current.date <= air { continue }
+                earliest = AiringEpisode(
+                    date: air,
+                    season: season.seasonNumber,
+                    number: episode.episodeNumber
+                )
+            }
+        }
+        return earliest
+    }
+
+    /// Season 1, episode 1 only. This is the series premiere, not the earliest
+    /// episode currently loaded for a returning show.
+    var seriesPremiereEpisodeDate: Date? {
+        seasons.liveModels
+            .first { $0.seasonNumber == 1 }?
+            .episodes.liveModels
+            .first { $0.episodeNumber == 1 }?
+            .airDateAsDate
+    }
+
+    /// Rebuild the show-level next snapshot from the local episode catalog.
+    /// `clearOnlyIfPast` preserves a still-future provider date when the local
+    /// catalog is incomplete or has not loaded the next season yet.
+    @discardableResult
+    func applyNextEpisodeFromCatalog(
+        now: Date = Date(),
+        clearOnlyIfPast: Bool = true,
+        calendar: Calendar = .current
+    ) -> Bool {
+        if let next = futureAiringEpisode(now: now, calendar: calendar) {
+            var changed = false
+            if nextEpisodeDate != next.date {
+                nextEpisodeDate = next.date
+                changed = true
+            }
+            if nextSeasonNumber != next.season {
+                nextSeasonNumber = next.season
+                changed = true
+            }
+            if nextEpisodeNumber != next.number {
+                nextEpisodeNumber = next.number
+                changed = true
+            }
+            return changed
+        }
+
+        guard let existing = nextEpisodeDate else { return false }
+        let existingDay = calendar.startOfDay(for: existing)
+        let today = calendar.startOfDay(for: now)
+        guard !clearOnlyIfPast || existingDay < today else { return false }
+
+        nextEpisodeDate = nil
+        nextSeasonNumber = nil
+        nextEpisodeNumber = nil
+        return true
+    }
+
     /// The next episode to mark watched, in season/episode order, regardless of
     /// whether it has aired. This is the in-app rule (detail-view spacebar and
     /// context menu), exposed so notification actions resolve their target the
     /// same way instead of trusting the season/episode numbers in the payload.
     func nextUnwatchedEpisode() -> TVEpisode? {
-        seasons.liveModels
-            .filter { $0.seasonNumber > 0 }
-            .sorted { $0.seasonNumber < $1.seasonNumber }
-            .flatMap { $0.episodes.liveModels }
-            .sorted { $0.episodeNumber < $1.episodeNumber }
-            .first { !$0.isWatched }
+        for season in seasons.liveModels
+            .filter({ $0.seasonNumber > 0 })
+            .sorted(by: { $0.seasonNumber < $1.seasonNumber }) {
+            let episodes = season.episodes.liveModels
+                .sorted { $0.episodeNumber < $1.episodeNumber }
+
+            // A season with a known length but no rows is not "watched"; it is
+            // unknown. Stopping here lets TrackingCommands load it instead of
+            // silently jumping to an episode in a later season.
+            if episodes.isEmpty {
+                if season.episodeCount > 0 { return nil }
+                continue
+            }
+
+            if let next = episodes.first(where: { !$0.isWatched }) {
+                return next
+            }
+
+            // All loaded rows are watched, but the season declared more than were
+            // fetched. Stop rather than treating a partially synced season as done.
+            if episodes.count < season.episodeCount { return nil }
+        }
+        return nil
     }
 
     /// The soonest season whose last episode is still unwatched and airs within

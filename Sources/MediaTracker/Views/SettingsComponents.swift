@@ -67,7 +67,7 @@ struct SegmentedPillControl<Option: Hashable, Label: View>: View {
                     if AppThemeCoordinator.isReducingVisualEffects {
                         selection = option
                     } else {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             selection = option
                         }
                     }
@@ -95,10 +95,13 @@ struct SegmentedPillControl<Option: Hashable, Label: View>: View {
                             }
                         }
                         .contentShape(Capsule())
+                        .frame(minWidth: 44, minHeight: 44)
+                        .contentShape(Rectangle())
+                        .padding(.vertical, -AppTheme.Spacing.compact)
                 }
                 .buttonStyle(.plain)
                 .onHover { hovering in
-                    withAnimation(AppTheme.Animation.microInteraction) {
+                    AppTheme.Animation.with(AppTheme.Animation.microInteraction) {
                         hoveredOption = hovering ? option : nil
                     }
                 }
@@ -172,6 +175,10 @@ struct SettingsToggleRow: View {
                 .toggleStyle(.switch)
                 .controlSize(.small)
                 .labelsHidden()
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .padding(.vertical, -AppTheme.Spacing.compact)
+                .accessibilityLabel(title)
         }
     }
 }
@@ -248,6 +255,9 @@ struct SettingsButton: View {
                 .contentShape(RoundedRectangle(cornerRadius: AppTheme.Radius.small))
                 .scaleEffect(isHovered ? 1.02 : 1.0)
                 .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+                .padding(.vertical, -AppTheme.Spacing.small)
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }

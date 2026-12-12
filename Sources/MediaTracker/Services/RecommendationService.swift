@@ -19,7 +19,7 @@ enum RecommendationService {
     private static let thirtyDays: TimeInterval = 30 * 24 * 3600
 
     static var currentProvider: RecommendationProvider {
-        let raw = UserDefaults.standard.string(forKey: UserDefaultsKeys.recommendationSource.rawValue) ?? "tmdb"
+        let raw = PreferenceStore.shared.string(AppPreference.recommendationSource)
         return RecommendationProvider(rawValue: raw) ?? .tmdb
     }
 

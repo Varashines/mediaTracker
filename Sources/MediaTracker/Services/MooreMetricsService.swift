@@ -73,7 +73,7 @@ class MooreMetricsService {
     private var cache: [String: (data: [MooreMetricsRecommendation], timestamp: Date)] = [:]
 
     private var cacheTTL: TimeInterval {
-        UserDefaults.standard.bool(forKey: UserDefaultsKeys.mmDebugMode.rawValue) ? 30 : .secondsInDay
+        PreferenceStore.shared.bool(AppPreference.mooreMetricsDebugMode) ? 30 : .secondsInDay
     }
 
     private var characteristicsCache: [String: [CharacteristicInfo]] = [:]

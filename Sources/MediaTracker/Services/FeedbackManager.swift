@@ -24,8 +24,8 @@ class FeedbackManager {
     }
     
     func trigger(_ type: FeedbackType) {
-        let hapticsEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.hapticsEnabled.rawValue) as? Bool ?? true
-        let audioEnabled = UserDefaults.standard.object(forKey: UserDefaultsKeys.audioEnabled.rawValue) as? Bool ?? true
+        let hapticsEnabled = PreferenceStore.shared.bool(AppPreference.hapticsEnabled)
+        let audioEnabled = PreferenceStore.shared.bool(AppPreference.audioEnabled)
 
         // Hybrid: also bump declarative trigger for Views observing HapticTrigger.
         // Views on MainActor will render sensoryFeedback; background callers keep NSHaptic.

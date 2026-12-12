@@ -95,8 +95,11 @@ struct PosterView: View {
                         .accessibilityLabel("Choose image")
                         .contentShape(Rectangle())
                         .help("Change poster")
-                        .opacity((isHovering || showPicker) ? 1 : 0)
-                        .scaleEffect((isHovering || showPicker) ? 1 : 0.85)
+                        // Keep the control discoverable without requiring a mouse.
+                        // It was invisible until hover, so keyboard and VoiceOver
+                        // users could not find the poster picker at all.
+                        .opacity((isHovering || showPicker) ? 1 : 0.55)
+                        .scaleEffect((isHovering || showPicker) ? 1 : 0.92)
                         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.fade), value: isHovering || showPicker)
                         .padding(10)
                         .popover(isPresented: $showPicker) {
@@ -124,14 +127,19 @@ struct PosterView: View {
             .contentShape(Rectangle())
             .compositingGroupIfNeeded()
             .onHover { hovering in
-                // Options load lazily, and the button stays hidden until they are
-                // known — so hovering the poster is what kicks the load off. A title
-                // with a single poster never shows the icon, because there is no
-                // choice to offer.
                 if hovering { onRequestPosterOptions?() }
                 AppTheme.Animation.with(AppTheme.Animation.fade) {
                     isHovering = hovering
                 }
+            }
+            // Hover is an accelerant, not the only way to discover that artwork can
+            // be changed. Prefetch after the detail content has settled so the
+            // first paint is not competing with the /images request, while still
+            // making the control available to keyboard and VoiceOver users.
+            .task {
+                try? await Task.sleep(nanoseconds: 750_000_000)
+                guard !Task.isCancelled else { return }
+                onRequestPosterOptions?()
             }
         }
     }
@@ -168,9 +176,10 @@ private struct PosterPickerGrid: View {
 
             ScrollView {
                 LazyVGrid(columns: columns, spacing: 10) {
-                    ForEach(options, id: \.self) { urlString in
+                    ForEach(Array(options.enumerated()), id: \.element) { index, urlString in
                         PosterThumbnail(
                             urlString: urlString,
+                            optionNumber: index + 1,
                             isSelected: urlString == currentURL,
                             size: thumbnailSize,
                             onSelect: { onSelect(urlString) }
@@ -215,6 +224,7 @@ private struct PosterPickerGrid: View {
 
 private struct PosterThumbnail: View {
     let urlString: String
+    let optionNumber: Int
     let isSelected: Bool
     let size: CGSize
     let onSelect: () -> Void
@@ -223,59 +233,66 @@ private struct PosterThumbnail: View {
 
     var body: some View {
         if let url = URL(string: urlString) {
-            CachedImage(url: url, targetSize: .thumbTiny, priority: .low) { _ in
-            } placeholder: {
-                RoundedRectangle(cornerRadius: 8)
-                    .fill(Color.secondary.opacity(0.06))
-            }
-            .aspectRatio(contentMode: .fill)
-            .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
-            .shadow(color: .black.opacity(isHovered ? 0.25 : (isSelected ? 0.15 : 0)), radius: isHovered ? 8 : (isSelected ? 4 : 0), y: isHovered ? 4 : (isSelected ? 2 : 0))
-            .overlay(alignment: .bottomTrailing) {
-                if isSelected {
-                    ZStack {
-                        Circle()
-                            .fill(AppTheme.Colors.accent)
-                            .frame(width: 22, height: 22)
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 11, weight: .bold))
-                            .foregroundStyle(AppTheme.Colors.accent.readableForeground)
-                    }
-                    .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
-                    .padding(6)
-                    .transition(.scale.combined(with: .opacity))
+            Button(action: selectPoster) {
+                CachedImage(url: url, targetSize: .thumbTiny, priority: .low) { _ in
+                } placeholder: {
+                    RoundedRectangle(cornerRadius: 8)
+                        .fill(Color.secondary.opacity(0.06))
                 }
+                .aspectRatio(contentMode: .fill)
+                .frame(width: size.width, height: size.height)
+                .clipShape(RoundedRectangle(cornerRadius: 8))
+                .shadow(color: .black.opacity(isHovered ? 0.25 : (isSelected ? 0.15 : 0)), radius: isHovered ? 8 : (isSelected ? 4 : 0), y: isHovered ? 4 : (isSelected ? 2 : 0))
+                .overlay(alignment: .bottomTrailing) {
+                    if isSelected {
+                        ZStack {
+                            Circle()
+                                .fill(AppTheme.Colors.accent)
+                                .frame(width: 22, height: 22)
+                            Image(systemName: "checkmark")
+                                .font(.system(size: 11, weight: .bold))
+                                .foregroundStyle(AppTheme.Colors.accent.readableForeground)
+                        }
+                        .shadow(color: .black.opacity(0.3), radius: 3, y: 1)
+                        .padding(6)
+                        .transition(.scale.combined(with: .opacity))
+                    }
+                }
+                .overlay(
+                    RoundedRectangle(cornerRadius: 8)
+                        .stroke(
+                            isSelected ? AppTheme.Colors.accent : (isHovered ? Color.secondary.opacity(0.35) : Color.primary.opacity(0.08)),
+                            lineWidth: isSelected ? 2 : 0.8
+                        )
+                )
+                .if(!AppThemeCoordinator.isReducingVisualEffects) {
+                    $0.scaleEffect(isHovered ? 1.03 : 1.0)
+                        .scaleEffect(selectionPulse ? 0.92 : 1.0)
+                        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 8))
             }
-            .overlay(
-                RoundedRectangle(cornerRadius: 8)
-                    .stroke(
-                        isSelected ? AppTheme.Colors.accent : (isHovered ? Color.secondary.opacity(0.35) : Color.primary.opacity(0.08)),
-                        lineWidth: isSelected ? 2 : 0.8
-                    )
-            )
-            .if(!AppThemeCoordinator.isReducingVisualEffects) {
-                $0.scaleEffect(isHovered ? 1.03 : 1.0)
-                    .scaleEffect(selectionPulse ? 0.92 : 1.0)
-                    .animation(AppTheme.Animation.springSnappy, value: isHovered)
-            }
+            .buttonStyle(.plain)
             .onHover { hovering in
                 isHovered = hovering
             }
-            .onTapGesture {
-                AppTheme.Animation.with(AppTheme.Animation.press) {
-                    selectionPulse = true
-                }
-                Task { @MainActor in
-                    try? await Task.sleep(nanoseconds: 120_000_000)
-                    guard !Task.isCancelled else { return }
-                    AppTheme.Animation.with(AppTheme.Animation.press) {
-                        selectionPulse = false
-                    }
-                }
-                onSelect()
+            .accessibilityLabel("Poster option \(optionNumber)")
+            .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : [.isButton])
+        }
+    }
+
+    private func selectPoster() {
+        AppTheme.Animation.with(AppTheme.Animation.press) {
+            selectionPulse = true
+        }
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 120_000_000)
+            guard !Task.isCancelled else { return }
+            AppTheme.Animation.with(AppTheme.Animation.press) {
+                selectionPulse = false
             }
         }
+        onSelect()
     }
 }
 

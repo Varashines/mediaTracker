@@ -84,7 +84,7 @@ struct CreateCollectionSheet: View {
                 
                     // Smart Playlist Toggle
                     if editingCollection == nil ? initialIsSmart : isSmart {
-                    Toggle(isOn: $isSmart.animation(AppTheme.Animation.springSnappy)) {
+                    Toggle(isOn: $isSmart.animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy))) {
                         HStack(spacing: 12) {
                             ZStack {
                                 Circle().fill(AppTheme.Colors.accent.opacity(0.12))
@@ -276,7 +276,10 @@ struct CreateCollectionSheet: View {
                                         .rotationEffect(.degrees(expandedRuleIndex == idx ? 180 : 0))
                                 }
                                 .buttonStyle(.plain)
-                                .contentShape(Circle())
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                                .padding(.vertical, -AppTheme.Spacing.medium)
+                                .accessibilityLabel(expandedRuleIndex == idx ? "Collapse \(rule.summaryLabel) rule" : "Expand \(rule.summaryLabel) rule")
                                 .help("Edit rule")
                                 Button {
                                     smartRules.remove(at: idx)
@@ -286,8 +289,10 @@ struct CreateCollectionSheet: View {
                                         .foregroundStyle(.secondary)
                                 }
                                 .buttonStyle(.plain)
-                                .accessibilityLabel("Close")
-                                .contentShape(Circle())
+                                .frame(width: 44, height: 44)
+                                .contentShape(Rectangle())
+                                .padding(.vertical, -AppTheme.Spacing.medium)
+                                .accessibilityLabel("Remove \(rule.summaryLabel)")
                                 .help("Remove rule")
                             }
                             .padding(.horizontal, 12)
@@ -461,6 +466,7 @@ struct RuleEditorRow: View {
                             }
                         }
                     }
+                    .accessibilityAddTraits(selected.contains(option) ? .isSelected : [])
                 }
             } label: {
                 let labelText: String = {
@@ -538,6 +544,7 @@ struct IconPickerGridView: View {
                     .buttonStyle(.plain)
                     .contentShape(Rectangle())
                     .accessibilityLabel(iconName)
+                    .accessibilityAddTraits(selectedIcon == iconName ? .isSelected : [])
                 }
             }
             .padding(.vertical, 4)

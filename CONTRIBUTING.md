@@ -14,10 +14,9 @@ swift test               # run tests (XCTest)
 
 - Run `swift build` and the relevant test class:
   `swift test --filter <TestCase>`.
-- Note: a full-suite test run can hit a known SwiftData in-memory teardown race
-  (`ModelContext.save()` after container dealloc) that crashes the process even
-  though all assertions pass. Run suites in isolation (or `--filter`) when in
-  doubt; it is not a real failure.
+- Run the full suite before merging: `swift test`. The previous SwiftData
+  in-memory teardown race is fixed; do not hide failures with skips. Preserve
+  the container-lifetime safeguards in deferred work and `MTTestCase` cleanup.
 
 ## Conventions
 
@@ -30,7 +29,9 @@ swift test               # run tests (XCTest)
 
 ## Branch naming
 
-`<topic>-<short-description>` (e.g. `fix/search-cutoff`). PRs merge into `main`.
+Use `<topic>-<short-description>` (for example `fix/search-cutoff`).
+Feature branches start from `develop`; PRs normally target `develop`. Releases
+use a separate audited PR from `develop` to `main` (see `AGENTS.md`).
 
 ## GitHub state
 

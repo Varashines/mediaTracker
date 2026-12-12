@@ -157,6 +157,13 @@ mkdir -p "$RESOURCES_DIR"
 cp "$BINARY_PATH" "$MACOS_DIR/"
 cp AppIcon.icns "$RESOURCES_DIR/"
 
+# Release installers should not ship the Swift symbol table. Strip the bundled
+# copy only; the build product and its dSYM remain available for symbolication.
+if [ "$BUILD_CONFIG" == "release" ]; then
+    echo " Stripping release symbols..."
+    strip -x "$MACOS_DIR/$EXECUTABLE_NAME"
+fi
+
 cat > "$CONTENTS_DIR/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

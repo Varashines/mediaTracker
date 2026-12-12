@@ -139,7 +139,7 @@ struct WatchedThisWeek: View {
             refreshCoalesceTask?.cancel()
             refreshCoalesceTask = nil
         }
-        .animation(AppTheme.Animation.easeInOut, value: filter)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: filter)
         // Leaf observer: counter ticks must not re-eval this row body.
         .background {
             MediaStateLeafObserver(
@@ -177,7 +177,7 @@ struct WatchedThisWeek: View {
         movieItems = movies.compactMap { modelContext.model(for: $0.id) as? MediaItem }
         showItems = shows.compactMap { modelContext.model(for: $0.id) as? MediaItem }
         watchDates = Dictionary(uniqueKeysWithValues: (movies + shows).map { ($0.id, $0.watchedAt) })
-        withAnimation(AppTheme.Animation.easeInOut) { isLoading = false }
+        AppTheme.Animation.with(AppTheme.Animation.easeInOut) { isLoading = false }
     }
 
     /// Watched this week; if fewer than `minCount` of a type, expand the window until we have 10.
@@ -239,7 +239,7 @@ struct WatchedThisWeek: View {
         let isSelected = filter == option
         let isHovered = hoveredPill == option
         return Button {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 filter = option
             }
             scroll.progress = 0
@@ -279,7 +279,7 @@ struct WatchedThisWeek: View {
         }
         .buttonStyle(.plain)
         .onHover { hovering in
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 hoveredPill = hovering ? option : nil
             }
         }

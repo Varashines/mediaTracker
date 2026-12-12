@@ -8,176 +8,12 @@ import AppKit
 @main
 struct MediaTrackerApp: App {
     private let notificationManager = NotificationManager.shared
-    @AppStorage("theme_preference") private var themePreference: Int = 0
+    @AppStorage(AppPreference.themePreference.rawValue) private var themePreference: Int = 0
 
-    var sharedModelContainer: ModelContainer = {
-        // Declared once in SchemaV1 so the version chain and the live schema cannot drift.
-        let schema = Schema.current
-
-        let modelConfiguration: ModelConfiguration
-        do {
-            modelConfiguration = try StoreLocation.makeConfiguration(schema: schema)
-        } catch {
-            fatalError("CRITICAL: Failed to configure the MediaTracker store: \(error)")
-        }
-        let isDevelopmentStore = StoreLocation.isDevBundle
-
-        // Check for backup files from a previous corruption recovery.
-        // On the first launch after adding a backup, try to restore the oldest backup.
-        // Skip validation — just restore and let the main container creation handle migration.
-        // If it fails, the catch block below backs it up again and creates a fresh store.
-        let storeURL = modelConfiguration.url
-        let storeDir = storeURL.deletingLastPathComponent()
-        let didRestoreKey = "com.vara.mediatracker.didRestoreBackup"
-        if !UserDefaults.standard.bool(forKey: didRestoreKey),
-           let backupFiles = try? FileManager.default.contentsOfDirectory(at: storeDir, includingPropertiesForKeys: nil) {
-            // Filter: match "default_corrupted_vMAJOR_MINOR_<timestamp>.store"
-            let candidates = backupFiles.filter { url in
-                let name = url.lastPathComponent
-                return name.hasPrefix("default_corrupted_v") && name.hasSuffix(".store")
-                    && name.dropFirst(20).contains("_")
-            }.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
-            // Check version compatibility: read the .version file written alongside the backup
-            let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
-            var compatibleBackup: URL?
-            for backup in candidates {
-                let versionURL = backup.deletingPathExtension().appendingPathExtension("version")
-                guard let recordedVersion = try? String(contentsOf: versionURL, encoding: .utf8) else { continue }
-                if StoreLocation.isCompatibleBackupVersion(recordedVersion, currentVersion: currentVersion) {
-                    compatibleBackup = backup
-                    break
-                }
-            }
-            if let backupURL = compatibleBackup {
-                AppLogger.info("Found compatible backup: \(backupURL.lastPathComponent). Restoring...")
-                // Latch only once a restore actually happened. The flag used to be set
-                // unconditionally — including on the launch that *creates* the first
-                // backup, when none exists yet — which permanently disabled the retry.
-                if StoreLocation.restoreBackup(at: backupURL, over: storeURL) {
-                    UserDefaults.standard.set(true, forKey: didRestoreKey)
-                    AppLogger.info("✅ Restored library from \(backupURL.lastPathComponent)")
-                } else {
-                    AppLogger.error("❌ Backup found but could not be restored: \(backupURL.lastPathComponent)")
-                }
-            }
-        }
-
-        do {
-            return try ModelContainer(
-                for: schema,
-                migrationPlan: MediaTrackerMigrationPlan.self,
-                configurations: [modelConfiguration]
-            )
-        } catch {
-            let firstError = error
-            if isDevelopmentStore {
-                fatalError(
-                    "CRITICAL: MediaTracker Dev could not open or migrate its store. " +
-                    "The Dev store was preserved for inspection. Error: \(firstError)"
-                )
-            }
-            AppLogger.error("CRITICAL: SwiftData migration failed — backing up store before recovery: \(firstError)")
-
-            let storeURL = modelConfiguration.url
-            let rawVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "unknown"
-            // The file name uses underscores so the discovery filter can recognise it; the
-            // sidecar records the plain dotted version so the compatibility check compares
-            // like with like ("10.1.0" against "10.1.0").
-            let appVersion = rawVersion.replacingOccurrences(of: ".", with: "_")
-            let timestamp = Int(Date().timeIntervalSince1970)
-            let backupName = "default_corrupted_v\(appVersion)_\(timestamp).store"
-            let backupURL = storeURL.deletingLastPathComponent().appendingPathComponent(backupName)
-            let logURL = backupURL.deletingPathExtension().appendingPathExtension("recovery.log")
-            let versionURL = backupURL.deletingPathExtension().appendingPathExtension("version")
-
-            // 1. Backup the corrupted store before deletion. Surface failures to a recovery log
-            //    so we never silently destroy user data on a permission/disk error.
-            var backupSucceeded = true
-            do {
-                try "Migration error: \(firstError)".write(to: logURL, atomically: true, encoding: .utf8)
-                try rawVersion.write(to: versionURL, atomically: true, encoding: .utf8)
-                try FileManager.default.copyItem(at: storeURL, to: backupURL)
-            } catch {
-                backupSucceeded = false
-                try? "store copy failed: \(error)".write(to: logURL, atomically: true, encoding: .utf8)
-                AppLogger.error("📦 Failed to back up corrupted store: \(error)")
-            }
-            if backupSucceeded {
-                for (source, destination) in zip(
-                    StoreLocation.sidecarURLs(for: storeURL),
-                    StoreLocation.sidecarURLs(for: backupURL)
-                ) where FileManager.default.fileExists(atPath: source.path) {
-                    try? FileManager.default.copyItem(at: source, to: destination)
-                }
-                AppLogger.error("📦 Corrupted store backed up to: \(backupURL.path)")
-            }
-
-            // 2. Only delete if backup succeeded; otherwise bail to fatalError with context.
-            if backupSucceeded {
-                try? FileManager.default.removeItem(at: storeURL)
-                for sidecar in StoreLocation.sidecarURLs(for: storeURL) {
-                    try? FileManager.default.removeItem(at: sidecar)
-                }
-            } else {
-                try? "store recovery aborted: backup failed; refusing to delete original store".write(
-                    to: logURL, atomically: true, encoding: .utf8
-                )
-                fatalError("CRITICAL: Corrupted store could not be backed up; refusing to delete it. See \(logURL.path). Error: \(error)")
-            }
-
-            // Try to restore from backup with the new migration plan.
-            // If the failure was just a schema mismatch (now fixed), this will work.
-            var restoredFromBackup = false
-            if backupSucceeded {
-                do {
-                    let backupConfig = ModelConfiguration(url: backupURL)
-                    AppLogger.info("Attempting to validate backup store...")
-                    let _ = try ModelContainer(
-                        for: schema,
-                        migrationPlan: MediaTrackerMigrationPlan.self,
-                        configurations: [backupConfig]
-                    )
-                    AppLogger.info("Backup validated. Restoring from backup...")
-                    try FileManager.default.copyItem(at: backupURL, to: storeURL)
-                    for (source, destination) in zip(
-                        StoreLocation.sidecarURLs(for: backupURL),
-                        StoreLocation.sidecarURLs(for: storeURL)
-                    ) where FileManager.default.fileExists(atPath: source.path) {
-                        try? FileManager.default.copyItem(at: source, to: destination)
-                    }
-                    let container = try ModelContainer(
-                        for: schema,
-                        migrationPlan: MediaTrackerMigrationPlan.self,
-                        configurations: [modelConfiguration]
-                    )
-                    AppLogger.info("Database restored from backup.")
-                    restoredFromBackup = true
-                    return container
-                } catch {
-                    AppLogger.error("Backup restoration failed, starting fresh: \(error)")
-                }
-            }
-
-            do {
-                AppLogger.info("Creating fresh ModelContainer...")
-                let container = try ModelContainer(
-                    for: schema,
-                    migrationPlan: MediaTrackerMigrationPlan.self,
-                    configurations: [modelConfiguration]
-                )
-                if !restoredFromBackup {
-                    Task { @MainActor in
-                        AppErrorState.shared.storeRecoveredFromMigrationFailure = true
-                    }
-                }
-                return container
-            } catch {
-                fatalError("CRITICAL: Failed to initialize SwiftData ModelContainer even after store recovery. Error: \(error)")
-            }
-        }
-    }()
+    var sharedModelContainer: ModelContainer = StoreFactory.makeModelContainer()
 
     init() {
+        PreferenceStore.shared.registerDefaults()
         // Credentials used to live in UserDefaults. Move them into the Keychain once, and delete
         // the plaintext copies. No-op on every launch after that.
         Secrets.migrateFromDefaultsIfNeeded()
@@ -188,8 +24,8 @@ struct MediaTrackerApp: App {
         DataService.shared.setModelContainer(sharedModelContainer)
         NetworkThemeManager.shared.setup(with: sharedModelContainer)
 
-        let cacheSizeMemory = 64 * 1024 * 1024
-        let cacheSizeDisk = 500 * 1024 * 1024
+        let cacheSizeMemory = 32 * 1024 * 1024
+        let cacheSizeDisk = 256 * 1024 * 1024
         let cache = URLCache(memoryCapacity: cacheSizeMemory, diskCapacity: cacheSizeDisk, directory: nil)
         URLCache.shared = cache
     }
@@ -234,6 +70,7 @@ struct MediaTrackerApp: App {
     private var appMainContent: some View {
         ZStack {
             ContentView()
+                .environment(\.appConfiguration, AppConfiguration.current)
                 .environment(\.sleepManager, SleepManager.shared)
                 .sleepModeSupport()
                 .blur(radius: lockService.isLocked ? 6 : 0)
@@ -299,10 +136,12 @@ struct MediaTrackerApp: App {
         // from here.
         if lockService.isLocked {
             LockScreenView()
+                .environment(\.appConfiguration, AppConfiguration.current)
                 .modelContainer(sharedModelContainer)
                 .preferredColorScheme(mappedScheme)
         } else {
             SettingsView()
+                .environment(\.appConfiguration, AppConfiguration.current)
                 .modelContainer(sharedModelContainer)
                 .preferredColorScheme(mappedScheme)
                 .tint(AppTheme.Colors.accent)

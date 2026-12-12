@@ -18,7 +18,7 @@ private protocol SyncRow: Decodable {
 @ModelActor
 actor CloudSyncService {
     static var supabaseURL: String {
-        UserDefaults.standard.string(forKey: UserDefaultsKeys.cloudSyncURL.rawValue)?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        PreferenceStore.shared.string(AppPreference.cloudSyncURL).trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
     static var supabaseAnonKey: String {
@@ -31,15 +31,34 @@ actor CloudSyncService {
     /// drive the whole fetch → reconcile → apply → push path offline.
     nonisolated(unsafe) static var session: URLSession = .shared
 
+    /// Test-only failure injection for checkpoint ordering. Production never sets this.
+    nonisolated(unsafe) static var failSaveForTesting = false
+    private var syncStage = "start"
+
+    private func saveBeforeCheckpoint() throws {
+        if Self.failSaveForTesting {
+            throw NSError(
+                domain: "CloudSyncServiceTests",
+                code: 1,
+                userInfo: [NSLocalizedDescriptionKey: "Injected save failure"]
+            )
+        }
+        do {
+            try modelContext.save()
+        }
+    }
+
     private let iso8601Formatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        f.timeZone = TimeZone(secondsFromGMT: 0)
         return f
     }()
 
     private let fallbackISO8601Formatter: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime]
+        f.timeZone = TimeZone(secondsFromGMT: 0)
         return f
     }()
 
@@ -364,10 +383,10 @@ actor CloudSyncService {
             //    to compute a number that is almost always zero. Counts are ~2 bytes each.
             let remoteCycleCount = try await fetchRemoteCount(endpoint: "user_watch_cycles", syncKey: syncKey)
             let remoteEventCount = try await fetchRemoteCount(endpoint: "user_watch_events", syncKey: syncKey)
-            let localCycles = (try? modelContext.fetch(FetchDescriptor<WatchCycle>())) ?? []
-            let localEvents = (try? modelContext.fetch(FetchDescriptor<WatchEvent>())) ?? []
-            impact.cyclesToUpload = max(0, localCycles.count - remoteCycleCount)
-            impact.eventsToUpload = max(0, localEvents.count - remoteEventCount)
+            let localCycleCount = (try? modelContext.fetchCount(FetchDescriptor<WatchCycle>())) ?? 0
+            let localEventCount = (try? modelContext.fetchCount(FetchDescriptor<WatchEvent>())) ?? 0
+            impact.cyclesToUpload = max(0, localCycleCount - remoteCycleCount)
+            impact.eventsToUpload = max(0, localEventCount - remoteEventCount)
         } catch {
             impact.errorDescription = error.localizedDescription
         }
@@ -407,8 +426,8 @@ actor CloudSyncService {
             summary.cyclesPushed = try await pushWatchCycles(syncKey: syncKey, remoteById: [:])
             summary.eventsPushed = try await pushWatchEvents(syncKey: syncKey, remoteById: [:])
 
+            try saveBeforeCheckpoint()
             UserDefaults.standard.set(now, forKey: UserDefaultsKeys.cloudSyncLastTimestamp.rawValue)
-            modelContext.saveReportingFailure()
         } catch {
             summary.errorDescription = error.localizedDescription
             AppLogger.error("backupToCloud failed: \(error.localizedDescription)", logger: AppLogger.sync)
@@ -443,7 +462,13 @@ actor CloudSyncService {
 
         do {
             // 1. Push approved local titles
-            let descriptor = FetchDescriptor<MediaItem>()
+            var descriptor = FetchDescriptor<MediaItem>()
+            descriptor.propertiesToFetch = [
+                \.id, \.typeValue, \.stateValue, \.tasteValue, \.customPosterURL,
+                \.isSoftDeleted, \.lastInteractionDate, \.lastStateChangeDate, \.lastUpdated,
+                \.dateAdded, \.themeColorHex, \.themeMutedColorHex, \.themeSecondaryColorHex
+            ]
+            syncStage = "fetch local media"
             let localItems = try modelContext.fetch(descriptor)
             // `date_added` is immutable, so a cloud row without one is a gap to fill rather
             // than a change to review — and a title that already exists remotely is never in
@@ -470,13 +495,16 @@ actor CloudSyncService {
 
             // 3. Episodes sync
             if syncEpisodes {
+                syncStage = "push episodes"
                 summary.episodesPushed = try await pushEpisodes(syncKey: syncKey, since: lastSyncTimestamp)
+                syncStage = "pull episodes"
                 summary.episodesPulled = try await pullEpisodes(syncKey: syncKey, since: watermark)
             }
 
             // 4. Collections (rows + membership). The sheet has no per-collection approval —
             //    they're few and low-risk, so reconcile wholesale (newest wins). Without this
             //    the normal "Sync Now" flow never pushed collections at all.
+            syncStage = "collections"
             let remoteCollections = try await fetchRemoteCollections(syncKey: syncKey, since: watermark)
             let remoteCollectionItems = try await fetchRemoteCollectionItems(syncKey: syncKey, since: watermark)
             summary.collectionsPushed = try await pushCollections(
@@ -489,20 +517,24 @@ actor CloudSyncService {
 
             // 5. Watch history: the cycles that group a viewing plus the events that are the
             //    actual timeline, so rewatches and "when did I watch this" survive the trip.
+            syncStage = "fetch watch history"
             let remoteCycles = try await fetchRemoteWatchCycles(syncKey: syncKey, since: watermark)
             let remoteEvents = try await fetchRemoteWatchEvents(syncKey: syncKey, since: watermark)
+            syncStage = "push cycles"
             summary.cyclesPushed = try await pushWatchCycles(
                 syncKey: syncKey,
                 remoteById: Dictionary(remoteCycles.map { ($0.cycle_id, $0) }, uniquingKeysWith: { first, _ in first }),
                 watermark: watermark
             )
             summary.cyclesPulled = try await applyRemoteWatchCycles(remoteCycles)
+            syncStage = "push events"
             summary.eventsPushed = try await pushWatchEvents(
                 syncKey: syncKey,
                 remoteById: Dictionary(remoteEvents.map { ($0.event_id, $0) }, uniquingKeysWith: { first, _ in first }),
                 watermark: watermark
             )
             summary.eventsPulled = try await applyRemoteWatchEvents(remoteEvents)
+            syncStage = "save"
 
             // Persist the pulled rows FIRST. The watermark is the only record of how
             // far the next pull should look; advancing it past rows that were never
@@ -510,7 +542,7 @@ actor CloudSyncService {
             // both UserDefaults keys and then `try?` the save, so a failed save
             // silently skipped whatever had just been pulled.
             do {
-                try modelContext.save()
+                try saveBeforeCheckpoint()
             } catch {
                 summary.errorDescription = "Could not save synced changes: \(error.localizedDescription)"
                 AppLogger.error("Cloud sync save failed; watermark not advanced: \(error.localizedDescription)", logger: AppLogger.sync)
@@ -522,8 +554,8 @@ actor CloudSyncService {
                 UserDefaults.standard.set(advanced, forKey: UserDefaultsKeys.cloudSyncWatermark.rawValue)
             }
         } catch {
-            summary.errorDescription = error.localizedDescription
-            AppLogger.error("performSelectiveSync failed: \(error.localizedDescription)", logger: AppLogger.sync)
+            summary.errorDescription = "\(syncStage): \(error.localizedDescription)"
+            AppLogger.error("performSelectiveSync failed at \(syncStage): \(error.localizedDescription)", logger: AppLogger.sync)
         }
 
         return summary
@@ -550,20 +582,40 @@ actor CloudSyncService {
             // changes unconditionally and then overwrote local with whatever the cloud had,
             // so a macOS sync could silently clobber a newer edit made on another device, and
             // a soft-delete was never propagated.
-            let remoteMedia = try await fetchRemoteMedia(syncKey: syncKey)
-            let remoteEpisodes = try await fetchRemoteEpisodes(syncKey: syncKey)
+            let remoteMediaByID = try await fetchRemoteMediaMap(syncKey: syncKey)
+            let remoteEpisodesByID = try await fetchRemoteEpisodesMap(syncKey: syncKey)
 
             summary.mediaPushed = try await pushMediaItems(
                 syncKey: syncKey,
-                remoteById: Dictionary(remoteMedia.map { ($0.media_id, $0) }, uniquingKeysWith: { first, _ in first })
+                remoteById: remoteMediaByID
             )
-            summary.mediaPulled = try await applyRemoteMedia(remoteMedia)
+
+            var mediaIterator = remoteMediaByID.values.makeIterator()
+            while true {
+                var chunk: [RemoteMediaItem] = []
+                while chunk.count < LibraryScanLimits.refinementBatchSize,
+                      let row = mediaIterator.next() {
+                    chunk.append(row)
+                }
+                if chunk.isEmpty { break }
+                summary.mediaPulled += try await applyRemoteMedia(chunk)
+            }
 
             summary.episodesPushed = try await pushEpisodes(
                 syncKey: syncKey,
-                remoteById: Dictionary(remoteEpisodes.map { ($0.episode_id, $0) }, uniquingKeysWith: { first, _ in first })
+                remoteById: remoteEpisodesByID
             )
-            summary.episodesPulled = try await applyRemoteEpisodes(remoteEpisodes)
+
+            var episodeIterator = remoteEpisodesByID.values.makeIterator()
+            while true {
+                var chunk: [RemoteEpisode] = []
+                while chunk.count < LibraryScanLimits.refinementBatchSize,
+                      let row = episodeIterator.next() {
+                    chunk.append(row)
+                }
+                if chunk.isEmpty { break }
+                summary.episodesPulled += try await applyRemoteEpisodes(chunk)
+            }
 
             // Collections: the collection rows plus their membership (a join table), so a
             // collection created or edited on either device shows up on the other.
@@ -581,9 +633,10 @@ actor CloudSyncService {
             )
             summary.collectionItemsPulled = try await applyRemoteCollectionItems(remoteCollectionItems)
 
-            // Update timestamp on successful sync
+            // Persist pulled rows before advancing the checkpoint. A failed save must
+            // leave the previous timestamp intact so the next sync retries the pull.
+            try saveBeforeCheckpoint()
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: UserDefaultsKeys.cloudSyncLastTimestamp.rawValue)
-            modelContext.saveReportingFailure()
         } catch {
             summary.errorDescription = error.localizedDescription
             AppLogger.error("CloudSyncService failed: \(error.localizedDescription)", logger: AppLogger.sync)
@@ -760,6 +813,35 @@ actor CloudSyncService {
         return pushedCount
     }
 
+    private func preloadMedia(ids: Set<String>) throws -> [String: MediaItem] {
+        var byID: [String: MediaItem] = [:]
+        let allIDs = Array(ids)
+        let chunkSize = 500
+        for start in stride(from: 0, to: allIDs.count, by: chunkSize) {
+            let slice = Array(allIDs[start..<min(start + chunkSize, allIDs.count)])
+            let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { slice.contains($0.id) })
+            for item in try modelContext.fetch(descriptor) {
+                byID[item.id] = item
+            }
+        }
+        return byID
+    }
+
+    private func preloadEpisodes(ids: Set<String>) throws -> [String: TVEpisode] {
+        // `uniqueID IN {...)` over an optional attribute is not translated
+        // consistently across SwiftData/CoreData versions. A plain fetch followed
+        // by an in-memory ID filter is portable; pushEpisodes already reads this
+        // table in the same sync pass.
+        let episodes = try modelContext.fetch(FetchDescriptor<TVEpisode>())
+        var byID: [String: TVEpisode] = [:]
+        for episode in episodes {
+            if let id = episode.uniqueID, ids.contains(id) {
+                byID[id] = episode
+            }
+        }
+        return byID
+    }
+
     /// Applies remote media rows locally.
     ///
     /// Unless [force] is set, a row is only taken when the cloud copy is newer than the
@@ -777,11 +859,11 @@ actor CloudSyncService {
         }
         guard !remoteItems.isEmpty else { return 0 }
 
+        let existingByID = try preloadMedia(ids: Set(remoteItems.map(\.media_id)))
         var pulledCount = 0
         for remote in remoteItems {
             let mediaID = remote.media_id
-            let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.id == mediaID })
-            if let existing = try? modelContext.fetch(descriptor).first {
+            if let existing = existingByID[mediaID] {
                 let differs = existing.stateValue != remote.state
                     || TasteValue.canonicalRaw(existing.tasteValue) != TasteValue.canonicalRaw(remote.taste)
                     || existing.isSoftDeleted != remote.is_soft_deleted
@@ -848,7 +930,7 @@ actor CloudSyncService {
                 let mediaType: MediaType = remote.type == "TV" ? .tvShow : .movie
                 let tmdbID = Int(remote.media_id.split(separator: "_").last ?? "") ?? 0
                 if tmdbID > 0 {
-                    _ = await BackgroundDataService(modelContainer: modelContext.container)
+                    let imported = await BackgroundDataService(modelContainer: modelContext.container)
                         .createNewMediaItem(
                             uniqueID: remote.media_id,
                             tmdbID: tmdbID,
@@ -858,8 +940,10 @@ actor CloudSyncService {
                             posterURL: nil,
                             releaseDateString: nil
                         )
-                    // Apply pulled tracking state
-                    if let fresh = try? modelContext.fetch(descriptor).first {
+                    // Apply pulled tracking state without another point fetch when the
+                    // imported model is already registered in this context.
+                    if let id = imported.id,
+                       let fresh = modelContext.model(for: id) as? MediaItem {
                         fresh.stateValue = remote.state
                         fresh.tasteValue = remote.taste
                         fresh.isSoftDeleted = remote.is_soft_deleted
@@ -976,11 +1060,11 @@ actor CloudSyncService {
     private func applyRemoteEpisodes(_ remoteEpisodes: [RemoteEpisode], force: Bool = false) async throws -> Int {
         guard !remoteEpisodes.isEmpty else { return 0 }
 
+        let existingByID = try preloadEpisodes(ids: Set(remoteEpisodes.map(\.episode_id)))
         var pulledCount = 0
         for remote in remoteEpisodes {
             let epID = remote.episode_id
-            let descriptor = FetchDescriptor<TVEpisode>(predicate: #Predicate { $0.uniqueID == epID })
-            if let ep = try? modelContext.fetch(descriptor).first {
+            if let ep = existingByID[epID] {
                 let correctedDate = parseISO8601(remote.watched_date)
                 let dateChanged = ep.isWatched && remote.is_watched
                     && SyncTimestamps.editTimesDiffer(ep.watchedDate, correctedDate)
@@ -1711,6 +1795,7 @@ actor CloudSyncService {
     /// Newest server `updated_at` seen during this service's pulls, used to advance the
     /// incremental watermark. Server time, not the device clock.
     private var observedMaxUpdatedAt: String?
+    private var hasSkippedUndecodableRows = false
 
     private func noteWatermark(_ stamp: String?) {
         guard let stamp, !stamp.isEmpty else { return }
@@ -1718,11 +1803,92 @@ actor CloudSyncService {
     }
 
     /// The watermark to persist: the newest stamp seen, backed off slightly so a read racing an
-    /// in-flight commit can't skip that row on the next pull.
+    /// in-flight commit can't skip that row on the next pull. If any row could not be decoded,
+    /// leave the checkpoint untouched so the bad row is retried instead of being lost.
     var newWatermark: String? {
+        guard !hasSkippedUndecodableRows else { return nil }
         guard let newest = observedMaxUpdatedAt else { return nil }
         guard let date = parseISO8601(newest) else { return newest }
         return iso8601Formatter.string(from: date.addingTimeInterval(-5))
+    }
+
+    private func fetchPage<T: SyncRow>(
+        endpoint: String,
+        query: String,
+        syncKey: String,
+        since: String?,
+        tiebreaker: String,
+        offset: Int,
+        pageSize: Int
+    ) async throws -> (rows: [T], objectCount: Int) {
+        var fullQuery = query
+        // Stable total ordering prevents rows that share updated_at from
+        // straddling pages and being duplicated or skipped.
+        fullQuery += "&order=updated_at.asc,\(tiebreaker).asc"
+        if let since, !since.isEmpty {
+            var allowed = CharacterSet.urlQueryAllowed
+            allowed.remove(charactersIn: "+")
+            if let encoded = "gt.\(since)".addingPercentEncoding(withAllowedCharacters: allowed) {
+                fullQuery += "&updated_at=\(encoded)"
+            }
+        }
+
+        guard let url = URL(string: "\(Self.supabaseURL)/rest/v1/\(endpoint)?\(fullQuery)") else {
+            throw APIError.invalidResponse
+        }
+        let (data, response) = try await sendRequest(
+            url: url,
+            syncKey: syncKey,
+            method: "GET",
+            range: "\(offset)-\(offset + pageSize - 1)"
+        )
+        guard let http = response as? HTTPURLResponse else {
+            throw APIError.invalidResponse
+        }
+        guard (200...299).contains(http.statusCode) else {
+            throw APIError.requestFailed(http.statusCode)
+        }
+
+        // Normal pages decode directly. Fall back to row-by-row decoding only
+        // when needed so one malformed row does not discard the whole page.
+        let page: [T]
+        let objectCount: Int
+        if let decoded = try? JSONDecoder().decode([T].self, from: data) {
+            page = decoded
+            objectCount = decoded.count
+        } else {
+            guard let objects = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
+                throw APIError.invalidResponse
+            }
+            objectCount = objects.count
+            var decodedRows: [T] = []
+            var undecodable = 0
+            for object in objects {
+                guard let rowData = try? JSONSerialization.data(withJSONObject: object),
+                      let row = try? JSONDecoder().decode(T.self, from: rowData) else {
+                    undecodable += 1
+                    continue
+                }
+                decodedRows.append(row)
+            }
+            page = decodedRows
+            if undecodable > 0 {
+                hasSkippedUndecodableRows = true
+                AppLogger.error(
+                    "Cloud sync: skipped \(undecodable) of \(objectCount) undecodable \(endpoint) row(s) at offset \(offset); watermark will not advance",
+                    logger: AppLogger.sync
+                )
+            }
+        }
+
+        let mine = page.filter { $0.user_id == syncKey }
+        if mine.count != page.count {
+            AppLogger.error(
+                "Cloud sync: discarded \(page.count - mine.count) row(s) belonging to another tenant",
+                logger: AppLogger.sync
+            )
+        }
+        return (mine, objectCount)
     }
 
     private func fetchAllPages<T: SyncRow>(
@@ -1732,87 +1898,74 @@ actor CloudSyncService {
         since: String? = nil,
         tiebreaker: String
     ) async throws -> [T] {
-        // Incremental watermark: every table carries a server-set updated_at, so an unchanged
-        // table comes back empty instead of re-downloading the whole library.
-        var fullQuery = query
-        // Stable paging. PostgREST pages by offset over whatever order the planner happens to
-        // return, so a multi-page GET (episodes, watch events) could duplicate or skip rows
-        // without an explicit sort. updated_at is indexed on every sync table.
-        //
-        // The primary key is part of the sort on purpose. A batch push stamps many rows with the
-        // same `updated_at`, and sorting on that column alone leaves their relative order to the
-        // planner: rows can straddle a page boundary and arrive twice, or be skipped. The key
-        // makes the ordering total, so offset paging is deterministic.
-        fullQuery += "&order=updated_at.asc,\(tiebreaker).asc"
-        if let since, !since.isEmpty {
-            // `+` in the offset (…+00:00) is legal in a query string but decodes as a space,
-            // which silently breaks the filter — so encode it.
-            var allowed = CharacterSet.urlQueryAllowed
-            allowed.remove(charactersIn: "+")
-            if let encoded = "gt.\(since)".addingPercentEncoding(withAllowedCharacters: allowed) {
-                fullQuery += "&updated_at=\(encoded)"
-            }
-        }
         var out: [T] = []
         var offset = 0
         let pageSize = 1000
         while true {
-            guard let url = URL(string: "\(Self.supabaseURL)/rest/v1/\(endpoint)?\(fullQuery)") else { break }
-            let (data, response) = try await sendRequest(
-                url: url,
+            let page: (rows: [T], objectCount: Int) = try await fetchPage(
+                endpoint: endpoint,
+                query: query,
                 syncKey: syncKey,
-                method: "GET",
-                range: "\(offset)-\(offset + pageSize - 1)"
+                since: since,
+                tiebreaker: tiebreaker,
+                offset: offset,
+                pageSize: pageSize
             )
-            guard let http = response as? HTTPURLResponse, (200...299).contains(http.statusCode) else { break }
-
-            // Decode row by row. Decoding the page as a whole meant one malformed row turned the
-            // entire page into `[]`, which ended pagination — every remaining row was silently
-            // dropped and the watermark then advanced past them. Skipping only the bad row keeps
-            // the rest of the pull intact and leaves a countable trace in the log.
-            guard let objects = try? JSONSerialization.jsonObject(with: data) as? [[String: Any]] else {
-                AppLogger.error(
-                    "Cloud sync: \(endpoint) returned a page at offset \(offset) that was not a JSON array; stopping this table",
-                    logger: AppLogger.sync
-                )
-                break
-            }
-            if objects.isEmpty { break }
-
-            var page: [T] = []
-            var undecodable = 0
-            for object in objects {
-                guard let rowData = try? JSONSerialization.data(withJSONObject: object),
-                      let row = try? JSONDecoder().decode(T.self, from: rowData) else {
-                    undecodable += 1
-                    continue
-                }
-                page.append(row)
-            }
-            if undecodable > 0 {
-                // Not fatal: the good rows still apply and the next pull meets the same rows again.
-                // Losing one row is preferable to losing everything after it.
-                AppLogger.error(
-                    "Cloud sync: skipped \(undecodable) of \(objects.count) undecodable \(endpoint) row(s) at offset \(offset)",
-                    logger: AppLogger.sync
-                )
-            }
-
-            // Second line of defence behind RLS: never apply a row that names another tenant.
-            let mine = page.filter { $0.user_id == syncKey }
-            if mine.count != page.count {
-                AppLogger.error(
-                    "Cloud sync: discarded \(page.count - mine.count) row(s) belonging to another tenant",
-                    logger: AppLogger.sync
-                )
-            }
-            out.append(contentsOf: mine)
-            // Advance by what the server returned, not by what decoded, so a page of unreadable
-            // rows cannot stall pagination.
-            offset += objects.count
-            if objects.count < pageSize { break }
+            out.append(contentsOf: page.rows)
+            if page.objectCount < pageSize { break }
+            offset += page.objectCount
         }
         return out
+    }
+
+    private func fetchRemoteMediaMap(
+        syncKey: String,
+        since: String? = nil
+    ) async throws -> [String: RemoteMediaItem] {
+        var rows: [String: RemoteMediaItem] = [:]
+        var offset = 0
+        let pageSize = 1000
+        while true {
+            let page: (rows: [RemoteMediaItem], objectCount: Int) = try await fetchPage(
+                endpoint: "user_media",
+                query: "select=*",
+                syncKey: syncKey,
+                since: since,
+                tiebreaker: "media_id",
+                offset: offset,
+                pageSize: pageSize
+            )
+            noteWatermark(page.rows.compactMap { $0.updated_at }.max())
+            for row in page.rows { rows[row.media_id] = row }
+            if page.objectCount < pageSize { break }
+            offset += page.objectCount
+        }
+        return rows
+    }
+
+    private func fetchRemoteEpisodesMap(
+        syncKey: String,
+        since: String? = nil
+    ) async throws -> [String: RemoteEpisode] {
+        var rows: [String: RemoteEpisode] = [:]
+        var offset = 0
+        let pageSize = 1000
+        while true {
+            let page: (rows: [RemoteEpisode], objectCount: Int) = try await fetchPage(
+                endpoint: "user_episodes",
+                query: "select=*",
+                syncKey: syncKey,
+                since: since,
+                tiebreaker: "episode_id",
+                offset: offset,
+                pageSize: pageSize
+            )
+            noteWatermark(page.rows.compactMap { $0.updated_at }.max())
+            for row in page.rows { rows[row.episode_id] = row }
+            if page.objectCount < pageSize { break }
+            offset += page.objectCount
+        }
+        return rows
     }
 
     /// Total row count for a table without transferring any rows.
@@ -1864,27 +2017,13 @@ actor CloudSyncService {
     }
 
     private func fetchRemoteMedia(syncKey: String, since: String? = nil) async throws -> [RemoteMediaItem] {
-        let rows: [RemoteMediaItem] = try await fetchAllPages(
-            endpoint: "user_media",
-            query: "select=*",
-            syncKey: syncKey,
-            since: since,
-            tiebreaker: "media_id"
-        )
-        noteWatermark(rows.compactMap { $0.updated_at }.max())
-        return rows
+        let rows = try await fetchRemoteMediaMap(syncKey: syncKey, since: since)
+        return rows.values.sorted { $0.media_id < $1.media_id }
     }
 
     private func fetchRemoteEpisodes(syncKey: String, since: String? = nil) async throws -> [RemoteEpisode] {
-        let rows: [RemoteEpisode] = try await fetchAllPages(
-            endpoint: "user_episodes",
-            query: "select=*",
-            syncKey: syncKey,
-            since: since,
-            tiebreaker: "episode_id"
-        )
-        noteWatermark(rows.compactMap { $0.updated_at }.max())
-        return rows
+        let rows = try await fetchRemoteEpisodesMap(syncKey: syncKey, since: since)
+        return rows.values.sorted { $0.episode_id < $1.episode_id }
     }
 }
 

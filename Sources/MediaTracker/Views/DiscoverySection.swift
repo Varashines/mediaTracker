@@ -40,15 +40,18 @@ struct DiscoverySection<HeaderAccessory: View>: View {
                 
                 if let limit, nodes.count > limit {
                     Button {
-                        withAnimation(AppTheme.Animation.springSnappy) { isExpanded.toggle() }
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) { isExpanded.toggle() }
                     } label: {
                         Text(isExpanded ? "Less" : "+\(nodes.count - limit)")
                             .font(AppTheme.Font.caption)
                             .foregroundStyle(.secondary)
                     }
                     .buttonStyle(.plain)
+                    .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
+                    .padding(.vertical, -AppTheme.Spacing.medium)
                     .padding(.trailing, AppTheme.Spacing.pageMargin)
+                    .accessibilityLabel(isExpanded ? "Show fewer \(title)" : "Show all \(nodes.count) \(title)")
                 }
             }
             

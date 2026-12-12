@@ -48,6 +48,86 @@ actor BackgroundDataService {
         return (item.persistentModelID, false)
     }
 
+    /// Rebuilds a show's season air dates and next-episode snapshot from its
+    /// already-persisted episode rows. This is the offline/failed-provider
+    /// fallback: it never invents a date and never touches watch history.
+    @discardableResult
+    func healShowDatesFromEpisodes(id: String) async -> Bool {
+        let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.id == id })
+        guard let item = try? modelContext.fetch(descriptor).first,
+              item.modelContext != nil,
+              !item.isDeleted,
+              let tv = item.tvShowDetails else { return false }
+
+        let now = Date()
+        var changed = false
+
+        for season in tv.seasons.liveModels where season.seasonNumber > 0 {
+            if let day = season.earliestEpisodeAirDateString, season.airDate != day {
+                season.airDate = day
+                changed = true
+            }
+        }
+
+        if tv.applyNextEpisodeFromCatalog(now: now, clearOnlyIfPast: true) {
+            changed = true
+        }
+
+        if let premiere = tv.seriesPremiereEpisodeDate,
+           ShowDateReconciliation.shouldReplacePremiere(existing: item.releaseDate, episodeDerived: premiere) {
+            item.releaseDate = premiere
+            changed = true
+        }
+
+        if changed {
+            tv.recalculateCachedProperties(triggerSync: true, force: true)
+            if modelContext.hasChanges {
+                modelContext.saveReportingFailure()
+            }
+        }
+        return changed
+    }
+
+    /// Repairs a bounded batch of titles that have no usable network poster.
+    /// Runs on launch/wake so missing artwork does not require a manual refresh.
+    func repairMissingArtwork(limit: Int = 20) async -> Int {
+        guard !isThermalThrottled, APIClient.shared.isTMDBConfigured else { return 0 }
+        let predicate = #Predicate<MediaItem> {
+            !$0.isSoftDeleted && $0.posterURL == nil && $0.customPosterURL == nil
+        }
+        var descriptor = FetchDescriptor<MediaItem>(
+            predicate: predicate,
+            sortBy: [SortDescriptor(\.title)]
+        )
+        descriptor.fetchLimit = max(1, limit)
+        guard let items = try? modelContext.fetch(descriptor), !items.isEmpty else { return 0 }
+
+        var repaired = 0
+        for item in items {
+            guard item.modelContext != nil,
+                  let tmdbID = Int(item.id.split(separator: "_").last ?? "") else { continue }
+            let success: Bool
+            if item.type == .movie {
+                success = await refreshMovie(id: item.id, tmdbID: tmdbID, force: true)
+            } else if item.type == .tvShow {
+                success = await refreshTVShow(id: item.id, tmdbID: tmdbID, metadataOnly: true, force: true)
+            } else {
+                success = false
+            }
+            if success, let poster = item.posterURL, !poster.isEmpty {
+                repaired += 1
+            }
+        }
+
+        if modelContext.hasChanges {
+            modelContext.saveReportingFailure()
+        }
+        if repaired > 0 {
+            Task { @MainActor in MediaStateService.shared.postBulkRefreshed() }
+        }
+        return repaired
+    }
+
     func deleteMediaItem(id: String) async {
         let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.id == id })
         guard let item = try? modelContext.fetch(descriptor).first else { return }
@@ -110,6 +190,7 @@ actor BackgroundDataService {
             
             // Clear caches as well
             await ImageCache.shared.clearFullCache()
+            await APIClient.shared.clearDiskCache()
             URLCache.shared.removeAllCachedResponses()
             
             AppLogger.info("✅ Database cleared successfully.", logger: AppLogger.background)

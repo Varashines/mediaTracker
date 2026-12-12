@@ -171,8 +171,10 @@ struct CustomShareMenuView: View {
                     .foregroundStyle(.secondary, .quaternary)
             }
             .buttonStyle(.plain)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.medium)
             .accessibilityLabel("Close")
-            .contentShape(Circle())
             .focused($closeButtonFocused)
         }
     }
@@ -198,11 +200,11 @@ struct CustomShareMenuView: View {
     private func copyToClipboard() {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.writeObjects([image])
-        withAnimation(AppTheme.Animation.springSnappy) {
+        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
             showCopiedToast = true
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 showCopiedToast = false
             }
         }

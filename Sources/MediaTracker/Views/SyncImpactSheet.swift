@@ -137,6 +137,9 @@ struct SyncImpactSheet: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .frame(width: 44, height: 44)
+            .contentShape(Rectangle())
+            .padding(.vertical, -AppTheme.Spacing.medium)
             .accessibilityLabel("Close")
             .keyboardShortcut(.cancelAction)
         }
@@ -206,6 +209,7 @@ struct SyncImpactSheet: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 
     private func count(for item: SyncSection) -> Int {

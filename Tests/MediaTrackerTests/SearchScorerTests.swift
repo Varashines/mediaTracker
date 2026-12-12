@@ -47,8 +47,9 @@ final class SearchScorerTests: MTTestCase {
             payload: payload(overview: "A dark noir mystery")
         )
 
-        XCTAssertEqual(evaluation.score, 10)
-        XCTAssertTrue(evaluation.matchesAll)
+        XCTAssertEqual(evaluation.score, 0)
+        XCTAssertFalse(evaluation.matchesAll)
+        XCTAssertFalse(evaluation.matchesAny)
         XCTAssertFalse(evaluation.isEligibleForAllTokens)
     }
 
@@ -87,6 +88,13 @@ final class SearchScorerTests: MTTestCase {
 
         XCTAssertEqual(evaluation.score, 50)
         XCTAssertTrue(evaluation.isEligibleForAllTokens)
+    }
+
+    func testFuzzyTitleCandidatePrefilterPreservesTrigramMatches() {
+        let scorer = SearchScorer(tokens: ["interstelar"])
+
+        XCTAssertTrue(scorer.hasFuzzyTitleMatch("Interstellar"))
+        XCTAssertFalse(scorer.hasFuzzyTitleMatch("Casablanca"))
     }
 
     /// ASCII fast paths must not break diacritic-insensitive matching. This is a

@@ -171,6 +171,97 @@ final class MediaFilterActorTests: MTTestCase {
     }
 
     @MainActor
+    func testHomeExcludesSoftDeletedItemsFromEveryCandidateBranch() async throws {
+        let schema = Schema([
+            MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self,
+            SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self,
+            WatchEvent.self
+        ])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        )
+        let context = container.mainContext
+        let actor = MediaFilterActor(modelContainer: container)
+        let now = Date()
+
+        let deletedRecent = MediaItem(id: "deleted_recent", title: "Deleted Recent", overview: "", type: .movie)
+        deletedRecent.stateValue = MediaState.wishlistRaw
+        deletedRecent.dateAdded = now
+        deletedRecent.isSoftDeleted = true
+        context.insert(deletedRecent)
+
+        let deletedActive = MediaItem(id: "deleted_active", title: "Deleted Active", overview: "", type: .movie)
+        deletedActive.stateValue = MediaState.activeRaw
+        deletedActive.lastInteractionDate = now
+        deletedActive.isSoftDeleted = true
+        context.insert(deletedActive)
+
+        let deletedStreaming = MediaItem(id: "deleted_streaming", title: "Deleted Streaming", overview: "", type: .tvShow)
+        deletedStreaming.stateValue = MediaState.wishlistRaw
+        deletedStreaming.storedSmartBadgeLabel = SmartBadge.premiere.rawValue
+        deletedStreaming.cachedNextAiringDate = now.addingTimeInterval(.days7)
+        deletedStreaming.isSoftDeleted = true
+        context.insert(deletedStreaming)
+
+        let liveRecent = MediaItem(id: "live_recent", title: "Live Recent", overview: "", type: .movie)
+        liveRecent.stateValue = MediaState.wishlistRaw
+        liveRecent.dateAdded = now.addingTimeInterval(-60)
+        context.insert(liveRecent)
+        try context.save()
+
+        let result = try await actor.filterAndSort(
+            category: .home,
+            searchText: "",
+            sortOrder: .alphabetical,
+            network: [],
+            language: []
+        )
+
+        XCTAssertEqual(result.recentlyAdded.map(\.itemID), [liveRecent.id])
+        XCTAssertFalse(result.homeContinueWatching.contains { $0.itemID == deletedActive.id })
+        XCTAssertFalse(result.grouped.flatMap(\.1).contains { $0.itemID == deletedStreaming.id })
+    }
+
+    @MainActor
+    func testHomeEligibleItemIsNotHiddenByFormerCandidateCap() async throws {
+        let schema = Schema([
+            MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self,
+            SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self,
+            WatchEvent.self
+        ])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        )
+        let context = container.mainContext
+        let actor = MediaFilterActor(modelContainer: container)
+
+        for i in 0..<2_050 {
+            let item = MediaItem(id: "stale_\(i)", title: "Stale \(i)", overview: "", type: .tvShow)
+            item.stateValue = MediaState.activeRaw
+            item.lastInteractionDate = .distantPast
+            context.insert(item)
+            if i % 250 == 0 { try context.save() }
+        }
+        let eligible = MediaItem(id: "eligible", title: "Eligible Movie", overview: "", type: .movie)
+        eligible.stateValue = MediaState.activeRaw
+        eligible.lastInteractionDate = Date()
+        context.insert(eligible)
+        try context.save()
+
+        let result = try await actor.filterAndSort(
+            category: .home,
+            searchText: "",
+            sortOrder: .alphabetical,
+            network: [],
+            language: []
+        )
+
+        XCTAssertEqual(result.homeContinueWatching.map(\.itemID), [eligible.id])
+    }
+
+    @MainActor
     func testHomeContinueWatchingPremieredItems() async throws {
         let schema = Schema([MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self, SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self])
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
@@ -725,59 +816,127 @@ final class MediaFilterActorTests: MTTestCase {
     }
 
     @MainActor
-    func testHitScanCapFalseWhenLibraryUnderCap() async throws {
+    func testSearchCandidatePrefilterPreservesFuzzyAndORFallbackMatches() async throws {
         let schema = Schema([MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self, SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self])
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try! ModelContainer(for: schema, configurations: [config])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        )
         let context = container.mainContext
         let actor = MediaFilterActor(modelContainer: container)
 
-        for i in 0..<50 {
-            let item = MediaItem(id: "under\(i)", title: "Show \(i)", overview: "", type: .tvShow)
-            item.stateValue = "Active"
-            context.insert(item)
-            item.syncCachedProperties()
-        }
+        let fuzzy = MediaItem(id: "movie_fuzzy", title: "Interstellar", overview: "", type: .movie)
+        fuzzy.searchableText = "interstellar"
+        context.insert(fuzzy)
+        let fallback = MediaItem(id: "movie_fallback", title: "Action Hero", overview: "", type: .movie)
+        fallback.searchableText = "action hero"
+        context.insert(fallback)
         try context.save()
 
-        // searchText forces Swift-level refinement (the capped scan path)
-        let result = try await actor.filterAndSort(
-            category: .all,
-            searchText: "show",
-            sortOrder: .alphabetical,
-            network: [],
-            language: []
+        let fuzzyResult = try await actor.filterAndSort(
+            category: .all, searchText: "interstelar", sortOrder: .alphabetical, network: [], language: []
         )
-        XCTAssertFalse(result.hitScanCap, "Library under the candidate cap must not report hitScanCap")
-        XCTAssertEqual(result.totalCount, 50)
+        XCTAssertEqual(fuzzyResult.displayed.map(\.itemID), [fuzzy.id])
+
+        let fallbackResult = try await actor.filterAndSort(
+            category: .all, searchText: "action zzzz", sortOrder: .alphabetical, network: [], language: []
+        )
+        XCTAssertEqual(fallbackResult.displayed.map(\.itemID), [fallback.id])
     }
 
     @MainActor
-    func testHitScanCapTrueWhenCandidateScanReachesCap() async throws {
+    func testIndexedFacetPathMatchesFallbackResultsAndOrdering() async throws {
+        let schema = Schema([
+            MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self,
+            SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self,
+            MediaFacetIndex.self
+        ])
+        let container = try ModelContainer(
+            for: schema,
+            configurations: [ModelConfiguration(isStoredInMemoryOnly: true)]
+        )
+        let context = container.mainContext
+        let actor = MediaFilterActor(modelContainer: container)
+        let now = Date()
+
+        for index in 0..<20 {
+            let item = MediaItem(id: String(format: "movie_%02d", index), title: "Title \(index % 4)", overview: "", type: .movie)
+            item.cachedLanguage = "en"
+            item.cachedNetwork = "Selected"
+            item.dateAdded = now.addingTimeInterval(-Double(index % 5) * .days1)
+            item.releaseDate = now.addingTimeInterval(-Double(index % 7) * .days1)
+            item.lastInteractionDate = now.addingTimeInterval(-Double(index % 3) * .days1)
+            context.insert(item)
+            context.insert(MediaFacetIndex(mediaItemID: item.id, kind: .network, key: "selected"))
+        }
+        try context.save()
+        let indexDescriptor = FetchDescriptor<MediaFacetIndex>(predicate: #Predicate { $0.kind == "network" })
+        XCTAssertEqual(try context.fetch(indexDescriptor).count, 20)
+
+        for sortOrder in [SortOrder.alphabetical, .newestRelease, .recentlyAdded, .recentInteraction] {
+            let indexed = try await actor.filterAndSort(
+                category: .all, searchText: "", sortOrder: sortOrder,
+                network: ["Selected"], language: [], limit: 20
+            )
+            let fallback = try await actor.filterAndSort(
+                category: .all, searchText: "", sortOrder: sortOrder,
+                network: [], language: ["en"], limit: 20
+            )
+            XCTAssertEqual(indexed.displayed.map(\.itemID), fallback.displayed.map(\.itemID), sortOrder.rawValue)
+            XCTAssertEqual(indexed.totalCount, 20, sortOrder.rawValue)
+        }
+    }
+
+    @MainActor
+    func testRefinementReturnsCompleteResultsAndPagesBeyondFormerCap() async throws {
         let schema = Schema([MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self, SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self])
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
         let container = try! ModelContainer(for: schema, configurations: [config])
         let context = container.mainContext
         let actor = MediaFilterActor(modelContainer: container)
 
-        let cap = LibraryScanLimits.refinementCandidateCap
-        for i in 0..<(cap + 60) {
-            let item = MediaItem(id: "over\(i)", title: "Show \(i)", overview: "", type: .tvShow)
-            item.stateValue = "Active"
+        // Alphabetically these sort before every match, placing all matches beyond
+        // the former 2,000-candidate cutoff.
+        for i in 0..<2_050 {
+            let item = MediaItem(id: "other_\(i)", title: String(format: "Other %04d", i), overview: "", type: .tvShow)
+            item.stateValue = MediaState.activeRaw
             context.insert(item)
-            item.syncCachedProperties()
             if i % 250 == 0 { try context.save() }
+        }
+        for i in 0..<45 {
+            let item = MediaItem(id: String(format: "match_%03d", i), title: String(format: "Rare Needle %03d", i), overview: "", type: .tvShow)
+            item.stateValue = MediaState.activeRaw
+            context.insert(item)
         }
         try context.save()
 
-        let result = try await actor.filterAndSort(
+        let firstPage = try await actor.filterAndSort(
             category: .all,
-            searchText: "show",
+            searchText: "rare needle",
             sortOrder: .alphabetical,
             network: [],
-            language: []
+            language: [],
+            limit: 40,
+            offset: 0,
+            libraryVersion: 1
         )
-        XCTAssertTrue(result.hitScanCap, "Candidate scan reaching the cap must report hitScanCap")
-        XCTAssertEqual(result.totalCount, cap, "Refined total is derived from the capped scan")
+        XCTAssertEqual(firstPage.totalCount, 45)
+        XCTAssertEqual(firstPage.displayed.count, 40)
+        XCTAssertEqual(firstPage.displayed.first?.title, "Rare Needle 000")
+        XCTAssertEqual(firstPage.displayed.last?.title, "Rare Needle 039")
+
+        let secondPage = try await actor.filterAndSort(
+            category: .all,
+            searchText: "rare needle",
+            sortOrder: .alphabetical,
+            network: [],
+            language: [],
+            limit: 40,
+            offset: 40,
+            pageOnly: true,
+            libraryVersion: 1
+        )
+        XCTAssertEqual(secondPage.totalCount, 45)
+        XCTAssertEqual(secondPage.displayed.map(\.title), (40..<45).map { String(format: "Rare Needle %03d", $0) })
     }
 }

@@ -32,7 +32,7 @@ extension BackgroundDataService {
         var offset = 0
         var processedCount = 0
         var hasMore = true
-        let autoMarkPreference = UserDefaults.standard.bool(forKey: UserDefaultsKeys.autoMarkEpisodesWatched.rawValue)
+        let autoMarkPreference = PreferenceStore.shared.bool(AppPreference.autoMarkEpisodesWatched)
 
         while hasMore {
             descriptor.fetchOffset = offset

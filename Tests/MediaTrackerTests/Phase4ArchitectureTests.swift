@@ -13,6 +13,68 @@ final class Phase4ArchitectureTests: MTTestCase {
         return try! ModelContainer(for: schema, configurations: [config])
     }
 
+    func testPurgeSleepCachePreservesDisplaySnapshot() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let item = MediaItem(id: "sleep", title: "Sleep Test", overview: "", type: .movie)
+        context.insert(item)
+        try context.save()
+
+        let viewModel = MediaViewModel()
+        let metadata = MediaThumbnailMetadata(item: item)
+        viewModel.display.displayedItems = [metadata]
+        viewModel.display.recentlyAddedItems = [metadata]
+        viewModel.display.homeContinueWatchingItems = [metadata]
+        viewModel.display.featuredUpcomingItems = [metadata]
+        viewModel.display.groupedItems = [("Group", [metadata])]
+        viewModel.display.pickOfTheDay = [metadata]
+        viewModel.display.recommendations = [metadata]
+        viewModel.display.recommendationsFetched = true
+
+        viewModel.purgeSleepCache()
+
+        XCTAssertEqual(viewModel.display.displayedItems.count, 1)
+        XCTAssertEqual(viewModel.display.recentlyAddedItems.count, 1)
+        XCTAssertEqual(viewModel.display.homeContinueWatchingItems.count, 1)
+        XCTAssertEqual(viewModel.display.featuredUpcomingItems.count, 1)
+        XCTAssertEqual(viewModel.display.groupedItems.first?.1.count, 1)
+        XCTAssertEqual(viewModel.display.pickOfTheDay.count, 1)
+        XCTAssertEqual(viewModel.display.recommendations.count, 1)
+        XCTAssertTrue(viewModel.display.recommendationsFetched)
+    }
+
+    func testTrimDisplayedPrefixReleasesOldestMetadata() throws {
+        let container = makeContainer()
+        let context = container.mainContext
+        let item = MediaItem(id: "window", title: "Window", overview: "", type: .movie)
+        context.insert(item)
+        try context.save()
+
+        let cache = DisplayCache()
+        let metadata = MediaThumbnailMetadata(item: item)
+        cache.displayedItems = Array(repeating: metadata, count: 5)
+
+        let removed = cache.trimDisplayedPrefix(keeping: 3)
+
+        XCTAssertEqual(removed, 2)
+        XCTAssertEqual(cache.displayedItems.count, 3)
+    }
+
+    func testPaginationWindowOffsetsAccountForDroppedPages() {
+        let pagination = PaginationState()
+        pagination.droppedItemCount = 120
+
+        XCTAssertEqual(pagination.forwardOffset(displayedCount: 200), 320)
+        let previous = pagination.previousPageRequest()
+        XCTAssertEqual(previous.offset, 70)
+        XCTAssertEqual(previous.limit, 50)
+
+        pagination.droppedItemCount = 20
+        let firstPage = pagination.previousPageRequest()
+        XCTAssertEqual(firstPage.offset, 0)
+        XCTAssertEqual(firstPage.limit, 20)
+    }
+
     func testApplyUpdateReplacesInAllLists() throws {
         let container = makeContainer()
         let context = container.mainContext

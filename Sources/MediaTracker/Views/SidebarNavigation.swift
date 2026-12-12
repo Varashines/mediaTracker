@@ -65,7 +65,7 @@ struct SidebarNavigation: View {
                     item: .collection(
                         collection.id, name: collection.name, icon: collection.systemImage)) {
                     Button("Open") {
-                        withAnimation(AppTheme.Animation.springSnappy) {
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                             selection = .collection(
                                 collection.id, name: collection.name, icon: collection.systemImage)
                         }
@@ -157,7 +157,7 @@ struct SidebarNavigation: View {
         }
 
         return Button {
-            withAnimation(AppTheme.Animation.springSnappy) {
+            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
                 selection = item
             }
             FeedbackManager.shared.trigger(.click)
@@ -194,10 +194,10 @@ struct SidebarNavigation: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .animation(AppTheme.Animation.springSnappy, value: isSelected)
+        .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
         .contextMenu(menuItems: contextMenuItems)
         .onHover { hovering in
-            withAnimation(AppTheme.Animation.microInteraction) {
+            AppTheme.Animation.with(AppTheme.Animation.microInteraction) {
                 hoveredItem = hovering ? item : nil
             }
         }

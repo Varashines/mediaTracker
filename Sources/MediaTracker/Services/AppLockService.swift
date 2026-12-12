@@ -15,7 +15,7 @@ final class AppLockService {
     var isEnabled: Bool {
         didSet {
             guard isEnabled != oldValue else { return }
-            UserDefaults.standard.set(isEnabled, forKey: UserDefaultsKeys.appLockEnabled.rawValue)
+            PreferenceStore.shared.set(isEnabled, for: AppPreference.appLockEnabled)
             if isEnabled { lock() } else { isLocked = false }
         }
     }
@@ -36,7 +36,7 @@ final class AppLockService {
     }
 
     private init() {
-        isEnabled = UserDefaults.standard.bool(forKey: UserDefaultsKeys.appLockEnabled.rawValue)
+        isEnabled = PreferenceStore.shared.bool(AppPreference.appLockEnabled)
     }
 
     /// Locks the app. No-ops only if the lock is disabled or no authentication method

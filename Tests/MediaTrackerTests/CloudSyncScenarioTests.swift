@@ -25,6 +25,8 @@ final class CloudSyncScenarioTests: MTTestCase {
 
         var tables: [String: [[String: Any]]] = [:]
         private(set) var recorded: [Recorded] = []
+        var malformedGETTables = Set<String>()
+        var failingGETStatuses: [String: Int] = [:]
 
         /// Primary key column(s) per table, used to upsert.
         private let keys: [String: [String]] = [
@@ -53,6 +55,15 @@ final class CloudSyncScenarioTests: MTTestCase {
 
             func http(_ status: Int, _ headers: [String: String] = [:]) -> HTTPURLResponse {
                 HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: headers)!
+            }
+
+            if method == "GET" {
+                if malformedGETTables.contains(table) {
+                    return (http(200), Data("{\"not\":\"an array\"}".utf8))
+                }
+                if let status = failingGETStatuses[table] {
+                    return (http(status), Data("server failure".utf8))
+                }
             }
 
             if method == "POST" {
@@ -127,6 +138,7 @@ final class CloudSyncScenarioTests: MTTestCase {
     private let iso: ISO8601DateFormatter = {
         let f = ISO8601DateFormatter()
         f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        f.timeZone = TimeZone(secondsFromGMT: 0)
         return f
     }()
 
@@ -257,12 +269,14 @@ final class CloudSyncScenarioTests: MTTestCase {
     @discardableResult
     @MainActor
     private func sync(approving pulls: Set<String> = [], uploading: Set<String> = []) async -> CloudSyncService.SyncSummary {
-        await CloudSyncService(modelContainer: container).performSelectiveSync(
+        let summary = await CloudSyncService(modelContainer: container).performSelectiveSync(
             approvedImportIDs: pulls,
             approvedUpdateIDs: pulls,
             approvedUploadIDs: uploading,
             syncEpisodes: true
         )
+        XCTAssertNil(summary.errorDescription, "Sync must succeed before asserting pulled state: \(summary.errorDescription ?? "")")
+        return summary
     }
 
     @MainActor
@@ -387,8 +401,13 @@ final class CloudSyncScenarioTests: MTTestCase {
     func testADuplicateWatchIsNotLoggedTwice() async throws {
         localEpisode(showID: 293610, season: 1, episode: 3,
                      watchedAt: Date().addingTimeInterval(-7200))
+        let localCycleID = UUID()
+        container.mainContext.insert(WatchCycle(
+            id: localCycleID, mediaID: "tv_293610", kind: .tvShow,
+            startedAt: Date().addingTimeInterval(-7200)
+        ))
         container.mainContext.insert(WatchEvent(
-            cycleID: UUID(), mediaID: "tv_293610", episodeID: "293610_1_3",
+            cycleID: localCycleID, mediaID: "tv_293610", episodeID: "293610_1_3",
             watchedAt: Date().addingTimeInterval(-7200), source: .automatic,
             deduplicationKey: "k"
         ))
@@ -422,8 +441,13 @@ final class CloudSyncScenarioTests: MTTestCase {
         localEpisode(showID: 293610, season: 1, episode: 3,
                      watchedAt: Date().addingTimeInterval(-7200))
         let eventID = UUID()
+        let localCycleID = UUID()
+        container.mainContext.insert(WatchCycle(
+            id: localCycleID, mediaID: "tv_293610", kind: .tvShow,
+            startedAt: Date().addingTimeInterval(-7200)
+        ))
         container.mainContext.insert(WatchEvent(
-            id: eventID, cycleID: UUID(), mediaID: "tv_293610", episodeID: "293610_1_3",
+            id: eventID, cycleID: localCycleID, mediaID: "tv_293610", episodeID: "293610_1_3",
             watchedAt: Date().addingTimeInterval(-7200), source: .manual,
             deduplicationKey: "k"
         ))
@@ -457,8 +481,12 @@ final class CloudSyncScenarioTests: MTTestCase {
         let old = Date().addingTimeInterval(-86_400)
         let corrected = old.addingTimeInterval(3600)
         _ = localEpisode(showID: 293610, season: 1, episode: 3, watchedAt: old)
+        let localCycleID = UUID()
+        container.mainContext.insert(WatchCycle(
+            id: localCycleID, mediaID: "tv_293610", kind: .tvShow, startedAt: old
+        ))
         container.mainContext.insert(WatchEvent(
-            cycleID: UUID(), mediaID: "tv_293610", episodeID: "293610_1_3",
+            cycleID: localCycleID, mediaID: "tv_293610", episodeID: "293610_1_3",
             watchedAt: old, source: .manual, deduplicationKey: "k"
         ))
         try save()
@@ -530,6 +558,111 @@ final class CloudSyncScenarioTests: MTTestCase {
             Set(result.titlesToImport.map(\.id)), ["movie_1", "movie_2"],
             "the good rows on either side of the malformed one must still arrive"
         )
+    }
+
+    @MainActor
+    func testMalformedPageFailsClosed() async {
+        stub.malformedGETTables.insert("user_media")
+
+        let result = await impact()
+
+        XCTAssertNotNil(result.errorDescription, "a malformed page must not look like a successful end-of-table")
+    }
+
+    @MainActor
+    func testHTTPFailureFailsClosed() async {
+        stub.failingGETStatuses["user_media"] = 500
+
+        let result = await impact()
+
+        XCTAssertNotNil(result.errorDescription, "a failed page must abort the sync instead of returning partial data")
+    }
+
+    @MainActor
+    func testUndecodableRowPreventsWatermarkAdvance() async throws {
+        _ = localMedia(id: "movie_1", state: .active, lastInteraction: Date().addingTimeInterval(-7200))
+        _ = localMedia(id: "movie_2", state: .active, lastInteraction: Date().addingTimeInterval(-7200))
+        try save()
+        stub.tables["user_media"] = [
+            cloudMedia("movie_1", state: "Completed", lastInteraction: stamp(-120), updatedAt: stamp(-120)),
+            ["media_id": "movie_broken", "updated_at": stamp(-119)],
+            cloudMedia("movie_2", state: "Completed", lastInteraction: stamp(-60), updatedAt: stamp(-60))
+        ]
+        setWatermark(-7200)
+        let originalWatermark = UserDefaults.standard.string(forKey: UserDefaultsKeys.cloudSyncWatermark.rawValue)
+
+        await sync(approving: ["movie_1", "movie_2"])
+
+        XCTAssertEqual(
+            UserDefaults.standard.string(forKey: UserDefaultsKeys.cloudSyncWatermark.rawValue),
+            originalWatermark,
+            "the malformed row must be retried instead of checkpointed past"
+        )
+        let stored = try fresh(MediaItem.self, where: #Predicate { $0.id == "movie_2" })
+        XCTAssertEqual(stored?.state, .completed, "valid rows around the bad one still apply")
+    }
+
+    @MainActor
+    func testFailedSaveDoesNotAdvanceFullSyncCheckpoint() async throws {
+        _ = localMedia(id: "movie_1", state: .active, lastInteraction: Date().addingTimeInterval(-7200))
+        try save()
+        stub.tables["user_media"] = [
+            cloudMedia("movie_1", state: "Completed", lastInteraction: stamp(-60), updatedAt: stamp(-60))
+        ]
+        let originalCheckpoint = Date().addingTimeInterval(-3600).timeIntervalSince1970
+        UserDefaults.standard.set(originalCheckpoint, forKey: UserDefaultsKeys.cloudSyncLastTimestamp.rawValue)
+        CloudSyncService.failSaveForTesting = true
+        defer { CloudSyncService.failSaveForTesting = false }
+
+        let summary = await CloudSyncService(modelContainer: container).performSync()
+
+        XCTAssertNotNil(summary.errorDescription)
+        XCTAssertEqual(
+            UserDefaults.standard.double(forKey: UserDefaultsKeys.cloudSyncLastTimestamp.rawValue),
+            originalCheckpoint
+        )
+        let stored = try fresh(MediaItem.self, where: #Predicate { $0.id == "movie_1" })
+        XCTAssertEqual(stored?.state, .active, "unsaved pulled changes must not become the durable checkpoint")
+    }
+
+    @MainActor
+    func testRemoteMediaApplyCrossesBatchBoundary() async throws {
+        let ids = Set((0..<501).map { String(format: "movie_%03d", $0) })
+        let added = stamp(-7200)
+        for id in ids {
+            _ = localMedia(id: id, state: .active, lastInteraction: Date().addingTimeInterval(-7200), dateAdded: Date().addingTimeInterval(-7200))
+        }
+        try save()
+        stub.tables["user_media"] = ids.sorted().map { id in
+            cloudMedia(id, state: "Completed", lastInteraction: stamp(-60), updatedAt: stamp(-60), dateAdded: added)
+        }
+        setWatermark(-7200)
+
+        await sync(approving: ids)
+
+        let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.stateValue == "Completed" })
+        let completed = try ModelContext(container).fetch(descriptor)
+        XCTAssertEqual(completed.count, 501, "every row across the 500-id preload boundary must reconcile")
+    }
+
+    @MainActor
+    func testFullSyncAppliesRemoteRowsInChunks() async throws {
+        let ids = Set((0..<501).map { String(format: "movie_full_%03d", $0) })
+        let added = stamp(-7200)
+        for id in ids {
+            _ = localMedia(id: id, state: .active, lastInteraction: Date().addingTimeInterval(-7200), dateAdded: Date().addingTimeInterval(-7200))
+        }
+        try save()
+        stub.tables["user_media"] = ids.sorted().map { id in
+            cloudMedia(id, state: "Completed", lastInteraction: stamp(-60), updatedAt: stamp(-60), dateAdded: added)
+        }
+
+        let summary = await CloudSyncService(modelContainer: container).performSync()
+
+        XCTAssertNil(summary.errorDescription)
+        XCTAssertEqual(summary.mediaPulled, 501)
+        let descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { $0.stateValue == "Completed" })
+        XCTAssertEqual(try ModelContext(container).fetch(descriptor).count, 501)
     }
 
     /// The pull must order by `(updated_at, primary key)`. Ordering on `updated_at` alone leaves
