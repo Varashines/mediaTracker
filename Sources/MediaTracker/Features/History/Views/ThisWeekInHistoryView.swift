@@ -46,25 +46,7 @@ struct ThisWeekInHistoryView: View {
                 header
                 weekStrip
                     .padding(.top, AppTheme.Spacing.large)
-
-                HStack(spacing: AppTheme.Spacing.small) {
-                    Text("Fill shows how many releases each day has · dot marks today · tap a day to filter")
-                        .font(AppTheme.Font.settingsSubtitle)
-                        .foregroundStyle(.secondary)
-                    Spacer(minLength: 0)
-                    if selectedDay != nil {
-                        Button("Show all week") {
-                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
-                                selectedDay = nil
-                            }
-                        }
-                        .buttonStyle(.plain)
-                        .font(AppTheme.Font.caption)
-                        .foregroundStyle(AppTheme.Colors.accent)
-                    }
-                }
-                .padding(.top, AppTheme.Spacing.tiny)
-                .padding(.bottom, AppTheme.Spacing.xLarge)
+                    .padding(.bottom, AppTheme.Spacing.xLarge)
 
                 if isLoading {
                     ProgressView()
@@ -115,6 +97,16 @@ struct ThisWeekInHistoryView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer(minLength: 0)
+            if selectedDay != nil {
+                Button("Show all week") {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
+                        selectedDay = nil
+                    }
+                }
+                .buttonStyle(.plain)
+                .font(AppTheme.Font.caption)
+                .foregroundStyle(AppTheme.Colors.accent)
+            }
             layoutPicker
         }
     }
@@ -319,8 +311,8 @@ struct ThisWeekInHistoryView: View {
 
     private var weekRangeText: String {
         guard let first = weekDates.first, let last = weekDates.last else { return "" }
-        let start = first.formatted(.dateTime.month(.wide).day())
-        let end = last.formatted(.dateTime.day())
+        let start = first.formatted(.dateTime.month(.abbreviated).day())
+        let end = last.formatted(.dateTime.month(.abbreviated).day())
         return "\(start) – \(end)"
     }
 
@@ -404,15 +396,6 @@ private struct HistoryPosterCard: View {
         item.themeColorHex.flatMap { Color(hex: $0) } ?? AppTheme.Colors.surfaceMuted(for: colorScheme)
     }
 
-    private var ageTint: Color {
-        switch yearsAgo {
-        case 20...: return Color(hex: "D6A23E") ?? .orange
-        case 10...: return Color(hex: "8B5CF6") ?? .purple
-        case 5...: return Color(hex: "1FA79A") ?? .teal
-        default: return Color(hex: "3FA35B") ?? .green
-        }
-    }
-
     var body: some View {
         NavigationLink(value: item.id) {
             ZStack(alignment: .bottom) {
@@ -440,26 +423,21 @@ private struct HistoryPosterCard: View {
                     endPoint: .bottom
                 )
 
-                VStack(spacing: AppTheme.Spacing.tiny) {
+                VStack(spacing: 6) {
                     if isHovered {
-                        Text(item.title)
-                            .font(AppTheme.Font.caption)
-                            .foregroundStyle(.white)
-                            .multilineTextAlignment(.center)
+                        HoverPill(text: item.title, style: .title)
                             .lineLimit(2)
-                            .shadow(color: .black.opacity(0.35), radius: 4, y: 1)
-                            .transition(.opacity.combined(with: .move(edge: .bottom)))
+                            .multilineTextAlignment(.center)
+                            .transition(.opacity.combined(with: .offset(y: 12)))
                     }
-                    Text("\(yearsAgo) \(yearsAgo == 1 ? "year" : "years")")
-                        .font(AppTheme.Font.caption2)
-                        .foregroundStyle(.white)
-                        .padding(.horizontal, AppTheme.Spacing.tiny)
-                        .padding(.vertical, 3)
-                        .background(Capsule().fill(ageTint))
-                        .overlay(Capsule().stroke(Color.white.opacity(0.22), lineWidth: 0.5))
+                    HoverPill(
+                        text: "\(yearsAgo) \(yearsAgo == 1 ? "year" : "years")",
+                        style: .meta
+                    )
                 }
+                .padding(.bottom, AppTheme.Spacing.small)
                 .padding(.horizontal, AppTheme.Spacing.tiny)
-                .padding(.bottom, AppTheme.Spacing.tiny)
+                .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
             }
             .aspectRatio(2.0 / 3.0, contentMode: .fit)
             .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
