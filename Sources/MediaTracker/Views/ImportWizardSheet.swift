@@ -178,7 +178,7 @@ struct ImportWizardSheet: View {
         }
         .frame(minWidth: 540, idealWidth: 580, minHeight: 500, idealHeight: 560)
         .background(AppTheme.Colors.background(for: colorScheme))
-        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.json]) { result in
+        .fileImporter(isPresented: $showFileImporter, allowedContentTypes: [.mediaTrackerBackup, .json]) { result in
             switch result {
             case .success(let url):
                 analyzeFile(at: url)
@@ -209,7 +209,7 @@ struct ImportWizardSheet: View {
                         Text("Select a MediaTracker Backup")
                             .font(AppTheme.Font.bodyBold)
                             .foregroundStyle(.primary)
-                        Text("Supported format: MediaTracker JSON (.json)")
+                        Text("Supported formats: MediaTracker backup (.mtbackup) or JSON")
                             .font(AppTheme.Font.label)
                             .foregroundStyle(.secondary)
                     }

@@ -173,7 +173,7 @@ struct DataSection: View {
         } message: {
             Text("Permanently deletes every item, collection, and cached image. This cannot be undone — export a backup first if you might want your data later.")
         }
-        .fileExporter(isPresented: $showExportDialog, document: exportData.map { JSONFileDocument(data: $0) }, contentType: .json, defaultFilename: "MediaTracker_Backup") { result in
+        .fileExporter(isPresented: $showExportDialog, document: exportData.map { JSONFileDocument(data: $0) }, contentType: .mediaTrackerBackup, defaultFilename: "MediaTracker_Backup.mtbackup") { result in
             if case .failure(let error) = result {
                 AppErrorState.shared.surfaceError("Export failed: \(error.localizedDescription)")
             }
