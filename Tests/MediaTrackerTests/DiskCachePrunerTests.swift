@@ -97,4 +97,26 @@ final class DiskCachePrunerTests: XCTestCase {
         XCTAssertEqual(remaining.filter { $0.hasSuffix("-wal") }.count, 3)
         XCTAssertTrue(remaining.contains("notes.txt"))
     }
+
+    func testAutomatedBackupRetentionCoversCompressedArchives() throws {
+        let directory = try makeDirectory()
+        let now = Date()
+
+        for index in 0..<3 {
+            let json = directory.appendingPathComponent("old-\(index).json")
+            try write(Data([UInt8(index)]), to: json, modified: now.addingTimeInterval(Double(index)))
+        }
+        for index in 0..<3 {
+            let archive = directory.appendingPathComponent("new-\(index).mtbackup")
+            try write(Data([UInt8(index)]), to: archive, modified: now.addingTimeInterval(Double(index + 10)))
+        }
+
+        DiskCachePruner.pruneAutomatedBackups(in: directory, keep: 3)
+
+        let remaining = try FileManager.default.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: nil
+        ).map(\.lastPathComponent)
+        XCTAssertEqual(remaining.sorted(), ["new-0.mtbackup", "new-1.mtbackup", "new-2.mtbackup"])
+    }
 }
