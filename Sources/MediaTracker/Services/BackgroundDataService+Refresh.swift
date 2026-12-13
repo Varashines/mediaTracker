@@ -498,8 +498,6 @@ extension BackgroundDataService {
             }
 
             if !metadataOnly {
-                let seasonsToSync = details.seasons
-
                 // Prefetch existing seasons before the task group so cast fetches
                 // can skip seasons that already have cast rows (force still refetches).
                 let existingSeasonsDesc = FetchDescriptor<TVSeason>(predicate: #Predicate { $0.showID == tmdbID })
@@ -510,6 +508,14 @@ extension BackgroundDataService {
                     if let uid = s.uniqueID { seasonByID[uid] = s }
                     seasonHasCast[s.seasonNumber] = s.seasonCastCount > 0
                 }
+
+                // Only the newest (and any not-yet-stored) season can have changed
+                // between weekly refreshes. A forced refresh still takes everything.
+                let seasonsToSync = SeasonRefreshScope.seasonsToFetch(
+                    from: details.seasons,
+                    existingSeasonNumbers: Set(existingSeasons.map(\.seasonNumber)),
+                    force: force
+                )
 
                 struct FetchedSeasonData {
                     let seasonNumber: Int
@@ -735,18 +741,22 @@ extension BackgroundDataService {
                     }
                 }
 
-                // Prune any existing seasons that do not exist in the authoritative TMDB season list
-                let fetchedSeasonNumbers = Set(fetchedSeasons.map(\.seasonNumber))
-                for existingSeason in existingSeasons {
-                    if !fetchedSeasonNumbers.contains(existingSeason.seasonNumber) {
-                        // Delete all episodes attached to this orphaned season first — unless one
-                        // of them was watched, in which case the season stays: history is not
-                        // something a refresh gets to delete.
-                        if existingSeason.episodes.liveModels.contains(where: { $0.isWatched }) { continue }
-                        for ep in existingSeason.episodes.liveModels {
-                            if ep.modelContext != nil { modelContext.delete(ep) }
+                // Prune seasons absent from the authoritative TMDB season list.
+                // This must use the provider's list, not `fetchedSeasons`: a season
+                // skipped by the refresh scope (or whose fetch failed) is not gone.
+                let authoritativeSeasonNumbers = Set(details.seasons.map(\.season_number))
+                if !authoritativeSeasonNumbers.isEmpty {
+                    for existingSeason in existingSeasons {
+                        if !authoritativeSeasonNumbers.contains(existingSeason.seasonNumber) {
+                            // Delete all episodes attached to this orphaned season first — unless one
+                            // of them was watched, in which case the season stays: history is not
+                            // something a refresh gets to delete.
+                            if existingSeason.episodes.liveModels.contains(where: { $0.isWatched }) { continue }
+                            for ep in existingSeason.episodes.liveModels {
+                                if ep.modelContext != nil { modelContext.delete(ep) }
+                            }
+                            if existingSeason.modelContext != nil { modelContext.delete(existingSeason) }
                         }
-                        if existingSeason.modelContext != nil { modelContext.delete(existingSeason) }
                     }
                 }
 
