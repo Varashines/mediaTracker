@@ -615,7 +615,9 @@ actor APIClient {
 
     func fetchSeasonDetails(tmdbID: Int, seasonNumber: Int, force: Bool = false) async throws -> [TVEpisodeResult] {
         let cacheKey = "season_details_\(tmdbID)_\(seasonNumber).json"
-        let coalescingKey = cacheKey
+        // `force` is part of the key: a forced refresh must not join an in-flight
+        // cached read (it would return the stale season the caller is bypassing).
+        let coalescingKey = "\(cacheKey)|force=\(force)"
 
         // Check disk cache first (24h TTL for season data, or 7-day if not force)
         let ttl: TimeInterval = force ? -1 : 7 * .secondsInDay
@@ -683,7 +685,8 @@ actor APIClient {
     /// per-season episode counts) from /tv/{id}/season/{n}/aggregate_credits.
     func fetchSeasonAggregateCredits(tmdbID: Int, seasonNumber: Int, force: Bool = false) async throws -> [SeasonAggregateCastResult] {
         let cacheKey = "season_agg_credits_\(tmdbID)_\(seasonNumber).json"
-        let coalescingKey = cacheKey
+        // Same reason as season details: do not let a forced caller join a cached read.
+        let coalescingKey = "\(cacheKey)|force=\(force)"
 
         let ttl: TimeInterval = force ? -1 : 7 * .secondsInDay
         if let cachedData = await getCachedData(forKey: cacheKey, ttl: ttl),
@@ -1204,7 +1207,12 @@ extension APIClient {
             } catch {
                 let shouldRetry: Bool
                 if let urlError = error as? URLError {
-                    shouldRetry = urlError.code == .timedOut || urlError.code == .notConnectedToInternet || urlError.code == .networkConnectionLost || urlError.code == .dnsLookupFailed || urlError.code == .cannotConnectToHost
+                    // `.notConnectedToInternet` is deliberately absent: being
+                    // offline is not transient, and `waitsForConnectivity` already
+                    // resumes the request when the path returns. Retrying it five
+                    // times turned every background attempt on a wake without
+                    // Wi-Fi into ~half a minute of sleeping work.
+                    shouldRetry = urlError.code == .timedOut || urlError.code == .networkConnectionLost || urlError.code == .dnsLookupFailed || urlError.code == .cannotConnectToHost
                 } else if let apiError = error as? APIError, case .requestFailed(let code) = apiError {
                     shouldRetry = code >= 500
                 } else {
@@ -1213,6 +1221,9 @@ extension APIClient {
                 if shouldRetry {
                     attempts += 1
                     if attempts >= maxAttempts { throw error }
+                    // A lost path makes the next attempt pointless no matter what
+                    // the error said; let the caller (or waitsForConnectivity) retry.
+                    if await MainActor.run(body: { !NetworkMonitor.shared.isConnected }) { throw error }
                     let base = pow(2.0, Double(attempts))
                     let delay = base * Double.random(in: 0.75...1.25)
                     try? await Task.sleep(nanoseconds: UInt64(delay * 1_000_000_000))
