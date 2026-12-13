@@ -90,8 +90,16 @@ actor BackgroundDataService {
 
     /// Repairs a bounded batch of titles that have no usable network poster.
     /// Runs on launch/wake so missing artwork does not require a manual refresh.
-    func repairMissingArtwork(limit: Int = 20) async -> Int {
+    ///
+    /// A title whose artwork does not exist on TMDB keeps `posterURL == nil`, so
+    /// the selection is intersected with a backoff: without it the same titles
+    /// were forced-refreshed at every launch and wake, and retried five times
+    /// each when the Mac woke offline.
+    func repairMissingArtwork(limit: Int = 20, backoff: ArtworkRepairBackoff = ArtworkRepairBackoff()) async -> Int {
         guard !isThermalThrottled, APIClient.shared.isTMDBConfigured else { return 0 }
+        let isOnline = await MainActor.run { NetworkMonitor.shared.isConnected }
+        guard isOnline else { return 0 }
+
         let predicate = #Predicate<MediaItem> {
             !$0.isSoftDeleted && $0.posterURL == nil && $0.customPosterURL == nil
         }
@@ -99,11 +107,17 @@ actor BackgroundDataService {
             predicate: predicate,
             sortBy: [SortDescriptor(\.title)]
         )
-        descriptor.fetchLimit = max(1, limit)
+        // Fetch a window wider than the batch so recently attempted titles at the
+        // front of the sort order cannot starve the ones behind them.
+        descriptor.fetchLimit = max(1, limit) * 4
         guard let items = try? modelContext.fetch(descriptor), !items.isEmpty else { return 0 }
 
+        let attempted = Array(items.filter { backoff.shouldAttempt($0.id) }.prefix(max(1, limit)))
+        guard !attempted.isEmpty else { return 0 }
+        backoff.recordAttempt(for: attempted.map(\.id))
+
         var repaired = 0
-        for item in items {
+        for item in attempted {
             guard item.modelContext != nil,
                   let tmdbID = Int(item.id.split(separator: "_").last ?? "") else { continue }
             let success: Bool

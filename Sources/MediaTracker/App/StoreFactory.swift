@@ -67,6 +67,10 @@ enum StoreFactory {
             }
         }
 
+        // Lightweight migration adds columns, not indexes. Repair the query-shaped
+        // indexes SwiftData cannot retrofit before the first query runs.
+        _ = StoreIndexRepair.run(at: storeURL)
+
         do {
             return try ModelContainer(
                 for: schema,
