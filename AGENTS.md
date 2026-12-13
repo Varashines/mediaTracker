@@ -176,7 +176,9 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 ### Known limitations (see `AUDIT-2026-12-12.md`)
 - `MediaStateService` broadcasts a **single** `lastChangedItemID`; two changes in one run-loop turn can drop one ID.
 - Cloud pull decides media type from `remote.type == "TV"`, but this app pushes `"TV Show"` — TV shows pulled by another Mac can be created as movies.
-- `TVEpisode.showID` is not indexed; per-show queries should push the show set into the predicate.
+- `TVEpisode.showID` was never indexed by SwiftData (lightweight migration does
+  not add indexes); `StoreIndexRepair` now creates `(showID, isWatched)` at launch.
+  Per-show queries can rely on it, but still avoid fetching the whole show set.
 - JSON backups omit the watch ledger, so a restore loses rewatch history and Year in Review.
 - `DateUtils.sameWeek` deliberately ignores same-year dates: it powers the
   "This Week in History" surface, which resurfaces titles released this week in
