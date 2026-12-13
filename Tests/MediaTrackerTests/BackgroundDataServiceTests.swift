@@ -132,7 +132,14 @@ final class BackgroundDataServiceTests: MTTestCase {
         }
 
         let service = BackgroundDataService(modelContainer: container)
-        let repaired = await service.repairMissingArtwork()
+        // A scratch suite: the retry backoff otherwise outlives this process and
+        // makes the next test run skip the title it repaired last time.
+        let suiteName = "BackgroundDataServiceTests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let repaired = await service.repairMissingArtwork(
+            backoff: ArtworkRepairBackoff(defaults: defaults)
+        )
 
         await APIClient.shared.configureForTesting(session: URLSession(configuration: .ephemeral))
         MockURLProtocol.requestHandler = nil
