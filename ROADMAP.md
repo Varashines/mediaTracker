@@ -74,8 +74,10 @@ What's done, what's next. The detailed defect list and priorities live in
 
 ### P4 · performance follow-ups
 - [ ] Grouped-mode caching / page-only path.
-- [ ] Distinct 8 GB image budget (or delete the dead tier).
-- [ ] Index `TVEpisode.showID` (needs a schema version bump).
+- [x] Image-cache 8 GB tier: the duplicated branch is gone; only the 16 GB
+      threshold now differs.
+- [x] Index `TVEpisode.showID` — declared in the model and repaired onto existing
+      stores at launch, so no schema bump is needed.
 - [ ] Split `CloudSyncService` into transport / impact / apply / push.
 
 ## Explicitly not doing
