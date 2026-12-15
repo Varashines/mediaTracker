@@ -1,6 +1,7 @@
 import Foundation
 import SwiftData
 import SQLite3
+import os
 #if os(macOS)
 import AppKit
 #endif
@@ -18,6 +19,12 @@ enum DatabaseMigrations {
         await runSearchableLanguageIfNeeded(container: container)
         await runTasteCanonicalizationIfNeeded(container: container)
         await deduplicateCollectionsIfNeeded(container: container)
+        // The pre-open index pass cannot install the unique collection-id index
+        // while legacy duplicates exist. Retry now that the merge has run; if the
+        // dedupe gate was busy this is a no-op and the next launch retries.
+        if let storeURL = maintenanceStoreURL() {
+            StoreIndexRepair.ensureCollectionUniqueness(at: storeURL)
+        }
         await runWatchHistoryBackfillIfNeeded(container: container)
         await runWatchHistoryRepairIfNeeded(container: container)
         await runWatchHistoryDedupIfNeeded(container: container)
@@ -51,7 +58,7 @@ enum DatabaseMigrations {
                     \.id, \.posterURL, \.themeColorHex, \.themeColorSourceURL,
                     \.themeSecondaryColorHex, \.themeMutedColorHex, \.lastInteractionDate
                 ]
-                let allItems = (try? context.fetch(descriptor)) ?? []
+                let allItems = try context.fetch(descriptor)
 
                 var processed = 0
                 let total = allItems.count
@@ -104,7 +111,15 @@ enum DatabaseMigrations {
             let context = ModelContext(container)
             var descriptor = FetchDescriptor<MediaItem>()
             descriptor.propertiesToFetch = [\.id, \.typeValue, \.cachedWatchProviders]
-            let allItems = (try? context.fetch(descriptor)) ?? []
+            let allItems: [MediaItem]
+            do {
+                allItems = try context.fetch(descriptor)
+            } catch {
+                // Leave the version unset so the next launch retries instead of
+                // treating a failed read as "nothing to migrate".
+                AppLogger.error("📦 Watch Provider migration v2 fetch failed: \(error.localizedDescription)", logger: AppLogger.background)
+                return
+            }
 
             if allItems.isEmpty {
                 UserDefaults.standard.set(2, forKey: migrationVersionKey)
@@ -153,7 +168,7 @@ enum DatabaseMigrations {
 
             while hasMore {
                 descriptor.fetchOffset = offset
-                let batch = (try? context.fetch(descriptor)) ?? []
+                let batch = try context.fetch(descriptor)
                 hasMore = batch.count == 500
                 allNeedsBackfill.append(contentsOf: batch.filter { $0.cachedWatchProviders.isEmpty })
                 offset += 500
@@ -211,67 +226,73 @@ enum DatabaseMigrations {
 
         let context = ModelContext(container)
 
-        var networkKindCounts: [String: (network: Int, studio: Int)] = [:]
-        var itemDesc = FetchDescriptor<MediaItem>()
-        itemDesc.propertiesToFetch = [\.cachedNetwork, \.typeValue]
-        itemDesc.fetchLimit = 500
-        var itemOffset = 0
-        var hasMoreItems = true
+        do {
+            var networkKindCounts: [String: (network: Int, studio: Int)] = [:]
+            var itemDesc = FetchDescriptor<MediaItem>()
+            itemDesc.propertiesToFetch = [\.cachedNetwork, \.typeValue]
+            itemDesc.fetchLimit = 500
+            var itemOffset = 0
+            var hasMoreItems = true
 
-        while hasMoreItems {
-            itemDesc.fetchOffset = itemOffset
-            let batch = (try? context.fetch(itemDesc)) ?? []
-            hasMoreItems = batch.count == 500
+            while hasMoreItems {
+                itemDesc.fetchOffset = itemOffset
+                let batch = try context.fetch(itemDesc)
+                hasMoreItems = batch.count == 500
 
-            for item in batch {
-                guard let rawName = item.cachedNetwork else { continue }
-                let names = rawName.commaSeparatedValues
-                let isMovie = item.typeValue == "Movie"
-                for name in names where !name.isEmpty {
-                    var counts = networkKindCounts[name] ?? (network: 0, studio: 0)
-                    if isMovie { counts.studio += 1 } else { counts.network += 1 }
-                    networkKindCounts[name] = counts
+                for item in batch {
+                    guard let rawName = item.cachedNetwork else { continue }
+                    let names = rawName.commaSeparatedValues
+                    let isMovie = item.typeValue == "Movie"
+                    for name in names where !name.isEmpty {
+                        var counts = networkKindCounts[name] ?? (network: 0, studio: 0)
+                        if isMovie { counts.studio += 1 } else { counts.network += 1 }
+                        networkKindCounts[name] = counts
+                    }
+                }
+                itemOffset += 500
+            }
+
+            var entityDesc = FetchDescriptor<NetworkEntity>()
+            entityDesc.propertiesToFetch = [\.name, \.kind]
+            let entities = try context.fetch(entityDesc)
+            var updated = 0
+            for entity in entities {
+                if let counts = networkKindCounts[entity.name] {
+                    let newKind = counts.studio > counts.network ? "studio" : "network"
+                    if entity.kind != newKind {
+                        entity.kind = newKind
+                        updated += 1
+                    }
                 }
             }
-            itemOffset += 500
-        }
 
-        var entityDesc = FetchDescriptor<NetworkEntity>()
-        entityDesc.propertiesToFetch = [\.name, \.kind]
-        let entities = (try? context.fetch(entityDesc)) ?? []
-        var updated = 0
-        for entity in entities {
-            if let counts = networkKindCounts[entity.name] {
-                let newKind = counts.studio > counts.network ? "studio" : "network"
-                if entity.kind != newKind {
-                    entity.kind = newKind
-                    updated += 1
-                }
-            }
-        }
-
-        if updated > 0 {
-            do {
+            if updated > 0 {
                 try context.save()
-            } catch {
-                AppLogger.error("🏷️ Network kind migration save failed: \(error.localizedDescription)", logger: AppLogger.background)
-                return
+                AppLogger.info("🏷️ Network kind migration: updated \(updated) entities", logger: AppLogger.background)
+                let sync = DiscoverySyncService(modelContainer: container)
+                await sync.syncLibrary(force: true)
+                await MainActor.run { MediaStateService.shared.postMediaStateChanged() }
             }
-            AppLogger.info("🏷️ Network kind migration: updated \(updated) entities", logger: AppLogger.background)
-            let sync = DiscoverySyncService(modelContainer: container)
-            await sync.syncLibrary(force: true)
-            await MainActor.run { MediaStateService.shared.postMediaStateChanged() }
-        }
 
-        UserDefaults.standard.set(1, forKey: migrationVersionKey)
+            UserDefaults.standard.set(1, forKey: migrationVersionKey)
+        } catch {
+            // No done-flag on a failed read or save: the migration retries next launch.
+            AppLogger.error("🏷️ Network kind migration failed: \(error.localizedDescription)", logger: AppLogger.background)
+        }
     }
 
-    /// One-shot migration: pulls real watch dates out of legacy store backup
-    static func migrateWatchDatesFromLegacyStoreIfNeeded(container: ModelContainer) async {
+    /// One-shot migration: pulls real watch dates out of legacy store backup.
+    ///
+    /// `legacyStoreURL` exists so tests (and a future repair UI) can point at a
+    /// specific file; production always uses the historical location.
+    static func migrateWatchDatesFromLegacyStoreIfNeeded(
+        container: ModelContainer,
+        legacyStoreURL: URL? = nil
+    ) async {
         let flag = "watchDatesMigrationV1"
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        let legacyPath = FileManager.default.homeDirectoryForCurrentUser
+        let legacyPath = legacyStoreURL ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/default_store_backup_rewatch/default.store")
 
         guard FileManager.default.fileExists(atPath: legacyPath.path) else {
@@ -284,78 +305,90 @@ enum DatabaseMigrations {
             (readLastInteractionDates(from: path), readEpisodeWatchDates(from: path))
         }.value
 
+        // nil distinguishes "could not read the legacy store" from "read it and
+        // there was nothing to restore". Only the latter may set the done-flag.
+        guard let itemDates, let episodeDates else {
+            AppLogger.warning("📅 Watch-dates migration: legacy store was unreadable; will retry", logger: AppLogger.background)
+            return
+        }
+
         guard !itemDates.isEmpty || !episodeDates.isEmpty else {
             UserDefaults.standard.set(true, forKey: flag)
             return
         }
 
         let context = ModelContext(container)
-        if !itemDates.isEmpty {
-            var itemDesc = FetchDescriptor<MediaItem>()
-            itemDesc.propertiesToFetch = [\.id]
-            let items = (try? context.fetch(itemDesc)) ?? []
-            var updated = 0
-            for item in items {
-                if let date = itemDates[item.id] {
-                    item.lastInteractionDate = date
-                    updated += 1
-                }
-            }
-            if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) items", logger: AppLogger.background) }
-        }
-
-        if !episodeDates.isEmpty {
-            var epDesc = FetchDescriptor<TVEpisode>()
-            epDesc.propertiesToFetch = [\.uniqueID, \.isWatched, \.lastWatchedDate, \.watchedDate]
-            let episodes = (try? context.fetch(epDesc)) ?? []
-            var updated = 0
-            for ep in episodes where ep.isWatched {
-                if let uid = ep.uniqueID, let date = episodeDates[uid] {
-                    ep.lastWatchedDate = date
-                    ep.watchedDate = date
-                    updated += 1
-                }
-            }
-            if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) episodes", logger: AppLogger.background) }
-        }
-
         do {
+            if !itemDates.isEmpty {
+                var itemDesc = FetchDescriptor<MediaItem>()
+                itemDesc.propertiesToFetch = [\.id]
+                let items = try context.fetch(itemDesc)
+                var updated = 0
+                for item in items {
+                    if let date = itemDates[item.id] {
+                        item.lastInteractionDate = date
+                        updated += 1
+                    }
+                }
+                if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) items", logger: AppLogger.background) }
+            }
+
+            if !episodeDates.isEmpty {
+                var epDesc = FetchDescriptor<TVEpisode>()
+                epDesc.propertiesToFetch = [\.uniqueID, \.isWatched, \.lastWatchedDate, \.watchedDate]
+                let episodes = try context.fetch(epDesc)
+                var updated = 0
+                for ep in episodes where ep.isWatched {
+                    if let uid = ep.uniqueID, let date = episodeDates[uid] {
+                        ep.lastWatchedDate = date
+                        ep.watchedDate = date
+                        updated += 1
+                    }
+                }
+                if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) episodes", logger: AppLogger.background) }
+            }
+
             try context.save()
         } catch {
-            AppLogger.error("📅 Watch-dates migration save failed: \(error.localizedDescription)", logger: AppLogger.background)
+            AppLogger.error("📅 Watch-dates migration failed: \(error.localizedDescription)", logger: AppLogger.background)
             return
         }
         await MainActor.run { MediaStateService.shared.postMediaStateChanged() }
         UserDefaults.standard.set(true, forKey: flag)
     }
 
-    private static func readLastInteractionDates(from path: String) -> [String: Date] {
+    private static func readLastInteractionDates(from path: String) -> [String: Date]? {
         readDates(path: path, query: "SELECT ZID, ZLASTINTERACTIONDATE FROM ZMEDIAITEM WHERE ZLASTINTERACTIONDATE IS NOT NULL")
     }
 
-    private static func readEpisodeWatchDates(from path: String) -> [String: Date] {
+    private static func readEpisodeWatchDates(from path: String) -> [String: Date]? {
         readDates(path: path, query: "SELECT ZUNIQUEID, ZLASTWATCHEDDATE FROM ZTVEPISODE WHERE ZLASTWATCHEDDATE IS NOT NULL")
     }
 
-    private static func readDates(path: String, query: String) -> [String: Date] {
+    /// Returns nil when the file cannot be opened, the query cannot be prepared,
+    /// or stepping fails — a partial read must not look like a complete one.
+    static func readDates(path: String, query: String) -> [String: Date]? {
         var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return [:] }
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_close(db) }
 
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, query, -1, &stmt, nil) == SQLITE_OK else { return [:] }
+        guard sqlite3_prepare_v2(db, query, -1, &stmt, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(stmt) }
 
         var result: [String: Date] = [:]
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            guard let idC = sqlite3_column_text(stmt, 0) else { continue }
-            let id = String(cString: idC)
-            let ts = sqlite3_column_double(stmt, 1)
-            if ts > 0 {
-                result[id] = Date(timeIntervalSinceReferenceDate: ts)
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
+            if let idC = sqlite3_column_text(stmt, 0) {
+                let id = String(cString: idC)
+                let ts = sqlite3_column_double(stmt, 1)
+                if ts > 0 {
+                    result[id] = Date(timeIntervalSinceReferenceDate: ts)
+                }
             }
+            rc = sqlite3_step(stmt)
         }
-        return result
+        return rc == SQLITE_DONE ? result : nil
     }
 
     /// Reconciles newly split 2-part episodes (e.g. from TVMaze/TMDB expansions) so that
@@ -472,7 +505,7 @@ enum DatabaseMigrations {
                 let descriptor = FetchDescriptor<MediaItem>(
                     predicate: #Predicate<MediaItem> { item in legacy.contains(item.tasteValue) }
                 )
-                let items = (try? context.fetch(descriptor)) ?? []
+                let items = try context.fetch(descriptor)
                 guard !items.isEmpty else { return }
                 for item in items {
                     item.tasteValue = TasteValue.canonicalRaw(item.tasteValue)
@@ -487,18 +520,20 @@ enum DatabaseMigrations {
         }
     }
 
-    /// One-shot repair for duplicate collection UUIDs created by a cloud race.
+    /// Idempotent repair for duplicate collection UUIDs created by a cloud race.
     ///
     /// SwiftData cannot express a staged unique constraint while both schema versions
-    /// share one model class, so duplicates are prevented at the sync boundary
-    /// (deterministic lookup chooses one row) and merged here. The keeper is the
-    /// oldest row; membership, seen-state, pinning and notes are unioned into it.
+    /// share one model class, so the invariant is enforced by the unique index that
+    /// `StoreIndexRepair` adds. That index can only be added after duplicates are
+    /// gone, so this pass deliberately runs on every launch instead of behind a
+    /// one-shot flag: a flag set before a later duplicate appeared would leave the
+    /// store permanently unable to enforce uniqueness.
+    ///
+    /// The keeper is the oldest row; membership, seen-state, pinning and notes are
+    /// unioned into it.
     static func deduplicateCollectionsIfNeeded(container: ModelContainer) async {
-        let flag = UserDefaultsKeys.collectionDedupeV1.rawValue
-        guard !UserDefaults.standard.bool(forKey: flag) else { return }
-
         do {
-            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+            _ = try await BackgroundOperationGate.shared.performHealIfIdle(
                 label: "collectionDedupe", container: container
             ) {
                 let context = ModelContext(container)
@@ -507,8 +542,6 @@ enum DatabaseMigrations {
                     AppLogger.info("Merged \(merged) duplicate collection(s)", logger: AppLogger.data)
                 }
             }
-            guard didRun else { return }
-            UserDefaults.standard.set(true, forKey: flag)
         } catch {
             AppLogger.error("Collection dedupe failed: \(error.localizedDescription)", logger: AppLogger.data)
         }
@@ -578,7 +611,7 @@ enum DatabaseMigrations {
                     predicate: #Predicate<WatchEvent> { $0.voidedAt == nil }
                 )
                 eventDescriptor.propertiesToFetch = [\.mediaID, \.episodeID, \.watchedAt]
-                for event in (try? context.fetch(eventDescriptor)) ?? [] {
+                for event in try context.fetch(eventDescriptor) {
                     if let current = earliestByMedia[event.mediaID] {
                         if event.watchedAt < current { earliestByMedia[event.mediaID] = event.watchedAt }
                     } else {
@@ -602,7 +635,7 @@ enum DatabaseMigrations {
                 // only ever moves a date earlier.
                 let episodeDescriptor = FetchDescriptor<TVEpisode>()
                 var healedEpisodes = 0
-                for episode in (try? context.fetch(episodeDescriptor)) ?? [] {
+                for episode in try context.fetch(episodeDescriptor) {
                     let ledger = episode.uniqueID.flatMap { earliestByEpisode[$0] }
                     let candidate = ledger ?? episode.firstWatchedDate
                         ?? episode.watchedDate
@@ -621,7 +654,7 @@ enum DatabaseMigrations {
                 var earliestByShowID: [Int: Date] = [:]
                 var showIDDescriptor = FetchDescriptor<TVEpisode>()
                 showIDDescriptor.propertiesToFetch = [\.showID, \.firstWatchedDate]
-                for episode in (try? context.fetch(showIDDescriptor)) ?? [] {
+                for episode in try context.fetch(showIDDescriptor) {
                     guard let showID = episode.showID, let date = episode.firstWatchedDate else { continue }
                     if let current = earliestByShowID[showID] {
                         if date < current { earliestByShowID[showID] = date }
@@ -633,7 +666,7 @@ enum DatabaseMigrations {
                 // Rewatch counts predate the denormalized field, so derive them from
                 // the cycles that already exist.
                 var rewatchCounts: [String: Int] = [:]
-                for cycle in (try? context.fetch(FetchDescriptor<WatchCycle>())) ?? [] where cycle.isRewatch {
+                for cycle in try context.fetch(FetchDescriptor<WatchCycle>()) where cycle.isRewatch {
                     rewatchCounts[cycle.mediaID, default: 0] += 1
                 }
                 var healedRewatchCounts = 0
@@ -641,7 +674,7 @@ enum DatabaseMigrations {
                 let itemDescriptor = FetchDescriptor<MediaItem>()
                 var healedItems = 0
                 var repairedIDs: [String] = []
-                for item in (try? context.fetch(itemDescriptor)) ?? [] {
+                for item in try context.fetch(itemDescriptor) {
                     if let counted = rewatchCounts[item.id], item.rewatchCount != counted {
                         item.rewatchCount = counted
                         healedRewatchCounts += 1
@@ -966,79 +999,61 @@ enum DatabaseMigrations {
         // Throttle to once every 7 days (TimeInterval.days7)
         guard now - lastPrune > TimeInterval.days7 else { return }
 
+        let succeeded = OSAllocatedUnfairLock<Bool>(uncheckedState: false)
         do {
             let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(label: "prunePersistentHistory", container: container) {
                 // Use the store URL to execute SQLite deletion directly on CoreData's history tracking tables.
                 // ACHANGE and ATRANSACTION are system tables not exposed via SwiftData models.
-                let storeURL = StoreLocation.isDevBundle
-                    ? try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                        .appendingPathComponent(StoreLocation.devDirectoryName)
-                        .appendingPathComponent(StoreLocation.storeFilename)
-                    : try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                        .appendingPathComponent(StoreLocation.productionDirectoryName)
-                        .appendingPathComponent(StoreLocation.storeFilename)
-
-                guard FileManager.default.fileExists(atPath: storeURL.path) else { return }
-
-                var db: OpaquePointer?
-                guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
-                    if let db { sqlite3_close(db) }
-                    return
-                }
+                guard let storeURL = maintenanceStoreURL(),
+                      FileManager.default.fileExists(atPath: storeURL.path),
+                      let db = openMaintenanceDatabase(at: storeURL) else { return }
                 defer { sqlite3_close(db) }
 
                 // Cutoff: CoreData timestamp (seconds since 2001-01-01) for 14 days ago
                 let cutoffCoreData = (Date().timeIntervalSince1970 - TimeInterval.days7 * 2) - 978307200.0
-
-                // Delete change records for transactions older than cutoff
-                let deleteChangesSQL = """
-                DELETE FROM ACHANGE 
-                WHERE ZTRANSACTIONID IN (
-                    SELECT Z_PK FROM ATRANSACTION WHERE ZTIMESTAMP < ?
-                );
-                """
-                var deleteChangesStmt: OpaquePointer?
-                if sqlite3_prepare_v2(db, deleteChangesSQL, -1, &deleteChangesStmt, nil) == SQLITE_OK {
-                    sqlite3_bind_double(deleteChangesStmt, 1, cutoffCoreData)
-                    sqlite3_step(deleteChangesStmt)
-                    sqlite3_finalize(deleteChangesStmt)
+                let ok = withMaintenanceTransaction(db, label: "prunePersistentHistory") {
+                    let deletedChanges = executeMaintenanceStatement(
+                        db,
+                        sql: """
+                        DELETE FROM ACHANGE
+                        WHERE ZTRANSACTIONID IN (
+                            SELECT Z_PK FROM ATRANSACTION WHERE ZTIMESTAMP < ?
+                        );
+                        """,
+                        bind: { sqlite3_bind_double($0, 1, cutoffCoreData) }
+                    )
+                    let deletedTransactions = executeMaintenanceStatement(
+                        db,
+                        sql: "DELETE FROM ATRANSACTION WHERE ZTIMESTAMP < ?;",
+                        bind: { sqlite3_bind_double($0, 1, cutoffCoreData) }
+                    )
+                    // Clean orphaned transaction strings if table exists
+                    let deletedStrings = executeMaintenanceStatement(
+                        db,
+                        sql: """
+                        DELETE FROM ATRANSACTIONSTRING
+                        WHERE Z_PK NOT IN (
+                            SELECT DISTINCT ZPROCESSID FROM ATRANSACTION WHERE ZPROCESSID IS NOT NULL
+                            UNION
+                            SELECT DISTINCT ZCONTEXTNAME FROM ATRANSACTION WHERE ZCONTEXTNAME IS NOT NULL
+                            UNION
+                            SELECT DISTINCT ZAUTHOR FROM ATRANSACTION WHERE ZAUTHOR IS NOT NULL
+                        );
+                        """
+                    )
+                    // Drop legacy scratch debug table if lingering from past imports/scripts
+                    let droppedScratch = executeMaintenanceExec(db, sql: "DROP TABLE IF EXISTS \"log\";")
+                    return deletedChanges && deletedTransactions && deletedStrings && droppedScratch
                 }
-
-                // Delete transaction records older than cutoff
-                let deleteTxSQL = "DELETE FROM ATRANSACTION WHERE ZTIMESTAMP < ?;"
-                var deleteTxStmt: OpaquePointer?
-                if sqlite3_prepare_v2(db, deleteTxSQL, -1, &deleteTxStmt, nil) == SQLITE_OK {
-                    sqlite3_bind_double(deleteTxStmt, 1, cutoffCoreData)
-                    sqlite3_step(deleteTxStmt)
-                    sqlite3_finalize(deleteTxStmt)
-                }
-
-                // Clean orphaned transaction strings if table exists
-                let deleteTxStringsSQL = """
-                DELETE FROM ATRANSACTIONSTRING 
-                WHERE Z_PK NOT IN (
-                    SELECT DISTINCT ZPROCESSID FROM ATRANSACTION WHERE ZPROCESSID IS NOT NULL
-                    UNION
-                    SELECT DISTINCT ZCONTEXTNAME FROM ATRANSACTION WHERE ZCONTEXTNAME IS NOT NULL
-                    UNION
-                    SELECT DISTINCT ZAUTHOR FROM ATRANSACTION WHERE ZAUTHOR IS NOT NULL
-                );
-                """
-                var deleteTxStrStmt: OpaquePointer?
-                if sqlite3_prepare_v2(db, deleteTxStringsSQL, -1, &deleteTxStrStmt, nil) == SQLITE_OK {
-                    sqlite3_step(deleteTxStrStmt)
-                    sqlite3_finalize(deleteTxStrStmt)
-                }
-
-                // Drop legacy scratch debug table if lingering from past imports/scripts
-                sqlite3_exec(db, "DROP TABLE IF EXISTS \"log\";", nil, nil, nil)
+                guard ok else { return }
 
                 // Checkpoint WAL so changes merge back into primary database file
                 sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
                 AppLogger.info("🧹 Cleaned CoreData persistent history older than 14 days", logger: AppLogger.background)
+                succeeded.withLock { $0 = true }
             }
 
-            if didRun {
+            if didRun, succeeded.withLock({ $0 }) {
                 UserDefaults.standard.set(now, forKey: lastPruneKey)
             }
         } catch {
@@ -1052,66 +1067,44 @@ enum DatabaseMigrations {
         let migrationKey = "prunedSeasonCastToTop12"
         guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
 
-        do {
-            let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-            let storeURL: URL = isPreview
-                ? try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.devDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
-                : try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.productionDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
+        guard let storeURL = maintenanceStoreURL(),
+              FileManager.default.fileExists(atPath: storeURL.path),
+              let db = openMaintenanceDatabase(at: storeURL) else { return }
+        defer { sqlite3_close(db) }
 
-            guard FileManager.default.fileExists(atPath: storeURL.path) else { return }
+        let pruneSQL = """
+        WITH RankedCast AS (
+            SELECT Z_PK,
+                   ROW_NUMBER() OVER (PARTITION BY ZSHOWID, ZSEASONNUMBER ORDER BY ZORDER ASC) as rank
+            FROM ZSEASONCASTMEMBER
+        )
+        DELETE FROM ZSEASONCASTMEMBER
+        WHERE Z_PK IN (
+            SELECT Z_PK FROM RankedCast WHERE rank > 12
+        );
+        """
 
-            var db: OpaquePointer?
-            guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
-                if let db { sqlite3_close(db) }
-                return
-            }
-            defer { sqlite3_close(db) }
+        // Sync denormalized counts on TVSeason
+        let syncCountsSQL = """
+        UPDATE ZTVSEASON
+        SET ZSEASONCASTCOUNT = (
+            SELECT COUNT(*) FROM ZSEASONCASTMEMBER WHERE ZSEASONCASTMEMBER.ZSEASON = ZTVSEASON.Z_PK
+        );
+        """
 
-            let pruneSQL = """
-            WITH RankedCast AS (
-                SELECT Z_PK,
-                       ROW_NUMBER() OVER (PARTITION BY ZSHOWID, ZSEASONNUMBER ORDER BY ZORDER ASC) as rank
-                FROM ZSEASONCASTMEMBER
-            )
-            DELETE FROM ZSEASONCASTMEMBER
-            WHERE Z_PK IN (
-                SELECT Z_PK FROM RankedCast WHERE rank > 12
-            );
-            """
+        let ok = withMaintenanceTransaction(db, label: "pruneSeasonCastToTop12") {
+            executeMaintenanceStatement(db, sql: pruneSQL)
+                && executeMaintenanceStatement(db, sql: syncCountsSQL)
+        }
+        guard ok else { return }
 
-            var pruneStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, pruneSQL, -1, &pruneStmt, nil) == SQLITE_OK {
-                sqlite3_step(pruneStmt)
-                sqlite3_finalize(pruneStmt)
-            }
+        sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
+        AppLogger.info("🧹 Pruned excess season cast members to top 12 per season", logger: AppLogger.background)
+        UserDefaults.standard.set(true, forKey: migrationKey)
 
-            // Sync denormalized counts on TVSeason
-            let syncCountsSQL = """
-            UPDATE ZTVSEASON
-            SET ZSEASONCASTCOUNT = (
-                SELECT COUNT(*) FROM ZSEASONCASTMEMBER WHERE ZSEASONCASTMEMBER.ZSEASON = ZTVSEASON.Z_PK
-            );
-            """
-            var syncStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, syncCountsSQL, -1, &syncStmt, nil) == SQLITE_OK {
-                sqlite3_step(syncStmt)
-                sqlite3_finalize(syncStmt)
-            }
-
-            sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
-            AppLogger.info("🧹 Pruned excess season cast members to top 12 per season", logger: AppLogger.background)
-            UserDefaults.standard.set(true, forKey: migrationKey)
-
-            await MainActor.run {
-                TasteActor.clearCache()
-                ScopedStatsActor.invalidateCache()
-            }
-        } catch {
-            AppLogger.error("Season cast pruning failed: \(error.localizedDescription)", logger: AppLogger.background)
+        await MainActor.run {
+            TasteActor.clearCache()
+            ScopedStatsActor.invalidateCache()
         }
     }
 
@@ -1121,52 +1114,34 @@ enum DatabaseMigrations {
         let migrationKey = "prunedCastMembersToTop15"
         guard !UserDefaults.standard.bool(forKey: migrationKey) else { return }
 
-        do {
-            let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-            let storeURL: URL = isPreview
-                ? try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.devDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
-                : try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.productionDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
+        guard let storeURL = maintenanceStoreURL(),
+              FileManager.default.fileExists(atPath: storeURL.path),
+              let db = openMaintenanceDatabase(at: storeURL) else { return }
+        defer { sqlite3_close(db) }
 
-            guard FileManager.default.fileExists(atPath: storeURL.path) else { return }
+        let pruneSQL = """
+        WITH RankedCast AS (
+            SELECT Z_PK,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY COALESCE(ZMOVIEDETAILS, ZTVSHOWDETAILS, ZMEDIAID)
+                       ORDER BY ZORDER ASC
+                   ) as rank
+            FROM ZCASTMEMBER
+        )
+        DELETE FROM ZCASTMEMBER
+        WHERE Z_PK IN (
+            SELECT Z_PK FROM RankedCast WHERE rank > 15
+        );
+        """
 
-            var db: OpaquePointer?
-            guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
-                if let db { sqlite3_close(db) }
-                return
-            }
-            defer { sqlite3_close(db) }
-
-            let pruneSQL = """
-            WITH RankedCast AS (
-                SELECT Z_PK,
-                       ROW_NUMBER() OVER (
-                           PARTITION BY COALESCE(ZMOVIEDETAILS, ZTVSHOWDETAILS, ZMEDIAID)
-                           ORDER BY ZORDER ASC
-                       ) as rank
-                FROM ZCASTMEMBER
-            )
-            DELETE FROM ZCASTMEMBER
-            WHERE Z_PK IN (
-                SELECT Z_PK FROM RankedCast WHERE rank > 15
-            );
-            """
-
-            var pruneStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, pruneSQL, -1, &pruneStmt, nil) == SQLITE_OK {
-                sqlite3_step(pruneStmt)
-                sqlite3_finalize(pruneStmt)
-            }
-
-            sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
-            AppLogger.info("🧹 Pruned series and movie cast members to top 15 per title", logger: AppLogger.background)
-            UserDefaults.standard.set(true, forKey: migrationKey)
-        } catch {
-            AppLogger.error("Cast member pruning failed: \(error.localizedDescription)", logger: AppLogger.background)
+        let ok = withMaintenanceTransaction(db, label: "pruneCastMembersToTop15") {
+            executeMaintenanceStatement(db, sql: pruneSQL)
         }
+        guard ok else { return }
+
+        sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
+        AppLogger.info("🧹 Pruned series and movie cast members to top 15 per title", logger: AppLogger.background)
+        UserDefaults.standard.set(true, forKey: migrationKey)
     }
 
     /// Reclaims freelist pages and defragments SQLite storage once a month when idle.
@@ -1176,76 +1151,153 @@ enum DatabaseMigrations {
         let now = Date().timeIntervalSince1970
         guard now - lastVacuum >= TimeInterval.days30 else { return }
 
-        do {
-            let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-            let storeURL: URL = isPreview
-                ? try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.devDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
-                : try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.productionDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
+        guard let storeURL = maintenanceStoreURL(),
+              FileManager.default.fileExists(atPath: storeURL.path),
+              let db = openMaintenanceDatabase(at: storeURL) else { return }
+        defer { sqlite3_close(db) }
 
-            guard FileManager.default.fileExists(atPath: storeURL.path) else { return }
-
-            var db: OpaquePointer?
-            guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
-                if let db { sqlite3_close(db) }
-                return
-            }
-            defer { sqlite3_close(db) }
-
-            // VACUUM shrinks the SQLite database on disk by defragmenting and removing unallocated pages
-            var errMsg: UnsafeMutablePointer<CChar>?
-            let result = sqlite3_exec(db, "VACUUM;", nil, nil, &errMsg)
-            if result == SQLITE_OK {
-                sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
-                AppLogger.info("🗜️ Defragmented and vacuumed database successfully", logger: AppLogger.background)
-                UserDefaults.standard.set(now, forKey: lastVacuumKey)
-            } else if let errMsg {
-                let msg = String(cString: errMsg)
-                sqlite3_free(errMsg)
-                AppLogger.warning("Database vacuum skipped/deferred: \(msg)", logger: AppLogger.background)
-            }
-        } catch {
-            AppLogger.error("Database vacuum failed: \(error.localizedDescription)", logger: AppLogger.background)
+        // VACUUM shrinks the SQLite database on disk by defragmenting and removing unallocated pages
+        if executeMaintenanceExec(db, sql: "VACUUM;") {
+            sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
+            AppLogger.info("🗜️ Defragmented and vacuumed database successfully", logger: AppLogger.background)
+            UserDefaults.standard.set(now, forKey: lastVacuumKey)
         }
     }
 
     /// Prunes search cache entries older than 7 days directly via SQLite.
     static func pruneStaleSearchCacheIfNeeded(container: ModelContainer) async {
-        do {
-            let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
-            let storeURL: URL = isPreview
-                ? try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.devDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
-                : try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: false)
-                    .appendingPathComponent(StoreLocation.productionDirectoryName)
-                    .appendingPathComponent(StoreLocation.storeFilename)
+        guard let storeURL = maintenanceStoreURL(),
+              FileManager.default.fileExists(atPath: storeURL.path),
+              let db = openMaintenanceDatabase(at: storeURL) else { return }
+        defer { sqlite3_close(db) }
 
-            guard FileManager.default.fileExists(atPath: storeURL.path) else { return }
-
-            var db: OpaquePointer?
-            guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK, let db else {
-                if let db { sqlite3_close(db) }
-                return
+        // 7 days cutoff in CoreData epoch
+        let cutoffCoreData = (Date().timeIntervalSince1970 - TimeInterval.days7) - 978307200.0
+        let pruneSQL = "DELETE FROM ZSEARCHCACHEENTITY WHERE ZTIMESTAMP < ?;"
+        let ok = withMaintenanceTransaction(db, label: "pruneStaleSearchCache") {
+            executeMaintenanceStatement(db, sql: pruneSQL) {
+                sqlite3_bind_double($0, 1, cutoffCoreData)
             }
-            defer { sqlite3_close(db) }
-
-            // 7 days cutoff in CoreData epoch
-            let cutoffCoreData = (Date().timeIntervalSince1970 - TimeInterval.days7) - 978307200.0
-            let pruneSQL = "DELETE FROM ZSEARCHCACHEENTITY WHERE ZTIMESTAMP < ?;"
-            var pruneStmt: OpaquePointer?
-            if sqlite3_prepare_v2(db, pruneSQL, -1, &pruneStmt, nil) == SQLITE_OK {
-                sqlite3_bind_double(pruneStmt, 1, cutoffCoreData)
-                sqlite3_step(pruneStmt)
-                sqlite3_finalize(pruneStmt)
-            }
-            sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
-            AppLogger.info("🧹 Cleaned stale search cache older than 7 days", logger: AppLogger.background)
-        } catch {
-            AppLogger.error("Search cache pruning failed: \(error.localizedDescription)", logger: AppLogger.background)
         }
+        guard ok else { return }
+        sqlite3_wal_checkpoint_v2(db, nil, SQLITE_CHECKPOINT_PASSIVE, nil, nil)
+        AppLogger.info("🧹 Cleaned stale search cache older than 7 days", logger: AppLogger.background)
+    }
+
+    // MARK: - Live-store SQLite maintenance helpers
+
+    /// How long a maintenance write waits for a busy CoreData connection before
+    /// giving up. Without this, a transient lock read as a failed migration.
+    private static let maintenanceBusyTimeoutMilliseconds: Int32 = 5_000
+
+    /// The live store URL used by maintenance tasks. Previews run against the
+    /// dev bundle's directory, matching the previous launch-path behavior.
+    private static func maintenanceStoreURL() -> URL? {
+        let isPreview = ProcessInfo.processInfo.environment["XCODE_RUNNING_FOR_PREVIEWS"] == "1"
+        let directoryName = (StoreLocation.isDevBundle || isPreview)
+            ? StoreLocation.devDirectoryName
+            : StoreLocation.productionDirectoryName
+        return try? FileManager.default.url(
+            for: .applicationSupportDirectory,
+            in: .userDomainMask,
+            appropriateFor: nil,
+            create: false
+        )
+        .appendingPathComponent(directoryName)
+        .appendingPathComponent(StoreLocation.storeFilename)
+    }
+
+    /// Opens the SQLite file for a maintenance write and installs a busy timeout.
+    private static func openMaintenanceDatabase(at url: URL) -> OpaquePointer? {
+        var db: OpaquePointer?
+        let rc = sqlite3_open_v2(url.path, &db, SQLITE_OPEN_READWRITE, nil)
+        guard rc == SQLITE_OK, let db else {
+            if let db {
+                let message = String(cString: sqlite3_errmsg(db))
+                AppLogger.warning(
+                    "Maintenance could not open store: \(message)",
+                    logger: AppLogger.background
+                )
+                sqlite3_close(db)
+            } else {
+                AppLogger.warning("Maintenance could not open store (sqlite \(rc))", logger: AppLogger.background)
+            }
+            return nil
+        }
+        sqlite3_busy_timeout(db, maintenanceBusyTimeoutMilliseconds)
+        return db
+    }
+
+    /// Runs a DML statement, checking prepare/bind/step so a locked or failed write
+    /// is reported instead of being treated as a completed migration.
+    private static func executeMaintenanceStatement(
+        _ db: OpaquePointer,
+        sql: String,
+        bind: (OpaquePointer) -> Int32 = { _ in SQLITE_OK }
+    ) -> Bool {
+        var statement: OpaquePointer?
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK, let statement else {
+            if let statement { sqlite3_finalize(statement) }
+            let message = String(cString: sqlite3_errmsg(db))
+            AppLogger.warning(
+                "Maintenance prepare failed: \(message)",
+                logger: AppLogger.background
+            )
+            return false
+        }
+        defer { sqlite3_finalize(statement) }
+        guard bind(statement) == SQLITE_OK else {
+            let message = String(cString: sqlite3_errmsg(db))
+            AppLogger.warning(
+                "Maintenance bind failed: \(message)",
+                logger: AppLogger.background
+            )
+            return false
+        }
+        let rc = sqlite3_step(statement)
+        guard rc == SQLITE_DONE else {
+            let message = String(cString: sqlite3_errmsg(db))
+            AppLogger.warning(
+                "Maintenance statement failed (\(rc)): \(message)",
+                logger: AppLogger.background
+            )
+            return false
+        }
+        return true
+    }
+
+    /// Runs a raw SQLite command, logging and freeing any error message.
+    @discardableResult
+    private static func executeMaintenanceExec(_ db: OpaquePointer, sql: String) -> Bool {
+        var errorMessage: UnsafeMutablePointer<CChar>?
+        let rc = sqlite3_exec(db, sql, nil, nil, &errorMessage)
+        if let errorMessage {
+            let message = String(cString: errorMessage)
+            sqlite3_free(errorMessage)
+            if rc != SQLITE_OK {
+                AppLogger.warning(
+                    "Maintenance SQL failed: \(message)",
+                    logger: AppLogger.background
+                )
+            }
+        }
+        return rc == SQLITE_OK
+    }
+
+    /// Executes `body` inside `BEGIN IMMEDIATE` and commits only when every statement
+    /// succeeded. A failed or interrupted pass rolls back and leaves its done-flag unset
+    /// so the next launch can retry instead of permanently skipping the migration.
+    private static func withMaintenanceTransaction(
+        _ db: OpaquePointer,
+        label: String,
+        _ body: () -> Bool
+    ) -> Bool {
+        guard executeMaintenanceExec(db, sql: "BEGIN IMMEDIATE;") else { return false }
+        if body(), executeMaintenanceExec(db, sql: "COMMIT;") {
+            return true
+        }
+        _ = executeMaintenanceExec(db, sql: "ROLLBACK;")
+        AppLogger.warning("Maintenance transaction rolled back: \(label)", logger: AppLogger.background)
+        return false
     }
 }

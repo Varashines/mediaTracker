@@ -397,6 +397,57 @@ final class LibraryBackupStreamingTests: MTTestCase {
         XCTAssertEqual(Calendar.current.component(.year, from: backup.items[0].dateAdded), 2023)
     }
 
+    /// Under .overwrite a backup is authoritative for ledger rows too: a previously
+    /// voided event must not stay active and a cleared cycle scope must not stick.
+    func testOverwriteImportRestoresVoidedEventsAndClearedCycleScope() async throws {
+        let mediaID = "movie_1"
+        let cycleID = UUID()
+        let eventID = UUID()
+        let watchedAt = Date(timeIntervalSince1970: 1_700_000_500)
+        let voidedAt = watchedAt.addingTimeInterval(60)
+
+        let sourceContainer = try makeContainer()
+        let sourceContext = sourceContainer.mainContext
+        let sourceItem = MediaItem(id: mediaID, title: "Ledger Film", overview: "", type: .movie)
+        sourceContext.insert(sourceItem)
+        sourceContext.insert(WatchCycle(
+            id: cycleID, mediaID: mediaID, kind: .movie,
+            startedAt: watchedAt, completedAt: watchedAt, state: .completed,
+            isRewatch: true, isComplete: true, scopeEpisodeIDs: []
+        ))
+        sourceContext.insert(WatchEvent(
+            id: eventID, cycleID: cycleID, mediaID: mediaID, watchedAt: watchedAt,
+            source: .manual, voidedAt: voidedAt, deduplicationKey: "k"
+        ))
+        try sourceContext.save()
+        let backup = LibraryBackupBuilder.build(items: [sourceItem], context: sourceContext)
+
+        let targetContainer = try makeContainer()
+        let targetContext = targetContainer.mainContext
+        targetContext.insert(MediaItem(id: mediaID, title: "Existing", overview: "", type: .movie))
+        targetContext.insert(WatchCycle(
+            id: cycleID, mediaID: mediaID, kind: .movie,
+            startedAt: watchedAt, completedAt: watchedAt, state: .completed,
+            scopeEpisodeIDs: ["stale-scope"]
+        ))
+        targetContext.insert(WatchEvent(
+            id: eventID, cycleID: cycleID, mediaID: mediaID, watchedAt: watchedAt,
+            source: .manual, deduplicationKey: "k"
+        ))
+        try targetContext.save()
+
+        let service = BackgroundDataService(modelContainer: targetContainer)
+        _ = await service.importLibraryData(
+            backup: backup, strategy: .overwrite, triggerPostImportBackfill: false
+        )
+
+        let verifyContext = ModelContext(targetContainer)
+        let cycles = try verifyContext.fetch(FetchDescriptor<WatchCycle>())
+        XCTAssertEqual(cycles.first?.scopeEpisodeIDs, [], "an overwrite must be able to clear the scope")
+        let events = try verifyContext.fetch(FetchDescriptor<WatchEvent>())
+        XCTAssertEqual(events.first?.voidedAt, voidedAt, "a backup's voided event must replace an active local copy")
+    }
+
     private func makeSyntheticBackupData(
         itemCount: Int,
         collectionID: UUID = UUID(uuidString: "6E2245D2-B6E4-4A7B-9B70-32A3D67F2222")!

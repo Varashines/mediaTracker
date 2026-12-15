@@ -399,8 +399,8 @@ final class CloudSyncScenarioTests: MTTestCase {
     /// legacy episode id and pulled back under the canonical one, stamped 5½ hours apart.
     @MainActor
     func testADuplicateWatchIsNotLoggedTwice() async throws {
-        localEpisode(showID: 293610, season: 1, episode: 3,
-                     watchedAt: Date().addingTimeInterval(-7200))
+        _ = localEpisode(showID: 293610, season: 1, episode: 3,
+                         watchedAt: Date().addingTimeInterval(-7200))
         let localCycleID = UUID()
         container.mainContext.insert(WatchCycle(
             id: localCycleID, mediaID: "tv_293610", kind: .tvShow,
@@ -438,8 +438,8 @@ final class CloudSyncScenarioTests: MTTestCase {
 
     @MainActor
     func testAVoidedRemoteEventIsVoidedLocally() async throws {
-        localEpisode(showID: 293610, season: 1, episode: 3,
-                     watchedAt: Date().addingTimeInterval(-7200))
+        _ = localEpisode(showID: 293610, season: 1, episode: 3,
+                         watchedAt: Date().addingTimeInterval(-7200))
         let eventID = UUID()
         let localCycleID = UUID()
         container.mainContext.insert(WatchCycle(
@@ -891,6 +891,86 @@ final class CloudSyncScenarioTests: MTTestCase {
         let refreshed = try fresh(MediaItem.self, where: #Predicate { $0.id == "movie_1" })
         XCTAssertEqual(refreshed?.customPosterURL, "https://img.example/custom.jpg")
         XCTAssertEqual(refreshed?.themeColorHex, "#222222")
+    }
+
+    /// The impact sheet must list a poster-only cloud change, not just state/taste
+    /// changes; otherwise the user can never approve it and selective sync skips it.
+    @MainActor
+    func testPosterOnlyCloudChangeIsListedAsIncomingUpdate() async throws {
+        localMedia(id: "movie_1", lastInteraction: Date().addingTimeInterval(-7200))
+        try save()
+
+        var row = cloudMedia("movie_1", lastInteraction: stamp(-60), updatedAt: stamp(-60))
+        row["custom_poster_url"] = "https://img.example/custom.jpg"
+        stub.tables["user_media"] = [row]
+        setWatermark(-7200)
+
+        let result = await impact()
+
+        XCTAssertEqual(result.titlesToUpdate.map(\.id), ["movie_1"])
+        XCTAssertTrue(result.titlesToUpload.isEmpty)
+    }
+
+    @MainActor
+    func testPaletteOnlyCloudChangeIsListedAsIncomingUpdate() async throws {
+        localMedia(id: "movie_1", lastInteraction: Date().addingTimeInterval(-7200))
+        try save()
+
+        var row = cloudMedia("movie_1", lastInteraction: stamp(-60), updatedAt: stamp(-60))
+        row["theme_color_hex"] = "#222222"
+        row["theme_secondary_color_hex"] = "#333333"
+        row["theme_muted_color_hex"] = "#444444"
+        stub.tables["user_media"] = [row]
+        setWatermark(-7200)
+
+        let result = await impact()
+
+        XCTAssertEqual(result.titlesToUpdate.map(\.id), ["movie_1"])
+        XCTAssertTrue(result.titlesToUpload.isEmpty)
+    }
+
+    @MainActor
+    func testDateAddedOnlyCloudChangeIsListedAsIncomingUpdate() async throws {
+        localMedia(id: "movie_1", lastInteraction: Date().addingTimeInterval(-7200),
+                   dateAdded: Date().addingTimeInterval(-3600))
+        try save()
+
+        stub.tables["user_media"] = [cloudMedia(
+            "movie_1",
+            lastInteraction: stamp(-60),
+            updatedAt: stamp(-60),
+            dateAdded: stamp(-7200)
+        )]
+        setWatermark(-7200)
+
+        let result = await impact()
+
+        XCTAssertEqual(result.titlesToUpdate.map(\.id), ["movie_1"])
+        XCTAssertTrue(result.titlesToUpload.isEmpty)
+    }
+
+    /// A pulled state transition must refresh the cached smart badge.
+    @MainActor
+    func testRemoteDroppedStateClearsStaleSmartBadge() async throws {
+        let item = localMedia(id: "movie_1", lastInteraction: Date().addingTimeInterval(-7200))
+        item.releaseDate = Date()
+        item.syncCachedProperties(dirty: .badge)
+        XCTAssertEqual(item.storedSmartBadgeLabel, "PREMIERE")
+        try save()
+
+        stub.tables["user_media"] = [cloudMedia(
+            "movie_1",
+            state: "Dropped",
+            lastInteraction: stamp(-60),
+            updatedAt: stamp(-60)
+        )]
+        setWatermark(-7200)
+
+        _ = await sync(approving: ["movie_1"])
+
+        let refreshed = try fresh(MediaItem.self, where: #Predicate { $0.id == "movie_1" })
+        XCTAssertEqual(refreshed?.state, .dropped)
+        XCTAssertNil(refreshed?.storedSmartBadgeLabel, "a pulled state change must recompute the smart badge")
     }
 
     /// History for a title this device does not have must not be created by a pull.

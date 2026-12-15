@@ -1,4 +1,5 @@
 import XCTest
+import AppKit
 import SwiftUI
 @testable import MediaTracker
 
@@ -46,10 +47,12 @@ final class Phase3UITests: MTTestCase {
 
     @MainActor
     func testGlassCardCompiles() {
-        // Just confirm the component can be instantiated in a body. Visual checks
-        // are out of scope for unit tests; structural smoke is enough.
+        // Host the card so SwiftUI installs its environment before `body` reads
+        // `\.colorScheme`; reading `body` on a detached value warned at runtime.
         let card = GlassCard(color: .blue) { Text("Hi") }
-        _ = card.body
+        let host = NSHostingView(rootView: card)
+        host.frame = NSRect(x: 0, y: 0, width: 200, height: 100)
+        host.layoutSubtreeIfNeeded()
     }
 
     @MainActor

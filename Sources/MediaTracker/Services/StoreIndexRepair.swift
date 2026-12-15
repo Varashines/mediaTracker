@@ -52,6 +52,17 @@ enum StoreIndexRepair {
 
     static let indexNames = indexes.map(\.name)
 
+    /// Enforces the `MediaCollection.id` invariant the model cannot express.
+    ///
+    /// SwiftData has no staged unique constraint while every `VersionedSchema`
+    /// shares one model class, so a duplicate id is rejected by the store itself
+    /// instead of being upserted. Creation is deliberately deferred while legacy
+    /// duplicates still exist: `deduplicateCollectionsIfNeeded` merges them after
+    /// the container opens, and `runAllIfNeeded` retries this pass immediately
+    /// (otherwise the next launch does). This pass only ever adds the index — it
+    /// never reads, merges or deletes collection rows.
+    static let collectionIDIndexName = "idx_mt_collection_id_unique"
+
     /// Returns true when the index pass committed (or the store does not exist).
     @discardableResult
     static func run(at storeURL: URL) -> Bool {
@@ -92,7 +103,55 @@ enum StoreIndexRepair {
         if created > 0 {
             AppLogger.info("Ensured \(created) query indexes on the store", logger: AppLogger.data)
         }
+        _ = ensureUniqueCollectionIDIndex(db)
         return true
+    }
+
+    /// Retries the collection-id uniqueness step on an open store — call this after
+    /// the duplicate-collection repair, which is the only thing standing between a
+    /// legacy store and the index. Safe to call repeatedly.
+    @discardableResult
+    static func ensureCollectionUniqueness(at storeURL: URL) -> Bool {
+        guard FileManager.default.fileExists(atPath: storeURL.path) else { return true }
+        var db: OpaquePointer?
+        guard sqlite3_open_v2(storeURL.path, &db, SQLITE_OPEN_READWRITE, nil) == SQLITE_OK,
+              let db else {
+            if let db { sqlite3_close(db) }
+            AppLogger.error("Collection uniqueness repair could not open the store", logger: AppLogger.data)
+            return false
+        }
+        defer { sqlite3_close(db) }
+        sqlite3_busy_timeout(db, 2_000)
+        return ensureUniqueCollectionIDIndex(db)
+    }
+
+    /// Adds the unique `ZMEDIACOLLECTION(ZID)` index when the table exists and no
+    /// duplicate ids remain. Returns false when the index is still deferred.
+    private static func ensureUniqueCollectionIDIndex(_ db: OpaquePointer) -> Bool {
+        guard table(db, "ZMEDIACOLLECTION", hasColumns: ["ZID"]) else { return true }
+        guard !hasDuplicateCollectionIDs(db) else {
+            AppLogger.warning(
+                "Collection id index deferred until duplicate ids are merged",
+                logger: AppLogger.data
+            )
+            return false
+        }
+
+        let sql = "CREATE UNIQUE INDEX IF NOT EXISTS \(collectionIDIndexName) ON ZMEDIACOLLECTION(ZID);"
+        guard sqlite3_exec(db, sql, nil, nil, nil) == SQLITE_OK else {
+            AppLogger.error("Could not create the unique collection id index", logger: AppLogger.data)
+            return false
+        }
+        return true
+    }
+
+    private static func hasDuplicateCollectionIDs(_ db: OpaquePointer) -> Bool {
+        var statement: OpaquePointer?
+        let sql = "SELECT 1 FROM ZMEDIACOLLECTION GROUP BY ZID HAVING COUNT(*) > 1 LIMIT 1;"
+        guard sqlite3_prepare_v2(db, sql, -1, &statement, nil) == SQLITE_OK,
+              let statement else { return true }
+        defer { sqlite3_finalize(statement) }
+        return sqlite3_step(statement) == SQLITE_ROW
     }
 
     private static func table(_ db: OpaquePointer, _ name: String, hasColumns columns: [String]) -> Bool {

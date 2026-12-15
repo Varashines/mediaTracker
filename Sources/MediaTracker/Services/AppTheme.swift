@@ -102,6 +102,10 @@ struct AppTheme {
         // Settings
         static let titleMedium = SwiftUI.Font.system(size: 18, weight: .semibold, design: .rounded)
 
+        // Artwork placeholders (icons, not text)
+        static let mediaPlaceholderIcon = SwiftUI.Font.system(size: 26)
+        static let posterFallbackIcon = SwiftUI.Font.system(size: 30)
+
 
         // Repeated ad-hoc stacks, promoted so call sites stop re-spelling them.
         // Values are unchanged; this is a naming pass, not a resize.

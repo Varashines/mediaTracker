@@ -7,8 +7,8 @@
 
 MediaTracker is a native macOS 15+ SwiftUI/SwiftData app with one executable target and a separate native Android companion. Swift 6 strict concurrency is enabled; the Mac target has no external package dependencies.
 
-**Current metrics (2026-12-12):** 211 Swift files, ~53.9k lines, 19 `@Model`
-entities, 17 `@ModelActor`s, 21 `@Observable` types, 615 tests. The full defect
+**Current metrics (2026-12-15):** 220 Swift files, ~55.7k lines, 19 `@Model`
+entities, 17 `@ModelActor`s, 21 `@Observable` types, 679 tests. The full defect
 list, feature inventory and work plan are in
 [`AUDIT-2026-12-12.md`](AUDIT-2026-12-12.md); the current technical guide is
 [`DOCUMENTATION.md`](DOCUMENTATION.md).
@@ -614,6 +614,19 @@ var isThermalThrottled: Bool {
 ```
 Checked at: start of `refreshMetadata`, mid-batch in task group, `performLibraryHeal` item loop, `markAllEpisodesAsWatched` season loop.
 
+#### CloudSyncService (`@ModelActor`)
+
+**Role:** Optional two-way Supabase sync plus the dry-run impact preview. One actor and one model context; the source is split by concern:
+
+| File | Contents |
+|---|---|
+| `CloudSyncService.swift` | Configuration, sync key, formatters, `backupToCloud`, `performSelectiveSync`, collection tombstones |
+| `CloudSyncService+Impact.swift` | `SyncImpact` and the non-mutating `calculateSyncImpact()` diff |
+| `CloudSyncService+Rows.swift` | PostgREST wire rows (`RemoteMediaItem`, episodes, collections, watch ledger) |
+| `CloudSyncService+Push.swift` | Local → cloud for media, episodes, collections, cycles and events |
+| `CloudSyncService+Apply.swift` | Cloud → local reconcile, field-level diffs and preloads |
+| `CloudSyncService+Transport.swift` | URLSession/PostgREST paging, watermarks, and the shared `SyncTimestamps` rules |
+
 #### DataService (`@MainActor @Observable`)
 
 **Role:** The `@MainActor` facade that sits between Views and `BackgroundDataService`. Debounces and batches refresh requests.
@@ -642,7 +655,7 @@ Lock-bootstrapped singleton because `@ModelActor` init is async.
 6. Run Swift-level `refineResults()` for: network (comma-parsed), language, genre (transformable), year, state, badge, search text, smart rules
 7. Slice results for Swift-filtered pagination (up to 2000 items)
 8. Build home category data if applicable (spotlight hero, continue watching, etc.)
-9. Group results if grouping requested
+9. Group results if grouping requested — the finished display metadata and buckets are cached against the filter identity + library version, so a repeat grouped visit does not drain the library again
 10. Return `PaginatedResult`
 
 **`refineResults()` pipeline:**

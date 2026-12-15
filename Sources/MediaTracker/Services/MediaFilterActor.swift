@@ -64,6 +64,12 @@ actor MediaFilterActor {
     /// has no stable order, so `keys.first` could evict the entry just used.
     private var refinedOrderAccessOrder: [FilterCacheKey] = []
     private var sqlCountAccessOrder: [FilterCacheKey] = []
+    /// Finished grouped payloads. Grouped browsing deliberately ignores
+    /// `fetchLimit` (every group must be complete), so it used to drain and
+    /// convert the whole library on every visit. The cache key already carries
+    /// `groupBy`, so toggling grouping keeps separate slots.
+    private var groupedResultCacheByKey: [FilterCacheKey: (version: Int, result: PaginatedResult)] = [:]
+    private var groupedResultAccessOrder: [FilterCacheKey] = []
     private let filterCacheSlotLimit = 2
 
     private func makeFilterCacheKey(
@@ -124,6 +130,8 @@ actor MediaFilterActor {
         refinedOrderAccessOrder.removeAll()
         sqlCountCacheByKey.removeAll()
         sqlCountAccessOrder.removeAll()
+        groupedResultCacheByKey.removeAll()
+        groupedResultAccessOrder.removeAll()
         homeResultCache = nil
         libraryIDCache = nil
     }
@@ -145,6 +153,13 @@ actor MediaFilterActor {
         while sqlCountCacheByKey.count > filterCacheSlotLimit {
             guard !sqlCountAccessOrder.isEmpty else { break }
             sqlCountCacheByKey.removeValue(forKey: sqlCountAccessOrder.removeFirst())
+        }
+    }
+
+    private func evictGroupedResultCacheIfNeeded() {
+        while groupedResultCacheByKey.count > filterCacheSlotLimit {
+            guard !groupedResultAccessOrder.isEmpty else { break }
+            groupedResultCacheByKey.removeValue(forKey: groupedResultAccessOrder.removeFirst())
         }
     }
 
@@ -201,6 +216,29 @@ actor MediaFilterActor {
         // Home category uses its own queries — skip the general fetch entirely
         if category == .home {
             return try await processHomeCategory(now: now, totalCount: 0, libraryVersion: libraryVersion)
+        }
+
+        // Cached grouped payload. The first visit drains the library (groups must
+        // be complete); a repeat visit at the same library version is a lookup.
+        // `pageOnly` still has to honour the ungrouped contract — Load More only
+        // consumes `displayed` — so it slices the cached order and returns no groups.
+        if groupBy != .none, let libraryVersion,
+           let cached = groupedResultCacheByKey[cacheKey],
+           cached.version == libraryVersion {
+            recordAccess(cacheKey, in: &groupedResultAccessOrder)
+            guard pageOnly else { return cached.result }
+            let start = min(offset, cached.result.displayed.count)
+            let end = min(start + limit, cached.result.displayed.count)
+            return PaginatedResult(
+                displayed: start < end ? Array(cached.result.displayed[start..<end]) : [],
+                featuredUpcoming: [],
+                recentlyAdded: [],
+                homeContinueWatching: [],
+                grouped: [],
+                pickOfTheDay: [],
+                recommendations: [],
+                totalCount: cached.result.totalCount
+            )
         }
 
         // Page-only Load More: slice the refined order from the last full run.
@@ -441,10 +479,21 @@ actor MediaFilterActor {
             results = Array(results.dropFirst(results.count > 15 ? 15 : 0))
         }
 
-        // 4. Grouping Logic — Load More only consumes `displayed`.
-        let finalGroupedItems = pageOnly
-            ? []
-            : groupResults(results, groupBy: groupBy, collectionID: collectionID)
+        // 4. Build display metadata exactly once, then bucket the finished rows.
+        // The old path converted every item inside grouping and again for
+        // `displayed`, so grouped browsing paid `toMetadata` twice per row.
+        let displayedMetadata = results.map { toMetadata($0) }
+        // Grouping Logic — Load More only consumes `displayed`.
+        let finalGroupedItems: [(String, [MediaThumbnailMetadata])]
+        if pageOnly || groupBy == .none {
+            finalGroupedItems = []
+        } else {
+            finalGroupedItems = groupDisplayMetadata(
+                displayedMetadata,
+                keys: results.map { groupingKey(for: $0, groupBy: groupBy) },
+                groupBy: groupBy
+            )
+        }
 
         // 5. Fetch Recently Added (skip for home — it uses its own queries; skip page-only)
         let recentAddedItems: [MediaThumbnailMetadata]
@@ -457,7 +506,7 @@ actor MediaFilterActor {
         }
 
         let paginatedResult = PaginatedResult(
-            displayed: results.map { toMetadata($0) },
+            displayed: displayedMetadata,
             featuredUpcoming: featuredUpcoming,
             recentlyAdded: recentAddedItems,
             homeContinueWatching: [],
@@ -466,6 +515,11 @@ actor MediaFilterActor {
             recommendations: [],
             totalCount: totalCount
         )
+        if groupBy != .none, !pageOnly, let libraryVersion {
+            groupedResultCacheByKey[cacheKey] = (version: libraryVersion, result: paginatedResult)
+            recordAccess(cacheKey, in: &groupedResultAccessOrder)
+            evictGroupedResultCacheIfNeeded()
+        }
         if let startedAt {
             let elapsedMilliseconds = Int(Date().timeIntervalSince(startedAt) * 1_000)
             AppLogger.debug(

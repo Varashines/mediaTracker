@@ -113,41 +113,89 @@ enum StoreLocation {
     /// decide whether the one-shot restore flag has been earned. A store that cannot be
     /// preserved first is left alone rather than overwritten: a failed restore must not
     /// become a second data loss.
+    ///
+    /// The backup is validated and staged beside the live store before anything live is
+    /// removed. The current store is preserved *with* its `-wal`/`-shm` sidecars, so
+    /// transactions that only exist in the WAL are not lost if the restore fails.
     @discardableResult
     static func restoreBackup(at backupURL: URL, over storeURL: URL) -> Bool {
         let fm = FileManager.default
-        let preservedURL = storeURL.deletingLastPathComponent()
-            .appendingPathComponent("default_current_saved.store")
+        guard fm.fileExists(atPath: backupURL.path),
+              legacyStoreContainsMediaTrackerSchema(backupURL) else {
+            AppLogger.data.error("♻️ Refusing to restore: backup is missing or not a readable MediaTracker store")
+            return false
+        }
 
-        try? fm.removeItem(at: preservedURL)
+        let storeDirectory = storeURL.deletingLastPathComponent()
+        let preservedURL = storeDirectory.appendingPathComponent("default_current_saved.store")
+        let stagedURL = storeDirectory.appendingPathComponent("default.restore_staged_\(UUID().uuidString).store")
+
+        removeStoreFamily(at: preservedURL)
         if fm.fileExists(atPath: storeURL.path) {
             do {
-                try fm.copyItem(at: storeURL, to: preservedURL)
+                try copyStoreFamily(from: storeURL, to: preservedURL)
             } catch {
                 AppLogger.data.error("♻️ Refusing to restore: could not preserve the current store (\(error.localizedDescription, privacy: .public))")
+                removeStoreFamily(at: preservedURL)
                 return false
             }
         }
 
-        // Remove the live store *and* its sidecars. A stale -wal left beside a
-        // restored store would replay transactions that belong to the old one.
-        try? fm.removeItem(at: storeURL)
-        for sidecar in sidecarURLs(for: storeURL) { try? fm.removeItem(at: sidecar) }
-
+        // Copy the backup (and optional sidecars) into a staging family first. Any
+        // copy failure leaves the live store untouched.
         do {
-            try fm.copyItem(at: backupURL, to: storeURL)
+            try copyStoreFamily(from: backupURL, to: stagedURL)
         } catch {
-            AppLogger.data.error("♻️ Backup restore failed: \(error.localizedDescription, privacy: .public)")
+            AppLogger.data.error("♻️ Backup restore failed while staging: \(error.localizedDescription, privacy: .public)")
+            removeStoreFamily(at: stagedURL)
             return false
         }
 
-        // Sidecars are optional: a backup may have been taken without them.
-        for (source, destination) in zip(sidecarURLs(for: backupURL), sidecarURLs(for: storeURL))
-        where fm.fileExists(atPath: source.path) {
-            try? fm.copyItem(at: source, to: destination)
+        // Remove the live store *and* its sidecars. A stale -wal left beside a
+        // restored store would replay transactions that belong to the old one.
+        removeStoreFamily(at: storeURL)
+
+        do {
+            try fm.moveItem(at: stagedURL, to: storeURL)
+            for (source, destination) in zip(sidecarURLs(for: stagedURL), sidecarURLs(for: storeURL))
+            where fm.fileExists(atPath: source.path) {
+                try fm.moveItem(at: source, to: destination)
+            }
+        } catch {
+            AppLogger.data.error("♻️ Backup restore failed while swapping: \(error.localizedDescription, privacy: .public)")
+            removeStoreFamily(at: storeURL)
+            removeStoreFamily(at: stagedURL)
+            // Put the original family back so a failed restore never leaves the app
+            // with no store at all.
+            if fm.fileExists(atPath: preservedURL.path) {
+                do {
+                    try copyStoreFamily(from: preservedURL, to: storeURL)
+                } catch {
+                    AppLogger.data.error("♻️ Could not reinstate the live store after a failed restore: \(error.localizedDescription, privacy: .public)")
+                }
+            }
+            return false
         }
 
         return fm.fileExists(atPath: storeURL.path)
+    }
+
+    /// Removes a store file together with its CoreData-named sidecars.
+    static func removeStoreFamily(at url: URL) {
+        let fm = FileManager.default
+        try? fm.removeItem(at: url)
+        for sidecar in sidecarURLs(for: url) { try? fm.removeItem(at: sidecar) }
+    }
+
+    /// Copies a store file and any sidecars that exist beside it.
+    private static func copyStoreFamily(from source: URL, to destination: URL) throws {
+        let fm = FileManager.default
+        removeStoreFamily(at: destination)
+        try fm.copyItem(at: source, to: destination)
+        for (src, dst) in zip(sidecarURLs(for: source), sidecarURLs(for: destination))
+        where fm.fileExists(atPath: src.path) {
+            try fm.copyItem(at: src, to: dst)
+        }
     }
 
     /// The app's own Application Support directory — `MediaTracker` in production,

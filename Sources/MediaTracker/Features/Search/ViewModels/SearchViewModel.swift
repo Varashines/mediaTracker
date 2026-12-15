@@ -275,7 +275,9 @@ class SearchViewModel {
 
             if let first = aliasSearchTimestamp[text], Date().timeIntervalSince(first) < 300 {
                 self.isSearching = false
-                self.isOfflineResultsOnly = true
+                // Recent cache hit, not a failed network call. Labelling it offline
+                // told the user the opposite of what happened.
+                self.isOfflineResultsOnly = false
                 return
             }
         }
@@ -296,7 +298,8 @@ class SearchViewModel {
                     self.castCrewResults = []
                 }
                 self.isSearching = false
-                self.isOfflineResultsOnly = matches.isEmpty
+                // An empty people result is a valid answer, not an offline state.
+                self.isOfflineResultsOnly = false
                 return
             }
 

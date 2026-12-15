@@ -126,6 +126,7 @@ extension BackgroundDataService {
         )
         var knownCycleIDs = Set(existingCycles.keys)
         var inserted = 0
+        var modified = 0
 
         for record in cycles where localMediaIDs.contains(record.mediaID) {
             if let existing = existingCycles[record.id] {
@@ -136,9 +137,10 @@ extension BackgroundDataService {
                     existing.isComplete = record.isComplete
                     existing.isRewatch = record.isRewatch
                     existing.isBackfilled = record.isBackfilled
-                    if !record.scopeEpisodeIDs.isEmpty {
-                        existing.scopeEpisodeIDs = record.scopeEpisodeIDs
-                    }
+                    // A backup is authoritative under .overwrite, including a deliberately
+                    // empty scope. The old non-empty guard made a cleared scope unrestorable.
+                    existing.scopeEpisodeIDs = record.scopeEpisodeIDs
+                    modified += 1
                 }
                 continue
             }
@@ -160,13 +162,32 @@ extension BackgroundDataService {
             inserted += 1
         }
 
-        var eventDescriptor = FetchDescriptor<WatchEvent>()
-        eventDescriptor.propertiesToFetch = [\.id]
-        let existingEventIDs = Set((try? modelContext.fetch(eventDescriptor))?.map(\.id) ?? [])
+        let eventDescriptor = FetchDescriptor<WatchEvent>()
+        let existingEvents = Dictionary(
+            ((try? modelContext.fetch(eventDescriptor)) ?? []).map { ($0.id, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
 
         for record in events where localMediaIDs.contains(record.mediaID) {
             guard let cycleID = record.cycleID, knownCycleIDs.contains(cycleID) else { continue }
-            guard !existingEventIDs.contains(record.id) else { continue }
+            if let existing = existingEvents[record.id] {
+                guard strategy == .overwrite else { continue }
+                // Events are immutable during normal use, but a backup may carry a
+                // later void (`voidedAt`) or correction. Under .overwrite the backup
+                // version must win, just as it does for cycles and media items.
+                existing.cycleID = cycleID
+                existing.mediaID = record.mediaID
+                existing.episodeID = record.episodeID
+                existing.watchedAt = record.watchedAt
+                existing.sourceRaw = record.sourceRaw
+                existing.timezoneIdentifier = record.timezoneIdentifier
+                existing.runtimeMinutes = record.runtimeMinutes
+                existing.voidedAt = record.voidedAt
+                existing.deduplicationKey = record.deduplicationKey
+                existing.isBackfilled = record.isBackfilled
+                modified += 1
+                continue
+            }
             let event = WatchEvent(
                 id: record.id,
                 cycleID: cycleID,
@@ -184,10 +205,10 @@ extension BackgroundDataService {
             inserted += 1
         }
 
-        if inserted > 0 {
+        if inserted > 0 || modified > 0 {
             modelContext.saveReportingFailure()
             MediaStateService.notifyLedgerChanged()
-            AppLogger.info("Restored \(inserted) watch-ledger row(s) from backup", logger: AppLogger.sync)
+            AppLogger.info("Restored \(inserted) and updated \(modified) watch-ledger row(s) from backup", logger: AppLogger.sync)
         }
         return inserted
     }

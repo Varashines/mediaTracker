@@ -61,7 +61,71 @@ final class StoreIndexRepairTests: XCTestCase {
         XCTAssertTrue(StoreIndexRepair.run(at: workDirectory.appendingPathComponent("absent.store")))
     }
 
+    /// The model cannot declare a staged unique constraint, so the store enforces
+    /// `MediaCollection.id` uniqueness instead.
+    func testCreatesUniqueCollectionIDIndexAndRejectsDuplicateIDs() throws {
+        let url = workDirectory.appendingPathComponent("default.store")
+        try makeStore(at: url, rows: 1)
+        try makeCollectionTable(at: url, ids: ["A", "B"])
+
+        XCTAssertTrue(StoreIndexRepair.run(at: url))
+
+        XCTAssertTrue(try indexNames(at: url).contains(StoreIndexRepair.collectionIDIndexName))
+        let rc = try withStore(url) { db in
+            sqlite3_exec(db, "INSERT INTO ZMEDIACOLLECTION (Z_PK, ZID) VALUES (99, 'A');", nil, nil, nil)
+        }
+        XCTAssertNotEqual(rc, SQLITE_OK, "the unique index must reject a duplicate collection id")
+        XCTAssertEqual(try integrityCheck(at: url), "ok")
+    }
+
+    /// Legacy stores may already contain duplicates. Installing the unique index
+    /// must wait until the dedupe repair has merged them, then succeed on retry.
+    func testUniqueCollectionIDIndexIsDeferredUntilDuplicatesAreMerged() throws {
+        let url = workDirectory.appendingPathComponent("default.store")
+        try makeStore(at: url, rows: 1)
+        try makeCollectionTable(at: url, ids: ["duplicate", "duplicate"])
+
+        XCTAssertTrue(StoreIndexRepair.run(at: url))
+        XCTAssertFalse(
+            try indexNames(at: url).contains(StoreIndexRepair.collectionIDIndexName),
+            "an index over duplicate ids must not be attempted"
+        )
+        XCTAssertFalse(StoreIndexRepair.ensureCollectionUniqueness(at: url))
+
+        try withStore(url) { db in
+            XCTAssertEqual(sqlite3_exec(db, "DELETE FROM ZMEDIACOLLECTION WHERE Z_PK = 2;", nil, nil, nil), SQLITE_OK)
+        }
+
+        XCTAssertTrue(StoreIndexRepair.ensureCollectionUniqueness(at: url))
+        XCTAssertTrue(try indexNames(at: url).contains(StoreIndexRepair.collectionIDIndexName))
+        XCTAssertEqual(try integrityCheck(at: url), "ok")
+    }
+
+    func testCollectionIndexIsSkippedWhenTableIsAbsent() throws {
+        let url = workDirectory.appendingPathComponent("other.store")
+        try makeStore(at: url, rows: 1)
+
+        XCTAssertTrue(StoreIndexRepair.run(at: url))
+
+        XCTAssertFalse(try indexNames(at: url).contains(StoreIndexRepair.collectionIDIndexName))
+    }
+
     // MARK: - Helpers
+
+    private func makeCollectionTable(at url: URL, ids: [String]) throws {
+        try withStore(url) { db in
+            XCTAssertEqual(
+                sqlite3_exec(db, "CREATE TABLE ZMEDIACOLLECTION (Z_PK INTEGER PRIMARY KEY, ZID TEXT);", nil, nil, nil),
+                SQLITE_OK
+            )
+            for (index, id) in ids.enumerated() {
+                XCTAssertEqual(
+                    sqlite3_exec(db, "INSERT INTO ZMEDIACOLLECTION (Z_PK, ZID) VALUES (\(index + 1), '\(id)');", nil, nil, nil),
+                    SQLITE_OK
+                )
+            }
+        }
+    }
 
     private func makeStore(at url: URL, rows: Int, includeEpisodeTable: Bool = true) throws {
         var db: OpaquePointer?
