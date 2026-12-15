@@ -73,12 +73,15 @@ What's done, what's next. The detailed defect list and priorities live in
 - [x] Add `AUDIT-2026-12-12.md`.
 
 ### P4 · performance follow-ups
-- [ ] Grouped-mode caching / page-only path.
+- [x] Grouped-mode caching / page-only path: finished grouped payloads are cached
+      per filter + library version, and a grouped Load More slices the cached
+      order instead of re-draining the library; display metadata is built once.
 - [x] Image-cache 8 GB tier: the duplicated branch is gone; only the 16 GB
       threshold now differs.
 - [x] Index `TVEpisode.showID` — declared in the model and repaired onto existing
       stores at launch, so no schema bump is needed.
-- [ ] Split `CloudSyncService` into transport / impact / apply / push.
+- [x] Split `CloudSyncService` into transport / impact / apply / push (plus the
+      wire-row and orchestration files). No persisted shape changed.
 
 ## Explicitly not doing
 

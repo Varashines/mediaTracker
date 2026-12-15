@@ -151,14 +151,19 @@ to a fresh store with a user-visible flag.
 
 1. Tokenise search and build a full filter-identity cache key.
 2. Home short-circuits to `HomeCategoryProcessor`.
-3. Ungrouped page loads reuse a cached refined ID order (page-only fast path).
-4. Collection overrides, then facet-index candidates for genre/network/provider
+3. Grouped loads reuse a cached finished payload (display metadata + buckets)
+   keyed by that identity and the library version; a grouped Load More slices
+   the cached order and returns no groups.
+4. Ungrouped page loads reuse a cached refined ID order (page-only fast path).
+5. Collection overrides, then facet-index candidates for genre/network/provider
    when the candidate set is ≤500.
-5. SQL predicate pushdown for category, search text, state, badge, language.
-6. A complete 500-row batched drain only when Swift-side refinement is required
+6. SQL predicate pushdown for category, search text, state, badge, language.
+7. A complete 500-row batched drain only when Swift-side refinement is required
    (network, genre, language, year, provider, smart rules, search).
-7. Refined-order and SQL-count caches, two LRU slots each, keyed by library version.
-8. Hydrate only the visible page with thumbnail projections.
+8. Refined-order, grouped-payload and SQL-count caches, two LRU slots each, keyed
+   by library version.
+9. Convert the returned rows to display metadata once; the page projection is
+   already hydrated.
 
 Caps: refinement batch 500; facet candidate limit 500; stats/calendar/metadata/
 smart-collection scans 2,000; page 50; retained window 250.
@@ -224,6 +229,10 @@ advanced after a successful save and never when a row failed to decode. Deletes 
 soft (one-day undo window) then purged locally; purge voids ledger rows and archives
 cycles before the orphans are drained after sync. Pulled media state changes
 recompute the cached smart badge.
+
+The service is one actor split by concern: `CloudSyncService.swift` (orchestration),
+`+Impact` (dry-run diff), `+Rows` (wire schemas), `+Push`, `+Apply` (reconcile) and
+`+Transport` (PostgREST paging, watermarks, `SyncTimestamps`).
 
 ---
 

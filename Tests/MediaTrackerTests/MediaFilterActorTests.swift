@@ -939,4 +939,104 @@ final class MediaFilterActorTests: MTTestCase {
         XCTAssertEqual(secondPage.totalCount, 45)
         XCTAssertEqual(secondPage.displayed.map(\.title), (40..<45).map { String(format: "Rare Needle %03d", $0) })
     }
+
+    @MainActor
+    func testGroupedResultsAreCachedPerLibraryVersion() async throws {
+        let schema = Schema([MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self, SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self])
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let context = container.mainContext
+        let actor = MediaFilterActor(modelContainer: container)
+
+        let alpha = MediaItem(id: "movie_1", title: "Alpha Drama", overview: "", type: .movie)
+        alpha.cachedGenres = ["Drama"]
+        context.insert(alpha)
+        let beta = MediaItem(id: "movie_2", title: "Beta Comedy", overview: "", type: .movie)
+        beta.cachedGenres = ["Comedy"]
+        context.insert(beta)
+        try context.save()
+
+        func grouped(at version: Int) async throws -> PaginatedResult {
+            try await actor.filterAndSort(
+                category: .all,
+                searchText: "",
+                sortOrder: .alphabetical,
+                network: [],
+                language: [],
+                groupBy: .genre,
+                libraryVersion: version
+            )
+        }
+
+        let first = try await grouped(at: 1)
+        XCTAssertEqual(first.grouped.map(\.0), ["Comedy", "Drama"])
+        XCTAssertEqual(first.totalCount, 2)
+
+        // A grouped visit ignores `fetchLimit`, so its payload is cached against
+        // the library token. Same token ⇒ the cached groups are reused even though
+        // the store changed underneath; a new token re-runs the scan.
+        let gamma = MediaItem(id: "movie_3", title: "Gamma Horror", overview: "", type: .movie)
+        gamma.cachedGenres = ["Horror"]
+        context.insert(gamma)
+        try context.save()
+
+        let cached = try await grouped(at: 1)
+        XCTAssertEqual(cached.totalCount, 2, "same library version must reuse the cached payload")
+        XCTAssertEqual(cached.grouped.map(\.0), ["Comedy", "Drama"])
+
+        let refreshed = try await grouped(at: 2)
+        XCTAssertEqual(refreshed.totalCount, 3, "a new library version must re-run the grouped scan")
+        XCTAssertEqual(refreshed.grouped.map(\.0), ["Comedy", "Drama", "Horror"])
+    }
+
+    @MainActor
+    func testGroupedLoadMoreSlicesCachedOrderWithoutRegrouping() async throws {
+        let schema = Schema([MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self, SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self])
+        let config = ModelConfiguration(isStoredInMemoryOnly: true)
+        let container = try ModelContainer(for: schema, configurations: [config])
+        let context = container.mainContext
+        let actor = MediaFilterActor(modelContainer: container)
+
+        for index in 0..<5 {
+            let item = MediaItem(
+                id: "movie_\(index)",
+                title: String(format: "Title %02d", index),
+                overview: "",
+                type: .movie
+            )
+            item.cachedGenres = [index.isMultiple(of: 2) ? "Drama" : "Comedy"]
+            context.insert(item)
+        }
+        try context.save()
+
+        let full = try await actor.filterAndSort(
+            category: .all,
+            searchText: "",
+            sortOrder: .alphabetical,
+            network: [],
+            language: [],
+            groupBy: .genre,
+            limit: 2,
+            offset: 0,
+            libraryVersion: 7
+        )
+        XCTAssertEqual(full.displayed.map(\.title), ["Title 00", "Title 01", "Title 02", "Title 03", "Title 04"])
+        XCTAssertEqual(full.grouped.map(\.0), ["Comedy", "Drama"])
+
+        let page = try await actor.filterAndSort(
+            category: .all,
+            searchText: "",
+            sortOrder: .alphabetical,
+            network: [],
+            language: [],
+            groupBy: .genre,
+            limit: 2,
+            offset: 2,
+            pageOnly: true,
+            libraryVersion: 7
+        )
+        XCTAssertEqual(page.displayed.map(\.title), ["Title 02", "Title 03"])
+        XCTAssertTrue(page.grouped.isEmpty, "Load More only consumes displayed")
+        XCTAssertEqual(page.totalCount, 5)
+    }
 }

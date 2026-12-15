@@ -92,7 +92,7 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 - `SaveCoordinator.swift` — debounced saves. **Never call `context.save()` in hot paths**
 - `MediaStateService.swift` — change broadcasting via count-based invalidation
 - `WatchHistoryCoordinator.swift` / `WatchActivityResolver.swift` — the watch ledger: cycles, events, voiding, rewatches, watch dates
-- `CloudSyncService.swift` — optional Supabase sync; tracking state only, last-writer-wins
+- `CloudSyncService.swift` — optional Supabase sync; tracking state only, last-writer-wins (split by concern into `+Impact`, `+Rows`, `+Push`, `+Apply`, `+Transport`; one actor)
 - `LibraryImportExport.swift` / `LibraryImportService.swift` — JSON backup export, streaming restore, import strategies
 - `FacetIndexActor.swift` — normalized genre/provider/network index used to narrow SQL queries
 - `MediaFilterPredicates.swift` / `MediaSorting.swift` / `MediaGrouping.swift` — query engine pieces
