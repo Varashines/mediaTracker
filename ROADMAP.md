@@ -61,9 +61,12 @@ What's done, what's next. The detailed defect list and priorities live in
 ### P2 · surfaces
 - [x] Resolve `DateUtils.sameWeek` vs "Released This Week" (surface renamed "This Week in History").
 - [x] Fix the Discovery add/hide affordance.
-- [ ] Remove or wire up hero mode, unreachable categories, the unreachable
-      `.onThisWeek` grid branch and dead `markAllAsWatched`.
-- [ ] Align poster/logo reset semantics (poster reset `""` vs logo reset `nil`).
+- [x] Surface the four unreachable library views (In Progress, Watchlist,
+      Completed, Disliked) in Smart Collections; remove the unused hero display
+      mode and dead `markAllAsWatched`. The `.onThisWeek` branch is reachable now
+      that the sidebar links to This Week in History.
+- [x] Align poster/logo reset semantics (both reset to explicit `""`; display
+      helpers fold the empty string back to the network artwork).
 
 ### P3 · documentation
 - [x] Rewrite `AGENTS.md`, `DOCUMENTATION.md`, `ROADMAP.md` against current code.

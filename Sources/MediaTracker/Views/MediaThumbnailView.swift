@@ -5,7 +5,6 @@ import SwiftUI
 struct MediaThumbnailView: View, Equatable {
     enum DisplayMode {
         case grid
-        case hero
         case search
     }
 
@@ -213,19 +212,9 @@ struct MediaThumbnailView: View, Equatable {
         self.capturedDisplayYear = parsedReleaseDate.flatMap { Calendar.current.dateComponents([.year], from: $0).year.map { String($0) } }
     }
 
-    private var width: CGFloat {
-        switch mode {
-        case .hero: return 200
-        default: return 160
-        }
-    }
+    private var width: CGFloat { 160 }
 
-    private var height: CGFloat {
-        switch mode {
-        case .hero: return 300
-        default: return 240
-        }
-    }
+    private var height: CGFloat { 240 }
 
     private var title: String { capturedTitle }
     private var posterURL: String? { capturedPosterURL }
@@ -722,7 +711,7 @@ struct ThumbnailPosterLayer: View {
         Group {
             if let urlString = posterURL, let url = URL(string: urlString) {
                 let baseColor = themeColorHex.flatMap { Color(hex: $0) }
-                let targetSize: CGSize = mode == .hero ? .thumbMedium : .thumbSmall
+                let targetSize: CGSize = .thumbSmall
 
                 CachedImage(
                     url: url,
@@ -735,7 +724,7 @@ struct ThumbnailPosterLayer: View {
                     Rectangle().fill(Color.secondary.opacity(0.1))
                         .overlay {
                             Image(systemName: type == .movie ? "film" : "tv")
-                                .font(.system(size: mode == .hero ? 36 : 26))
+                                .font(.system(size: 26))
                                 .foregroundStyle(Color.secondary.opacity(0.25))
                         }
                 }
@@ -747,7 +736,7 @@ struct ThumbnailPosterLayer: View {
                     .fill(Color.secondary.opacity(0.2))
                     .overlay {
                         Image(systemName: type == .movie ? "film" : "tv")
-                            .font(.system(size: mode == .hero ? 40 : 30))
+                            .font(.system(size: 30))
                             .foregroundStyle(AppTheme.Colors.accent)
                     }
                     .frame(width: width, height: height)
