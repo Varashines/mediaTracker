@@ -183,19 +183,19 @@ actor CloudSyncService {
             let remoteMap = Dictionary(remoteItems.map { ($0.media_id, $0) }, uniquingKeysWith: { first, _ in first })
 
             var descriptor = FetchDescriptor<MediaItem>()
-            descriptor.propertiesToFetch = [\.id, \.title, \.typeValue, \.stateValue, \.tasteValue, \.posterURL, \.customPosterURL, \.isSoftDeleted, \.lastUpdated, \.lastStateChangeDate, \.lastInteractionDate, \.themeColorHex, \.themeMutedColorHex, \.themeSecondaryColorHex]
+            descriptor.propertiesToFetch = [\.id, \.title, \.typeValue, \.stateValue, \.tasteValue, \.posterURL, \.customPosterURL, \.isSoftDeleted, \.lastUpdated, \.lastStateChangeDate, \.lastInteractionDate, \.dateAdded, \.themeColorHex, \.themeMutedColorHex, \.themeSecondaryColorHex]
             let localItems = (try? modelContext.fetch(descriptor)) ?? []
             let localMap = Dictionary(localItems.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
             for remote in remoteItems {
                 if let local = localMap[remote.media_id] {
-                    // A differing state/taste *or* a differing soft-delete is a difference.
-                    // Taste is compared canonically: a legacy "Loved" on this Mac and a
-                    // canonical "Love" in the cloud are the same rating, not a conflict.
-                    let differs = local.stateValue != remote.state
-                        || TasteValue.canonicalRaw(local.tasteValue) != TasteValue.canonicalRaw(remote.taste)
-                        || local.isSoftDeleted != remote.is_soft_deleted
-                    if differs {
+                    // Every field the pull path can merge counts as a difference. Checking
+                    // only state/taste/soft-delete made a poster-, palette- or date-added-only
+                    // edit invisible in the impact sheet, so selective sync never listed it
+                    // and the change never travelled between Macs. Taste is compared
+                    // canonically: a legacy "Loved" on this Mac and a canonical "Love" in the
+                    // cloud are the same rating, not a conflict.
+                    if remoteMediaDiffers(local, from: remote) {
                         // Same rule the sync itself uses: newest edit wins. A "like"/"loved"
                         // change only shows as a cloud update when the cloud copy is actually
                         // newer; otherwise it's this device's upload — not a conflict. The old
@@ -770,6 +770,35 @@ actor CloudSyncService {
         MediaItemData.canonicalMediaType(for: type, id: mediaID)
     }
 
+    /// Whether a cloud row carries any value the local copy would adopt (or needs to push).
+    ///
+    /// Must stay in sync with the fields merged in `applyRemoteMedia` and posted by
+    /// `postMediaRows`: state, canonical taste, soft-delete, poster, palette and `date_added`.
+    /// Arguing about a missing optional key is deliberate — `nil` on either side means "no
+    /// opinion", not "clear it".
+    private func remoteMediaDiffers(_ local: MediaItem, from remote: RemoteMediaItem) -> Bool {
+        if local.stateValue != remote.state { return true }
+        if TasteValue.canonicalRaw(local.tasteValue) != TasteValue.canonicalRaw(remote.taste) { return true }
+        if local.isSoftDeleted != remote.is_soft_deleted { return true }
+
+        if let custom = remote.custom_poster_url {
+            if custom != local.customPosterURL { return true }
+        } else if local.customPosterURL != nil {
+            return true
+        }
+
+        let paletteDiffers = (remote.theme_color_hex != nil && remote.theme_color_hex != local.themeColorHex)
+            || (remote.theme_secondary_color_hex != nil && remote.theme_secondary_color_hex != local.themeSecondaryColorHex)
+            || (remote.theme_muted_color_hex != nil && remote.theme_muted_color_hex != local.themeMutedColorHex)
+        if paletteDiffers { return true }
+
+        if let raw = remote.date_added, let remoteDate = parseISO8601(raw) {
+            guard let localDate = local.dateAdded else { return true }
+            if abs(remoteDate.timeIntervalSince(localDate)) > 0.5 { return true }
+        }
+        return false
+    }
+
     /// Applies remote media rows locally.
     ///
     /// Unless [force] is set, a row is only taken when the cloud copy is newer than the
@@ -875,7 +904,9 @@ actor CloudSyncService {
                 }
 
                 guard changed else { continue }
-                existing.syncCachedProperties(dirty: .progress)
+                // A pulled state transition (e.g. into Completed) changes the smart badge;
+                // `.progress` alone left `storedSmartBadgeLabel` stale until a later heal.
+                existing.syncCachedProperties(dirty: [.progress, .badge])
                 // Only movies get the movie-shaped event, and only on the transition into
                 // Completed — running it on every changed pull re-logged the same watch.
                 if becameCompleted, existing.stateValue == MediaState.completedRaw, existing.type == .movie {

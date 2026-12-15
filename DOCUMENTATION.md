@@ -1,6 +1,6 @@
 # MediaTracker — Technical Documentation
 
-> **Status: current.** Rewritten 2026-12-12 against `main`-tracked code at 10.6.1.
+> **Status: current.** Updated 2026-12-15 against `develop` at 10.7.3.
 > The previous version described a v6-era app and was roughly 2× out of date.
 >
 > For defects, the feature inventory and the work plan, read
@@ -133,11 +133,12 @@ event instead of deleting it so the void can sync. `firstWatchedDate` is durable
 `watchedDate` / `lastWatchedDate` are the disposable projection. Rewatch entry is
 manual-only, and an untouched 0 % rewatch is auto-abandoned.
 
-**Migrations.** `SchemaV1` + `MediaTrackerMigrationPlan` (zero stages today, so
-lightweight SwiftData migration). Separately, 20+ one-shot data migrations in
-`DatabaseMigrations` are gated by `UserDefaults` flags. Store-open failures copy the
-store with WAL/SHM, validate the copy before deleting anything, and fall back to a
-fresh store with a user-visible flag.
+**Migrations.** `SchemaV1` + `SchemaV2` with a lightweight `MediaTrackerMigrationPlan`
+stage. Separately, 20+ one-shot data migrations in `DatabaseMigrations` are gated by
+`UserDefaults` flags. SQLite maintenance prunes use a busy timeout, explicit
+transactions and checked results, and only set their done flags after a successful
+commit. Store-open failures copy the store with WAL/SHM, validate the copy before
+deleting anything, and fall back to a fresh store with a user-visible flag.
 
 ---
 
@@ -198,12 +199,17 @@ category parity rules in `MediaCategoryMatcher` must match `MediaFilterPredicate
 
 ## 9. Cloud sync (optional)
 
-Tracking state only. Titles, artwork, cast, the episode catalog, `firstWatchedAt`,
-rewatch counts and derived caches are rebuilt locally from TMDB.
+Tracking state sync: media state/taste/soft-delete, custom poster URL (including a
+deliberate reset), extracted theme palette, `date_added`, episode watch state,
+collections + membership, and the watch cycle/event ledger. Titles, cast, the
+episode catalog, `firstWatchedAt`, rewatch counts and derived caches are rebuilt
+locally from TMDB. The impact calculation and selective pull compare the same
+mergeable fields, so artwork-only, palette-only and date-only changes are listed
+for review too.
 
 | Data | Conflict rule |
 |---|---|
-| Media | Last user edit wins, clamped remote timestamps |
+| Media | Last user edit wins, clamped remote timestamps; palette adopted, `date_added` moves older |
 | Episodes | Newest watch date; unwatch wins |
 | Collections | `updatedAt` vs remote, tombstone deletion |
 | Membership | Desired-set upsert + tombstones |
@@ -212,20 +218,22 @@ rewatch counts and derived caches are rebuilt locally from TMDB.
 
 Watermarks are `updated_at` cursors with a 5 s backoff; the checkpoint is only
 advanced after a successful save and never when a row failed to decode. Deletes are
-soft (one-day undo window) then purged locally; only flags/tombstones travel.
-
-Known sync caveats are listed in the audit — notably the TV-vs-movie type mismatch
-on pull, artwork-only changes not triggering a push, and history orphaned by a hard
-purge.
+soft (one-day undo window) then purged locally; purge voids ledger rows and archives
+cycles before the orphans are drained after sync. Pulled media state changes
+recompute the cached smart badge.
 
 ---
 
 ## 10. Backups and import/export
 
-- JSON export: items, collections, watched episode IDs and dates, season taste
-  overrides, scalar metadata. The ledger is **not** included.
+- JSON export (format v2): items, collections, watched episode IDs and dates,
+  season taste overrides, scalar metadata, and the watch cycle/event ledger.
+  Format v1 (without the ledger) still imports.
 - Restore streams the file, validates all of it before writing, and supports
-  `.skip` / `.merge` / `.overwrite`.
+  `.skip` / `.merge` / `.overwrite`. Ledger restoration skips history for titles
+  absent locally and drops events whose cycle is missing; `.overwrite` replaces
+  matching cycle fields (including clearing a scope) and event fields (including
+  `voidedAt`).
 - Automated backups every 7 days in `AutoBackups/`, newest 5 kept.
 - Retention elsewhere: 3 recovery backups, 3 pre-change store copies, 2 legacy root
   copies.

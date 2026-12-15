@@ -42,25 +42,27 @@ What's done, what's next. The detailed defect list and priorities live in
 ## Next — from the 2026-12-12 audit
 
 ### P0 · data safety
-- [ ] Fix cloud pull creating TV shows as movies (`remote.type == "TV"` vs `"TV Show"`).
-- [ ] Include artwork and date fields in the sync difference check.
-- [ ] Void ledger events remotely before a local purge.
-- [ ] Case-insensitive collection-membership lookup.
-- [ ] Backup: version gate, date-heuristic fix, and a decision on including the ledger.
+- [x] Fix cloud pull creating TV shows as movies (`remote.type == "TV"` vs `"TV Show"`).
+- [x] Include artwork and date fields in the sync difference check.
+- [x] Void ledger events remotely before a local purge.
+- [x] Case-insensitive collection-membership lookup.
+- [x] Backup: version gate, date-heuristic fix, and include the watch ledger.
 
 ### P1 · correctness
-- [ ] Route remote applies through `applyWatchedState` and `WatchHistoryCoordinator`.
-- [ ] Push corrected watch dates (or forbid local event mutation).
-- [ ] Converge paused/archived cycles.
-- [ ] Canonicalise episode IDs on the wire.
-- [ ] Unique constraint on `MediaCollection.id`; migration flags only on success.
+- [x] Route remote applies through `applyWatchedState` and `WatchHistoryCoordinator`.
+- [x] Push corrected watch dates (or forbid local event mutation).
+- [x] Converge paused/archived cycles.
+- [x] Canonicalise episode IDs on the wire.
+- [ ] Add a uniqueness constraint on `MediaCollection.id` (duplicate-repair
+      migration already exists) and audit remaining one-shot migration flags so
+      every failure leaves its flag unset.
 
 ### P2 · surfaces
-- [ ] Resolve `DateUtils.sameWeek` vs "Released This Week".
-- [ ] Fix the Discovery add/hide affordance.
-- [ ] Remove or wire up the mood banner, hero mode, unreachable categories and the
-      unreachable `.onThisWeek` grid branch.
-- [ ] Fix the view-options dot and poster/logo reset asymmetry.
+- [x] Resolve `DateUtils.sameWeek` vs "Released This Week" (surface renamed "This Week in History").
+- [x] Fix the Discovery add/hide affordance.
+- [ ] Remove or wire up hero mode, unreachable categories, the unreachable
+      `.onThisWeek` grid branch and dead `markAllAsWatched`.
+- [ ] Align poster/logo reset semantics (poster reset `""` vs logo reset `nil`).
 
 ### P3 · documentation
 - [x] Rewrite `AGENTS.md`, `DOCUMENTATION.md`, `ROADMAP.md` against current code.

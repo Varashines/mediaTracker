@@ -6,18 +6,23 @@ import SwiftData
 final class SearchViewModelTests: MTTestCase {
     private var viewModel: SearchViewModel!
 
-    override func setUp() {
-        let schema = Schema([MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self, SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self])
-        let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try! ModelContainer(for: schema, configurations: [config])
-        viewModel = SearchViewModel(modelContainer: container)
+    override func setUp() async throws {
+        try await super.setUp()
+        await MainActor.run {
+            let schema = Schema([MediaItem.self, MovieDetails.self, TVShowDetails.self, TVSeason.self, SeasonCastMember.self, TVEpisode.self, CastMember.self, MediaCollection.self])
+            let config = ModelConfiguration(isStoredInMemoryOnly: true)
+            let container = try! ModelContainer(for: schema, configurations: [config])
+            viewModel = SearchViewModel(modelContainer: container)
+        }
     }
 
-    override func tearDown() {
+    override func tearDown() async throws {
         // Cancels the debounce task so performSearch never fires between tests.
-        viewModel.cancelAllSearchOperations()
-        viewModel = nil
-        super.tearDown()
+        await MainActor.run {
+            viewModel.cancelAllSearchOperations()
+            viewModel = nil
+        }
+        try await super.tearDown()
     }
 
     func testIsSearchingNotSetImmediatelyDuringDebounceWindow() {

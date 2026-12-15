@@ -17,9 +17,11 @@ enum StoreFactory {
         let isDevelopmentStore = StoreLocation.isDevBundle
 
         // Check for backup files from a previous corruption recovery.
-        // On the first launch after adding a backup, try to restore the oldest backup.
-        // Skip validation — just restore and let the main container creation handle migration.
-        // If it fails, the catch block below backs it up again and creates a fresh store.
+        // On the first launch after adding a backup, try the newest compatible backup first.
+        // `restoreBackup` validates the backup and preserves the current store family before
+        // touching anything live, so a bad candidate is skipped for the next older one.
+        // If every candidate fails, the catch block below backs up the store again and creates
+        // a fresh one.
         let storeURL = modelConfiguration.url
         let storeDir = storeURL.deletingLastPathComponent()
         defer {
@@ -41,19 +43,21 @@ enum StoreFactory {
                 let name = url.lastPathComponent
                 return name.hasPrefix("default_corrupted_v") && name.hasSuffix(".store")
                     && name.dropFirst(20).contains("_")
-            }.sorted(by: { $0.lastPathComponent < $1.lastPathComponent })
+            }.sorted { lhs, rhs in
+                func timestamp(_ url: URL) -> Int {
+                    let stem = url.deletingPathExtension().lastPathComponent
+                    return Int(stem.split(separator: "_").last ?? "") ?? 0
+                }
+                return timestamp(lhs) > timestamp(rhs)
+            }
             // Check version compatibility: read the .version file written alongside the backup
             let currentVersion = (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0"
-            var compatibleBackup: URL?
-            for backup in candidates {
-                let versionURL = backup.deletingPathExtension().appendingPathExtension("version")
-                guard let recordedVersion = try? String(contentsOf: versionURL, encoding: .utf8) else { continue }
-                if StoreLocation.isCompatibleBackupVersion(recordedVersion, currentVersion: currentVersion) {
-                    compatibleBackup = backup
-                    break
+            for backupURL in candidates {
+                let versionURL = backupURL.deletingPathExtension().appendingPathExtension("version")
+                guard let recordedVersion = try? String(contentsOf: versionURL, encoding: .utf8),
+                      StoreLocation.isCompatibleBackupVersion(recordedVersion, currentVersion: currentVersion) else {
+                    continue
                 }
-            }
-            if let backupURL = compatibleBackup {
                 AppLogger.info("Found compatible backup: \(backupURL.lastPathComponent). Restoring...")
                 // Latch only once a restore actually happened. The flag used to be set
                 // unconditionally — including on the launch that *creates* the first
@@ -61,9 +65,9 @@ enum StoreFactory {
                 if StoreLocation.restoreBackup(at: backupURL, over: storeURL) {
                     UserDefaults.standard.set(true, forKey: didRestoreKey)
                     AppLogger.info("✅ Restored library from \(backupURL.lastPathComponent)")
-                } else {
-                    AppLogger.error("❌ Backup found but could not be restored: \(backupURL.lastPathComponent)")
+                    break
                 }
+                AppLogger.error("❌ Backup found but could not be restored: \(backupURL.lastPathComponent)")
             }
         }
 

@@ -7,8 +7,8 @@
 
 MediaTracker is a native macOS 15+ SwiftUI/SwiftData app with one executable target and a separate native Android companion. Swift 6 strict concurrency is enabled; the Mac target has no external package dependencies.
 
-**Current metrics (2026-12-12):** 211 Swift files, ~53.9k lines, 19 `@Model`
-entities, 17 `@ModelActor`s, 21 `@Observable` types, 615 tests. The full defect
+**Current metrics (2026-12-15):** 215 Swift files, ~55.3k lines, 19 `@Model`
+entities, 17 `@ModelActor`s, 21 `@Observable` types, 662 tests. The full defect
 list, feature inventory and work plan are in
 [`AUDIT-2026-12-12.md`](AUDIT-2026-12-12.md); the current technical guide is
 [`DOCUMENTATION.md`](DOCUMENTATION.md).
