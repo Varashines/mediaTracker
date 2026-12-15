@@ -6,7 +6,7 @@ build-backend = "setuptools.build_meta"
 name = "mediatracker-mcp"
 version = "0.1.0"
 description = "MCP server for the MediaTracker app — read-only library search and insights"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 dependencies = [
     "fastmcp>=3.4.6",
 ]
