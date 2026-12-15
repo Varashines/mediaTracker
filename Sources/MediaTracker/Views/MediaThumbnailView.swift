@@ -724,7 +724,7 @@ struct ThumbnailPosterLayer: View {
                     Rectangle().fill(Color.secondary.opacity(0.1))
                         .overlay {
                             Image(systemName: type == .movie ? "film" : "tv")
-                                .font(.system(size: 26))
+                                .font(AppTheme.Font.mediaPlaceholderIcon)
                                 .foregroundStyle(Color.secondary.opacity(0.25))
                         }
                 }
@@ -736,7 +736,7 @@ struct ThumbnailPosterLayer: View {
                     .fill(Color.secondary.opacity(0.2))
                     .overlay {
                         Image(systemName: type == .movie ? "film" : "tv")
-                            .font(.system(size: 30))
+                            .font(AppTheme.Font.posterFallbackIcon)
                             .foregroundStyle(AppTheme.Colors.accent)
                     }
                     .frame(width: width, height: height)
