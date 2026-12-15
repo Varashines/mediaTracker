@@ -47,6 +47,9 @@ struct SmartCollectionsHubView: View {
     @State private var manualCollections: [MediaCollection] = []
     
     private let smartCategories: [NavigationCategory] = NavigationCategory.allCases.filter(\.isSmartCategory)
+    /// Standard library views. They already had predicates, matchers and empty
+    /// states but no entry point, so surface them next to the smart collections.
+    private let libraryCategories: [NavigationCategory] = [.inProgress, .watchlist, .completed, .disliked]
     
     var body: some View {
         ScrollView {
@@ -59,6 +62,28 @@ struct SmartCollectionsHubView: View {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: AppTheme.Spacing.large)], spacing: AppTheme.Spacing.large) {
                     let pinnedList = pinnedSystemCategories.split(separator: ",").map(String.init)
                     ForEach(smartCategories, id: \.self) { category in
+                        SmartCollectionCard(
+                            title: category.title,
+                            icon: category.icon,
+                            description: description(for: category),
+                            count: countsLoaded ? counts[category] : nil,
+                            accentColor: AppTheme.Colors.accent,
+                            isPinned: pinnedList.contains(category.rawValue),
+                            onPinToggle: { togglePinned(category) }
+                        ) {
+                            selection = .category(category)
+                        }
+                    }
+                }
+                .padding(.horizontal, AppTheme.Spacing.pageMargin)
+
+                sectionHeaderMini("Library Views")
+                    .padding(.horizontal, AppTheme.Spacing.pageMargin)
+                    .padding(.top, AppTheme.Spacing.small)
+
+                LazyVGrid(columns: [GridItem(.adaptive(minimum: 280), spacing: AppTheme.Spacing.large)], spacing: AppTheme.Spacing.large) {
+                    let pinnedList = pinnedSystemCategories.split(separator: ",").map(String.init)
+                    ForEach(libraryCategories, id: \.self) { category in
                         SmartCollectionCard(
                             title: category.title,
                             icon: category.icon,
@@ -256,6 +281,10 @@ struct SmartCollectionsHubView: View {
         case .binge: return "Shows ready for your next binge, including full-season drops."
         case .quickBites: return "Movies under 90 minutes and shows with episodes 35 minutes or less."
         case .archive: return "On hold or dropped items you've shelved."
+        case .inProgress: return "Movies and shows you've started but not finished."
+        case .watchlist: return "Titles you've saved to watch next."
+        case .completed: return "Everything you've finished."
+        case .disliked: return "Titles you've actively disliked."
         case .onThisWeek: return "Titles you own that were released this week in previous years."
         default: return ""
         }
@@ -285,7 +314,7 @@ struct SmartCollectionsHubView: View {
         
         // Count smart categories directly on actor (actor serializes calls anyway)
         var smartCounts: [NavigationCategory: Int] = [:]
-        for cat in smartCategories {
+        for cat in smartCategories + libraryCategories {
             if Task.isCancelled { return }
             do {
                 let count = try await actor.countItems(category: cat)

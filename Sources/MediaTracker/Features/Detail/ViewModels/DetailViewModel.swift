@@ -420,7 +420,7 @@ class DetailViewModel {
     }
 
     var isCustomLogo: Bool {
-        item.customLogoURL != nil
+        item.effectiveCustomLogoURL != nil
     }
 
     func selectLogo(url: String) {
@@ -433,9 +433,11 @@ class DetailViewModel {
     }
 
     func resetToDefaultLogo() {
-        guard item.modelContext != nil, item.customLogoURL != nil else { return }
+        guard item.modelContext != nil, item.effectiveCustomLogoURL != nil else { return }
 
-        item.customLogoURL = nil
+        // Empty string rather than nil, matching the poster: a reset is an explicit
+        // decision that has to travel, while nil means this device has no opinion.
+        item.customLogoURL = ""
         item.commitChange(dirty: [.badge])
         AppErrorState.shared.showToast("Logo reset to default", style: .success)
     }
@@ -519,25 +521,6 @@ class DetailViewModel {
         descriptor.propertiesToFetch = [\.id]
         let found = (try? context.fetch(descriptor)) ?? []
         inLibraryRecommendationIDs = Set(found.map(\.id))
-    }
-
-    func markAllAsWatched() {
-        guard item.modelContext != nil else { return }
-
-        if item.type == .tvShow {
-            item.markLoadedEpisodesAsWatched()
-            if let container = item.modelContext?.container {
-                let rawID = item.id
-                Task.detached(priority: .userInitiated) {
-                    let svc = EpisodeProgressService.shared(modelContainer: container)
-                    await svc.markAllEpisodesWatched(itemID: rawID)
-                }
-            }
-        }
-
-        if item.state != .completed {
-            item.state = .completed
-        }
     }
 
     func fetchEpisodes(for season: TVSeason, force: Bool = false) {

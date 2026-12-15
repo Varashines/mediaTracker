@@ -42,10 +42,12 @@ final class ImageCacheLoadTests: MTTestCase {
         HTTPURLResponse(url: url, statusCode: status, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": type])!
     }
 
-    override func tearDown() {
-        ImageCache.shared.clearMemoryCache()
+    override func tearDown() async throws {
+        await MainActor.run {
+            ImageCache.shared.clearMemoryCache()
+        }
         MockURLProtocol.requestHandler = nil
-        super.tearDown()
+        try await super.tearDown()
     }
 
     // MARK: - Failure handling

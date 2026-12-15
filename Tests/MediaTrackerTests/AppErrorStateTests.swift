@@ -5,13 +5,18 @@ import XCTest
 final class AppErrorStateTests: MTTestCase {
     private var state: AppErrorState { .shared }
 
-    override func setUp() {
-        state.dismissCurrentToast()
+    override func setUp() async throws {
+        try await super.setUp()
+        await MainActor.run {
+            state.dismissCurrentToast()
+        }
     }
 
-    override func tearDown() {
-        state.dismissCurrentToast()
-        super.tearDown()
+    override func tearDown() async throws {
+        await MainActor.run {
+            state.dismissCurrentToast()
+        }
+        try await super.tearDown()
     }
 
     func testSecondToastQueuesBehindVisibleOne() async throws {

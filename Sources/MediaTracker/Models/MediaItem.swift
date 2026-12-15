@@ -473,7 +473,15 @@ extension MediaItem {
     }
 
     var effectiveLogoURL: String? {
-        customLogoURL ?? titleLogoURL
+        effectiveCustomLogoURL ?? titleLogoURL
+    }
+
+    /// Same three-state convention as the poster: `nil` = no local opinion,
+    /// `""` = explicitly reset, a URL = the chosen artwork. Readers fold the
+    /// reset back to the network logo so `""` never reaches an image loader.
+    var effectiveCustomLogoURL: String? {
+        guard let customLogoURL, !customLogoURL.isEmpty else { return nil }
+        return customLogoURL
     }
 
     /// Scalar columns needed to render a thumbnail. Deliberately excludes

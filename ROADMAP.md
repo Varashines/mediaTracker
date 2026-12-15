@@ -42,35 +42,46 @@ What's done, what's next. The detailed defect list and priorities live in
 ## Next — from the 2026-12-12 audit
 
 ### P0 · data safety
-- [ ] Fix cloud pull creating TV shows as movies (`remote.type == "TV"` vs `"TV Show"`).
-- [ ] Include artwork and date fields in the sync difference check.
-- [ ] Void ledger events remotely before a local purge.
-- [ ] Case-insensitive collection-membership lookup.
-- [ ] Backup: version gate, date-heuristic fix, and a decision on including the ledger.
+- [x] Fix cloud pull creating TV shows as movies (`remote.type == "TV"` vs `"TV Show"`).
+- [x] Include artwork and date fields in the sync difference check.
+- [x] Void ledger events remotely before a local purge.
+- [x] Case-insensitive collection-membership lookup.
+- [x] Backup: version gate, date-heuristic fix, and include the watch ledger.
 
 ### P1 · correctness
-- [ ] Route remote applies through `applyWatchedState` and `WatchHistoryCoordinator`.
-- [ ] Push corrected watch dates (or forbid local event mutation).
-- [ ] Converge paused/archived cycles.
-- [ ] Canonicalise episode IDs on the wire.
-- [ ] Unique constraint on `MediaCollection.id`; migration flags only on success.
+- [x] Route remote applies through `applyWatchedState` and `WatchHistoryCoordinator`.
+- [x] Push corrected watch dates (or forbid local event mutation).
+- [x] Converge paused/archived cycles.
+- [x] Canonicalise episode IDs on the wire.
+- [x] Enforce `MediaCollection.id` uniqueness with a launch-time unique index
+      (deferred until the now-idempotent dedupe repair merges legacy duplicates).
+- [x] Audit one-shot migration flags so a failed fetch or save leaves its flag
+      unset and the next launch retries.
 
 ### P2 · surfaces
-- [ ] Resolve `DateUtils.sameWeek` vs "Released This Week".
-- [ ] Fix the Discovery add/hide affordance.
-- [ ] Remove or wire up the mood banner, hero mode, unreachable categories and the
-      unreachable `.onThisWeek` grid branch.
-- [ ] Fix the view-options dot and poster/logo reset asymmetry.
+- [x] Resolve `DateUtils.sameWeek` vs "Released This Week" (surface renamed "This Week in History").
+- [x] Fix the Discovery add/hide affordance.
+- [x] Surface the four unreachable library views (In Progress, Watchlist,
+      Completed, Disliked) in Smart Collections; remove the unused hero display
+      mode and dead `markAllAsWatched`. The `.onThisWeek` branch is reachable now
+      that the sidebar links to This Week in History.
+- [x] Align poster/logo reset semantics (both reset to explicit `""`; display
+      helpers fold the empty string back to the network artwork).
 
 ### P3 · documentation
 - [x] Rewrite `AGENTS.md`, `DOCUMENTATION.md`, `ROADMAP.md` against current code.
 - [x] Add `AUDIT-2026-12-12.md`.
 
 ### P4 · performance follow-ups
-- [ ] Grouped-mode caching / page-only path.
-- [ ] Distinct 8 GB image budget (or delete the dead tier).
-- [ ] Index `TVEpisode.showID` (needs a schema version bump).
-- [ ] Split `CloudSyncService` into transport / impact / apply / push.
+- [x] Grouped-mode caching / page-only path: finished grouped payloads are cached
+      per filter + library version, and a grouped Load More slices the cached
+      order instead of re-draining the library; display metadata is built once.
+- [x] Image-cache 8 GB tier: the duplicated branch is gone; only the 16 GB
+      threshold now differs.
+- [x] Index `TVEpisode.showID` — declared in the model and repaired onto existing
+      stores at launch, so no schema bump is needed.
+- [x] Split `CloudSyncService` into transport / impact / apply / push (plus the
+      wire-row and orchestration files). No persisted shape changed.
 
 ## Explicitly not doing
 

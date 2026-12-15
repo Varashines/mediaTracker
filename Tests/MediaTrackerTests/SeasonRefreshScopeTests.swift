@@ -5,8 +5,8 @@ final class SeasonRefreshScopeTests: XCTestCase {
     /// 2026-12-13 12:00 UTC.
     private let now = Date(timeIntervalSince1970: 1_797_163_200)
 
-    private func brief(_ number: Int, airDate: String? = nil) -> TMDBSeasonBrief {
-        TMDBSeasonBrief(season_number: number, name: "Season \(number)", episode_count: 10, air_date: airDate)
+    private func brief(_ number: Int, airDate: String? = nil, episodeCount: Int = 10) -> TMDBSeasonBrief {
+        TMDBSeasonBrief(season_number: number, name: "Season \(number)", episode_count: episodeCount, air_date: airDate)
     }
 
     func testForceFetchesEverySeason() {
@@ -48,6 +48,32 @@ final class SeasonRefreshScopeTests: XCTestCase {
             from: all, existingSeasonNumbers: [1, 2, 3], force: false, now: now
         )
         XCTAssertEqual(result.map(\.season_number), [2, 3])
+    }
+
+    /// A season that premiered months ago can still have just ended; comparing the
+    /// premiere date alone skipped its schedule corrections. 20 weekly episodes from
+    /// 2026-08-01 put the estimated finale at 2026-12-12, inside the 45-day window.
+    func testLongRunningSeasonWithRecentEstimatedFinaleIsStillSwept() {
+        let all = [
+            brief(1, airDate: "2025-01-01"),
+            brief(2, airDate: "2026-08-01", episodeCount: 20),
+            brief(3, airDate: "2026-12-10"),
+        ]
+        let result = SeasonRefreshScope.seasonsToFetch(
+            from: all, existingSeasonNumbers: [1, 2, 3], force: false, now: now
+        )
+        XCTAssertEqual(result.map(\.season_number), [2, 3])
+    }
+
+    func testLongFinishedSeasonOutsideWindowIsNotSwept() {
+        let all = [
+            brief(1, airDate: "2025-01-01", episodeCount: 20),
+            brief(2, airDate: "2026-12-10"),
+        ]
+        let result = SeasonRefreshScope.seasonsToFetch(
+            from: all, existingSeasonNumbers: [1, 2], force: false, now: now
+        )
+        XCTAssertEqual(result.map(\.season_number), [2])
     }
 
     func testSeasonMissingFromTheLibraryIsBackfilled() {

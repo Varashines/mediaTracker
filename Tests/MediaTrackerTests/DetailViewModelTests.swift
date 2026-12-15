@@ -121,18 +121,24 @@ final class DetailViewModelTests: MTTestCase {
     }
 
     @MainActor
-    func testMarkAllAsWatchedSetsCompleted() throws {
+    func testResetLogoUsesExplicitEmptyStringAndFallsBack() throws {
         let config = ModelConfiguration(isStoredInMemoryOnly: true)
-        let container = try! ModelContainer(for: MediaItem.self, configurations: config)
+        let container = try ModelContainer(for: MediaItem.self, configurations: config)
         let context = container.mainContext
-        let item = MediaItem(id: "1", title: "Movie", overview: "", type: .movie)
-        item.state = .wishlist
+        let item = MediaItem(id: "1", title: "Show", overview: "", type: .tvShow)
+        item.titleLogoURL = "https://example.test/tmdb-logo.png"
+        item.customLogoURL = "https://example.test/custom-logo.png"
         context.insert(item)
         try context.save()
 
         let vm = DetailViewModel(item: item)
-        vm.markAllAsWatched()
-        XCTAssertEqual(item.state, .completed)
+        XCTAssertTrue(vm.isCustomLogo)
+        vm.resetToDefaultLogo()
+
+        XCTAssertEqual(item.customLogoURL, "", "a reset must be explicit, matching the poster")
+        XCTAssertNil(item.effectiveCustomLogoURL)
+        XCTAssertEqual(item.effectiveLogoURL, "https://example.test/tmdb-logo.png")
+        XCTAssertFalse(vm.isCustomLogo)
     }
 
     @MainActor

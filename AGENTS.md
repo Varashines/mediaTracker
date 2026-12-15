@@ -92,7 +92,7 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 - `SaveCoordinator.swift` — debounced saves. **Never call `context.save()` in hot paths**
 - `MediaStateService.swift` — change broadcasting via count-based invalidation
 - `WatchHistoryCoordinator.swift` / `WatchActivityResolver.swift` — the watch ledger: cycles, events, voiding, rewatches, watch dates
-- `CloudSyncService.swift` — optional Supabase sync; tracking state only, last-writer-wins
+- `CloudSyncService.swift` — optional Supabase sync; tracking state only, last-writer-wins (split by concern into `+Impact`, `+Rows`, `+Push`, `+Apply`, `+Transport`; one actor)
 - `LibraryImportExport.swift` / `LibraryImportService.swift` — JSON backup export, streaming restore, import strategies
 - `FacetIndexActor.swift` — normalized genre/provider/network index used to narrow SQL queries
 - `MediaFilterPredicates.swift` / `MediaSorting.swift` / `MediaGrouping.swift` — query engine pieces
@@ -175,11 +175,16 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 
 ### Known limitations (see `AUDIT-2026-12-12.md`)
 - `MediaStateService` broadcasts a **single** `lastChangedItemID`; two changes in one run-loop turn can drop one ID.
-- Cloud pull decides media type from `remote.type == "TV"`, but this app pushes `"TV Show"` — TV shows pulled by another Mac can be created as movies.
 - `TVEpisode.showID` was never indexed by SwiftData (lightweight migration does
   not add indexes); `StoreIndexRepair` now creates `(showID, isWatched)` at launch.
   Per-show queries can rely on it, but still avoid fetching the whole show set.
-- JSON backups omit the watch ledger, so a restore loses rewatch history and Year in Review.
+- JSON backups are format v2 and include the watch ledger. `.skip`/`.merge` leave
+  existing ledger rows untouched; `.overwrite` replaces matching cycle/event fields.
+  Restoring skips history for titles absent locally and drops events whose cycle is missing.
+- `MediaCollection.id` cannot declare a staged SwiftData unique constraint while
+  all schema versions share one model class. A launch-time unique index enforces
+  it instead, installed after the idempotent `deduplicateCollectionsIfNeeded`
+  repair clears legacy duplicates; sync also resolves duplicate UUIDs deterministically.
 - `DateUtils.sameWeek` deliberately ignores same-year dates: it powers the
   "This Week in History" surface, which resurfaces titles released this week in
   previous years. Change the label and the logic together, never one alone.

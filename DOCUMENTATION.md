@@ -1,6 +1,6 @@
 # MediaTracker — Technical Documentation
 
-> **Status: current.** Rewritten 2026-12-12 against `main`-tracked code at 10.6.1.
+> **Status: current.** Updated 2026-12-15 against `develop` at 10.7.3.
 > The previous version described a v6-era app and was roughly 2× out of date.
 >
 > For defects, the feature inventory and the work plan, read
@@ -133,11 +133,15 @@ event instead of deleting it so the void can sync. `firstWatchedDate` is durable
 `watchedDate` / `lastWatchedDate` are the disposable projection. Rewatch entry is
 manual-only, and an untouched 0 % rewatch is auto-abandoned.
 
-**Migrations.** `SchemaV1` + `MediaTrackerMigrationPlan` (zero stages today, so
-lightweight SwiftData migration). Separately, 20+ one-shot data migrations in
-`DatabaseMigrations` are gated by `UserDefaults` flags. Store-open failures copy the
-store with WAL/SHM, validate the copy before deleting anything, and fall back to a
-fresh store with a user-visible flag.
+**Migrations.** `SchemaV1` + `SchemaV2` with a lightweight `MediaTrackerMigrationPlan`
+stage. Separately, 20+ one-shot data migrations in `DatabaseMigrations` are gated by
+`UserDefaults` flags; fetches use checked errors and a failed read or save leaves the
+flag unset so the next launch retries. `MediaCollection.id` uniqueness is enforced by
+a launch-time unique index created after the idempotent duplicate-collection repair.
+SQLite maintenance prunes use a busy timeout, explicit transactions and checked
+results, and only set their done flags after a successful commit. Store-open failures
+copy the store with WAL/SHM, validate the copy before deleting anything, and fall back
+to a fresh store with a user-visible flag.
 
 ---
 
@@ -147,14 +151,19 @@ fresh store with a user-visible flag.
 
 1. Tokenise search and build a full filter-identity cache key.
 2. Home short-circuits to `HomeCategoryProcessor`.
-3. Ungrouped page loads reuse a cached refined ID order (page-only fast path).
-4. Collection overrides, then facet-index candidates for genre/network/provider
+3. Grouped loads reuse a cached finished payload (display metadata + buckets)
+   keyed by that identity and the library version; a grouped Load More slices
+   the cached order and returns no groups.
+4. Ungrouped page loads reuse a cached refined ID order (page-only fast path).
+5. Collection overrides, then facet-index candidates for genre/network/provider
    when the candidate set is ≤500.
-5. SQL predicate pushdown for category, search text, state, badge, language.
-6. A complete 500-row batched drain only when Swift-side refinement is required
+6. SQL predicate pushdown for category, search text, state, badge, language.
+7. A complete 500-row batched drain only when Swift-side refinement is required
    (network, genre, language, year, provider, smart rules, search).
-7. Refined-order and SQL-count caches, two LRU slots each, keyed by library version.
-8. Hydrate only the visible page with thumbnail projections.
+8. Refined-order, grouped-payload and SQL-count caches, two LRU slots each, keyed
+   by library version.
+9. Convert the returned rows to display metadata once; the page projection is
+   already hydrated.
 
 Caps: refinement batch 500; facet candidate limit 500; stats/calendar/metadata/
 smart-collection scans 2,000; page 50; retained window 250.
@@ -198,12 +207,17 @@ category parity rules in `MediaCategoryMatcher` must match `MediaFilterPredicate
 
 ## 9. Cloud sync (optional)
 
-Tracking state only. Titles, artwork, cast, the episode catalog, `firstWatchedAt`,
-rewatch counts and derived caches are rebuilt locally from TMDB.
+Tracking state sync: media state/taste/soft-delete, custom poster URL (including a
+deliberate reset), extracted theme palette, `date_added`, episode watch state,
+collections + membership, and the watch cycle/event ledger. Titles, cast, the
+episode catalog, `firstWatchedAt`, rewatch counts and derived caches are rebuilt
+locally from TMDB. The impact calculation and selective pull compare the same
+mergeable fields, so artwork-only, palette-only and date-only changes are listed
+for review too.
 
 | Data | Conflict rule |
 |---|---|
-| Media | Last user edit wins, clamped remote timestamps |
+| Media | Last user edit wins, clamped remote timestamps; palette adopted, `date_added` moves older |
 | Episodes | Newest watch date; unwatch wins |
 | Collections | `updatedAt` vs remote, tombstone deletion |
 | Membership | Desired-set upsert + tombstones |
@@ -212,20 +226,26 @@ rewatch counts and derived caches are rebuilt locally from TMDB.
 
 Watermarks are `updated_at` cursors with a 5 s backoff; the checkpoint is only
 advanced after a successful save and never when a row failed to decode. Deletes are
-soft (one-day undo window) then purged locally; only flags/tombstones travel.
+soft (one-day undo window) then purged locally; purge voids ledger rows and archives
+cycles before the orphans are drained after sync. Pulled media state changes
+recompute the cached smart badge.
 
-Known sync caveats are listed in the audit — notably the TV-vs-movie type mismatch
-on pull, artwork-only changes not triggering a push, and history orphaned by a hard
-purge.
+The service is one actor split by concern: `CloudSyncService.swift` (orchestration),
+`+Impact` (dry-run diff), `+Rows` (wire schemas), `+Push`, `+Apply` (reconcile) and
+`+Transport` (PostgREST paging, watermarks, `SyncTimestamps`).
 
 ---
 
 ## 10. Backups and import/export
 
-- JSON export: items, collections, watched episode IDs and dates, season taste
-  overrides, scalar metadata. The ledger is **not** included.
+- JSON export (format v2): items, collections, watched episode IDs and dates,
+  season taste overrides, scalar metadata, and the watch cycle/event ledger.
+  Format v1 (without the ledger) still imports.
 - Restore streams the file, validates all of it before writing, and supports
-  `.skip` / `.merge` / `.overwrite`.
+  `.skip` / `.merge` / `.overwrite`. Ledger restoration skips history for titles
+  absent locally and drops events whose cycle is missing; `.overwrite` replaces
+  matching cycle fields (including clearing a scope) and event fields (including
+  `voidedAt`).
 - Automated backups every 7 days in `AutoBackups/`, newest 5 kept.
 - Retention elsewhere: 3 recovery backups, 3 pre-change store copies, 2 legacy root
   copies.

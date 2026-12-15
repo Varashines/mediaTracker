@@ -33,11 +33,18 @@ enum SeasonRefreshScope {
             if season.season_number == newest { return true }
             // Backfill a season the library has never stored (including specials).
             if !existingSeasonNumbers.contains(season.season_number) { return true }
-            // Keep sweeping a season that ended recently for schedule corrections.
+            // Keep sweeping a season whose run ended recently for schedule corrections.
+            // TMDB's show payload only carries a season's premiere (`air_date`), not its
+            // finale, so estimate the finale from the episode count at a weekly cadence.
+            // This catches long seasons that premiered months ago; the newest season is
+            // already fetched unconditionally above.
             guard let raw = season.air_date,
                   let premiere = DateUtils.parseDate(raw),
                   premiere <= now else { return false }
-            return now.timeIntervalSince(premiere) <= recentWindow
+            let estimatedFinale = premiere.addingTimeInterval(
+                Double(max(season.episode_count - 1, 0)) * TimeInterval.days7
+            )
+            return estimatedFinale > now.addingTimeInterval(-recentWindow)
         }
     }
 }

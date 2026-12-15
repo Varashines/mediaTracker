@@ -9,18 +9,22 @@ import SQLite3
 final class StoreLocationTests: MTTestCase {
     private var workDirectory: URL!
 
-    override func setUp() {
-        super.setUp()
-        workDirectory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("StoreLocationTests-\(UUID().uuidString)", isDirectory: true)
-        try! FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+    override func setUp() async throws {
+        try await super.setUp()
+        await MainActor.run {
+            workDirectory = FileManager.default.temporaryDirectory
+                .appendingPathComponent("StoreLocationTests-\(UUID().uuidString)", isDirectory: true)
+            try! FileManager.default.createDirectory(at: workDirectory, withIntermediateDirectories: true)
+        }
     }
 
-    override func tearDown() {
-        if let workDirectory {
-            try? FileManager.default.removeItem(at: workDirectory)
+    override func tearDown() async throws {
+        await MainActor.run {
+            if let workDirectory {
+                try? FileManager.default.removeItem(at: workDirectory)
+            }
         }
-        super.tearDown()
+        try await super.tearDown()
     }
 
     private func makeOwnedStore(at url: URL) throws {
@@ -176,5 +180,40 @@ final class StoreLocationTests: MTTestCase {
 
         XCTAssertFalse(StoreLocation.restoreBackup(at: missing, over: storeURL))
         XCTAssertFalse(FileManager.default.fileExists(atPath: storeURL.path))
+    }
+
+    /// Validation happens before anything live is touched: a corrupt or foreign
+    /// backup must not delete a healthy store.
+    func testRestoreBackupRejectsInvalidBackupWithoutTouchingLiveStore() throws {
+        let backupURL = workDirectory.appendingPathComponent("default_corrupted_v10_1_0_3.store")
+        try makeForeignStore(at: backupURL)
+        let storeURL = workDirectory.appendingPathComponent("default.store")
+        try makeOwnedStore(at: storeURL)
+
+        XCTAssertFalse(StoreLocation.restoreBackup(at: backupURL, over: storeURL))
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: storeURL.path))
+        XCTAssertTrue(StoreLocation.legacyStoreContainsMediaTrackerSchema(storeURL))
+        XCTAssertFalse(
+            FileManager.default.fileExists(
+                atPath: workDirectory.appendingPathComponent("default_current_saved.store").path
+            )
+        )
+    }
+
+    /// Preserving only the main file dropped transactions that lived in the WAL.
+    func testRestoreBackupPreservesCurrentStoreWalSidecar() throws {
+        let backupURL = workDirectory.appendingPathComponent("default_corrupted_v10_1_0_4.store")
+        try makeOwnedStore(at: backupURL)
+        let storeURL = workDirectory.appendingPathComponent("default.store")
+        try makeOwnedStore(at: storeURL)
+        let walURL = URL(fileURLWithPath: storeURL.path + "-wal")
+        try "live-wal".write(to: walURL, atomically: true, encoding: .utf8)
+
+        XCTAssertTrue(StoreLocation.restoreBackup(at: backupURL, over: storeURL))
+
+        let preservedWAL = workDirectory.appendingPathComponent("default_current_saved.store-wal")
+        XCTAssertTrue(FileManager.default.fileExists(atPath: preservedWAL.path))
+        XCTAssertEqual(try String(contentsOf: preservedWAL, encoding: .utf8), "live-wal")
     }
 }
