@@ -53,9 +53,10 @@ What's done, what's next. The detailed defect list and priorities live in
 - [x] Push corrected watch dates (or forbid local event mutation).
 - [x] Converge paused/archived cycles.
 - [x] Canonicalise episode IDs on the wire.
-- [ ] Add a uniqueness constraint on `MediaCollection.id` (duplicate-repair
-      migration already exists) and audit remaining one-shot migration flags so
-      every failure leaves its flag unset.
+- [x] Enforce `MediaCollection.id` uniqueness with a launch-time unique index
+      (deferred until the now-idempotent dedupe repair merges legacy duplicates).
+- [x] Audit one-shot migration flags so a failed fetch or save leaves its flag
+      unset and the next launch retries.
 
 ### P2 · surfaces
 - [x] Resolve `DateUtils.sameWeek` vs "Released This Week" (surface renamed "This Week in History").

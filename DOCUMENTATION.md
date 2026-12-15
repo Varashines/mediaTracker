@@ -135,10 +135,13 @@ manual-only, and an untouched 0 % rewatch is auto-abandoned.
 
 **Migrations.** `SchemaV1` + `SchemaV2` with a lightweight `MediaTrackerMigrationPlan`
 stage. Separately, 20+ one-shot data migrations in `DatabaseMigrations` are gated by
-`UserDefaults` flags. SQLite maintenance prunes use a busy timeout, explicit
-transactions and checked results, and only set their done flags after a successful
-commit. Store-open failures copy the store with WAL/SHM, validate the copy before
-deleting anything, and fall back to a fresh store with a user-visible flag.
+`UserDefaults` flags; fetches use checked errors and a failed read or save leaves the
+flag unset so the next launch retries. `MediaCollection.id` uniqueness is enforced by
+a launch-time unique index created after the idempotent duplicate-collection repair.
+SQLite maintenance prunes use a busy timeout, explicit transactions and checked
+results, and only set their done flags after a successful commit. Store-open failures
+copy the store with WAL/SHM, validate the copy before deleting anything, and fall back
+to a fresh store with a user-visible flag.
 
 ---
 

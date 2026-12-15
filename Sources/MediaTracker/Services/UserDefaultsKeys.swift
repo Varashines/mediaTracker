@@ -51,7 +51,6 @@ enum UserDefaultsKeys: String {
     case watchHistoryDedupV1 = "watch_history_dedup_v1"
     case importedMovieEventRepairV1 = "imported_movie_event_repair_v1"
     case tasteCanonicalizationV1 = "taste_canonicalization_v1"
-    case collectionDedupeV1 = "collection_dedupe_v1"
     
     // Taste weights
     case tasteWeightGenre = "taste_weight_genre"

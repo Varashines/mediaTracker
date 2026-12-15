@@ -181,9 +181,10 @@ Single executable target, no packages/dependencies. All code in `Sources/MediaTr
 - JSON backups are format v2 and include the watch ledger. `.skip`/`.merge` leave
   existing ledger rows untouched; `.overwrite` replaces matching cycle/event fields.
   Restoring skips history for titles absent locally and drops events whose cycle is missing.
-- `MediaCollection.id` has no SwiftData uniqueness constraint; duplicate UUIDs are
-  merged by the one-shot `deduplicateCollectionsIfNeeded` repair and handled
-  deterministically in sync.
+- `MediaCollection.id` cannot declare a staged SwiftData unique constraint while
+  all schema versions share one model class. A launch-time unique index enforces
+  it instead, installed after the idempotent `deduplicateCollectionsIfNeeded`
+  repair clears legacy duplicates; sync also resolves duplicate UUIDs deterministically.
 - `DateUtils.sameWeek` deliberately ignores same-year dates: it powers the
   "This Week in History" surface, which resurfaces titles released this week in
   previous years. Change the label and the logic together, never one alone.

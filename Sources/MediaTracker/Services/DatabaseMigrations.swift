@@ -19,6 +19,12 @@ enum DatabaseMigrations {
         await runSearchableLanguageIfNeeded(container: container)
         await runTasteCanonicalizationIfNeeded(container: container)
         await deduplicateCollectionsIfNeeded(container: container)
+        // The pre-open index pass cannot install the unique collection-id index
+        // while legacy duplicates exist. Retry now that the merge has run; if the
+        // dedupe gate was busy this is a no-op and the next launch retries.
+        if let storeURL = maintenanceStoreURL() {
+            StoreIndexRepair.ensureCollectionUniqueness(at: storeURL)
+        }
         await runWatchHistoryBackfillIfNeeded(container: container)
         await runWatchHistoryRepairIfNeeded(container: container)
         await runWatchHistoryDedupIfNeeded(container: container)
@@ -52,7 +58,7 @@ enum DatabaseMigrations {
                     \.id, \.posterURL, \.themeColorHex, \.themeColorSourceURL,
                     \.themeSecondaryColorHex, \.themeMutedColorHex, \.lastInteractionDate
                 ]
-                let allItems = (try? context.fetch(descriptor)) ?? []
+                let allItems = try context.fetch(descriptor)
 
                 var processed = 0
                 let total = allItems.count
@@ -105,7 +111,15 @@ enum DatabaseMigrations {
             let context = ModelContext(container)
             var descriptor = FetchDescriptor<MediaItem>()
             descriptor.propertiesToFetch = [\.id, \.typeValue, \.cachedWatchProviders]
-            let allItems = (try? context.fetch(descriptor)) ?? []
+            let allItems: [MediaItem]
+            do {
+                allItems = try context.fetch(descriptor)
+            } catch {
+                // Leave the version unset so the next launch retries instead of
+                // treating a failed read as "nothing to migrate".
+                AppLogger.error("📦 Watch Provider migration v2 fetch failed: \(error.localizedDescription)", logger: AppLogger.background)
+                return
+            }
 
             if allItems.isEmpty {
                 UserDefaults.standard.set(2, forKey: migrationVersionKey)
@@ -154,7 +168,7 @@ enum DatabaseMigrations {
 
             while hasMore {
                 descriptor.fetchOffset = offset
-                let batch = (try? context.fetch(descriptor)) ?? []
+                let batch = try context.fetch(descriptor)
                 hasMore = batch.count == 500
                 allNeedsBackfill.append(contentsOf: batch.filter { $0.cachedWatchProviders.isEmpty })
                 offset += 500
@@ -212,67 +226,73 @@ enum DatabaseMigrations {
 
         let context = ModelContext(container)
 
-        var networkKindCounts: [String: (network: Int, studio: Int)] = [:]
-        var itemDesc = FetchDescriptor<MediaItem>()
-        itemDesc.propertiesToFetch = [\.cachedNetwork, \.typeValue]
-        itemDesc.fetchLimit = 500
-        var itemOffset = 0
-        var hasMoreItems = true
+        do {
+            var networkKindCounts: [String: (network: Int, studio: Int)] = [:]
+            var itemDesc = FetchDescriptor<MediaItem>()
+            itemDesc.propertiesToFetch = [\.cachedNetwork, \.typeValue]
+            itemDesc.fetchLimit = 500
+            var itemOffset = 0
+            var hasMoreItems = true
 
-        while hasMoreItems {
-            itemDesc.fetchOffset = itemOffset
-            let batch = (try? context.fetch(itemDesc)) ?? []
-            hasMoreItems = batch.count == 500
+            while hasMoreItems {
+                itemDesc.fetchOffset = itemOffset
+                let batch = try context.fetch(itemDesc)
+                hasMoreItems = batch.count == 500
 
-            for item in batch {
-                guard let rawName = item.cachedNetwork else { continue }
-                let names = rawName.commaSeparatedValues
-                let isMovie = item.typeValue == "Movie"
-                for name in names where !name.isEmpty {
-                    var counts = networkKindCounts[name] ?? (network: 0, studio: 0)
-                    if isMovie { counts.studio += 1 } else { counts.network += 1 }
-                    networkKindCounts[name] = counts
+                for item in batch {
+                    guard let rawName = item.cachedNetwork else { continue }
+                    let names = rawName.commaSeparatedValues
+                    let isMovie = item.typeValue == "Movie"
+                    for name in names where !name.isEmpty {
+                        var counts = networkKindCounts[name] ?? (network: 0, studio: 0)
+                        if isMovie { counts.studio += 1 } else { counts.network += 1 }
+                        networkKindCounts[name] = counts
+                    }
+                }
+                itemOffset += 500
+            }
+
+            var entityDesc = FetchDescriptor<NetworkEntity>()
+            entityDesc.propertiesToFetch = [\.name, \.kind]
+            let entities = try context.fetch(entityDesc)
+            var updated = 0
+            for entity in entities {
+                if let counts = networkKindCounts[entity.name] {
+                    let newKind = counts.studio > counts.network ? "studio" : "network"
+                    if entity.kind != newKind {
+                        entity.kind = newKind
+                        updated += 1
+                    }
                 }
             }
-            itemOffset += 500
-        }
 
-        var entityDesc = FetchDescriptor<NetworkEntity>()
-        entityDesc.propertiesToFetch = [\.name, \.kind]
-        let entities = (try? context.fetch(entityDesc)) ?? []
-        var updated = 0
-        for entity in entities {
-            if let counts = networkKindCounts[entity.name] {
-                let newKind = counts.studio > counts.network ? "studio" : "network"
-                if entity.kind != newKind {
-                    entity.kind = newKind
-                    updated += 1
-                }
-            }
-        }
-
-        if updated > 0 {
-            do {
+            if updated > 0 {
                 try context.save()
-            } catch {
-                AppLogger.error("🏷️ Network kind migration save failed: \(error.localizedDescription)", logger: AppLogger.background)
-                return
+                AppLogger.info("🏷️ Network kind migration: updated \(updated) entities", logger: AppLogger.background)
+                let sync = DiscoverySyncService(modelContainer: container)
+                await sync.syncLibrary(force: true)
+                await MainActor.run { MediaStateService.shared.postMediaStateChanged() }
             }
-            AppLogger.info("🏷️ Network kind migration: updated \(updated) entities", logger: AppLogger.background)
-            let sync = DiscoverySyncService(modelContainer: container)
-            await sync.syncLibrary(force: true)
-            await MainActor.run { MediaStateService.shared.postMediaStateChanged() }
-        }
 
-        UserDefaults.standard.set(1, forKey: migrationVersionKey)
+            UserDefaults.standard.set(1, forKey: migrationVersionKey)
+        } catch {
+            // No done-flag on a failed read or save: the migration retries next launch.
+            AppLogger.error("🏷️ Network kind migration failed: \(error.localizedDescription)", logger: AppLogger.background)
+        }
     }
 
-    /// One-shot migration: pulls real watch dates out of legacy store backup
-    static func migrateWatchDatesFromLegacyStoreIfNeeded(container: ModelContainer) async {
+    /// One-shot migration: pulls real watch dates out of legacy store backup.
+    ///
+    /// `legacyStoreURL` exists so tests (and a future repair UI) can point at a
+    /// specific file; production always uses the historical location.
+    static func migrateWatchDatesFromLegacyStoreIfNeeded(
+        container: ModelContainer,
+        legacyStoreURL: URL? = nil
+    ) async {
         let flag = "watchDatesMigrationV1"
         guard !UserDefaults.standard.bool(forKey: flag) else { return }
 
-        let legacyPath = FileManager.default.homeDirectoryForCurrentUser
+        let legacyPath = legacyStoreURL ?? FileManager.default.homeDirectoryForCurrentUser
             .appendingPathComponent("Library/Application Support/default_store_backup_rewatch/default.store")
 
         guard FileManager.default.fileExists(atPath: legacyPath.path) else {
@@ -285,78 +305,90 @@ enum DatabaseMigrations {
             (readLastInteractionDates(from: path), readEpisodeWatchDates(from: path))
         }.value
 
+        // nil distinguishes "could not read the legacy store" from "read it and
+        // there was nothing to restore". Only the latter may set the done-flag.
+        guard let itemDates, let episodeDates else {
+            AppLogger.warning("📅 Watch-dates migration: legacy store was unreadable; will retry", logger: AppLogger.background)
+            return
+        }
+
         guard !itemDates.isEmpty || !episodeDates.isEmpty else {
             UserDefaults.standard.set(true, forKey: flag)
             return
         }
 
         let context = ModelContext(container)
-        if !itemDates.isEmpty {
-            var itemDesc = FetchDescriptor<MediaItem>()
-            itemDesc.propertiesToFetch = [\.id]
-            let items = (try? context.fetch(itemDesc)) ?? []
-            var updated = 0
-            for item in items {
-                if let date = itemDates[item.id] {
-                    item.lastInteractionDate = date
-                    updated += 1
-                }
-            }
-            if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) items", logger: AppLogger.background) }
-        }
-
-        if !episodeDates.isEmpty {
-            var epDesc = FetchDescriptor<TVEpisode>()
-            epDesc.propertiesToFetch = [\.uniqueID, \.isWatched, \.lastWatchedDate, \.watchedDate]
-            let episodes = (try? context.fetch(epDesc)) ?? []
-            var updated = 0
-            for ep in episodes where ep.isWatched {
-                if let uid = ep.uniqueID, let date = episodeDates[uid] {
-                    ep.lastWatchedDate = date
-                    ep.watchedDate = date
-                    updated += 1
-                }
-            }
-            if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) episodes", logger: AppLogger.background) }
-        }
-
         do {
+            if !itemDates.isEmpty {
+                var itemDesc = FetchDescriptor<MediaItem>()
+                itemDesc.propertiesToFetch = [\.id]
+                let items = try context.fetch(itemDesc)
+                var updated = 0
+                for item in items {
+                    if let date = itemDates[item.id] {
+                        item.lastInteractionDate = date
+                        updated += 1
+                    }
+                }
+                if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) items", logger: AppLogger.background) }
+            }
+
+            if !episodeDates.isEmpty {
+                var epDesc = FetchDescriptor<TVEpisode>()
+                epDesc.propertiesToFetch = [\.uniqueID, \.isWatched, \.lastWatchedDate, \.watchedDate]
+                let episodes = try context.fetch(epDesc)
+                var updated = 0
+                for ep in episodes where ep.isWatched {
+                    if let uid = ep.uniqueID, let date = episodeDates[uid] {
+                        ep.lastWatchedDate = date
+                        ep.watchedDate = date
+                        updated += 1
+                    }
+                }
+                if updated > 0 { AppLogger.info("📅 Watch-dates migration: restored \(updated) episodes", logger: AppLogger.background) }
+            }
+
             try context.save()
         } catch {
-            AppLogger.error("📅 Watch-dates migration save failed: \(error.localizedDescription)", logger: AppLogger.background)
+            AppLogger.error("📅 Watch-dates migration failed: \(error.localizedDescription)", logger: AppLogger.background)
             return
         }
         await MainActor.run { MediaStateService.shared.postMediaStateChanged() }
         UserDefaults.standard.set(true, forKey: flag)
     }
 
-    private static func readLastInteractionDates(from path: String) -> [String: Date] {
+    private static func readLastInteractionDates(from path: String) -> [String: Date]? {
         readDates(path: path, query: "SELECT ZID, ZLASTINTERACTIONDATE FROM ZMEDIAITEM WHERE ZLASTINTERACTIONDATE IS NOT NULL")
     }
 
-    private static func readEpisodeWatchDates(from path: String) -> [String: Date] {
+    private static func readEpisodeWatchDates(from path: String) -> [String: Date]? {
         readDates(path: path, query: "SELECT ZUNIQUEID, ZLASTWATCHEDDATE FROM ZTVEPISODE WHERE ZLASTWATCHEDDATE IS NOT NULL")
     }
 
-    private static func readDates(path: String, query: String) -> [String: Date] {
+    /// Returns nil when the file cannot be opened, the query cannot be prepared,
+    /// or stepping fails — a partial read must not look like a complete one.
+    static func readDates(path: String, query: String) -> [String: Date]? {
         var db: OpaquePointer?
-        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return [:] }
+        guard sqlite3_open_v2(path, &db, SQLITE_OPEN_READONLY, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_close(db) }
 
         var stmt: OpaquePointer?
-        guard sqlite3_prepare_v2(db, query, -1, &stmt, nil) == SQLITE_OK else { return [:] }
+        guard sqlite3_prepare_v2(db, query, -1, &stmt, nil) == SQLITE_OK else { return nil }
         defer { sqlite3_finalize(stmt) }
 
         var result: [String: Date] = [:]
-        while sqlite3_step(stmt) == SQLITE_ROW {
-            guard let idC = sqlite3_column_text(stmt, 0) else { continue }
-            let id = String(cString: idC)
-            let ts = sqlite3_column_double(stmt, 1)
-            if ts > 0 {
-                result[id] = Date(timeIntervalSinceReferenceDate: ts)
+        var rc = sqlite3_step(stmt)
+        while rc == SQLITE_ROW {
+            if let idC = sqlite3_column_text(stmt, 0) {
+                let id = String(cString: idC)
+                let ts = sqlite3_column_double(stmt, 1)
+                if ts > 0 {
+                    result[id] = Date(timeIntervalSinceReferenceDate: ts)
+                }
             }
+            rc = sqlite3_step(stmt)
         }
-        return result
+        return rc == SQLITE_DONE ? result : nil
     }
 
     /// Reconciles newly split 2-part episodes (e.g. from TVMaze/TMDB expansions) so that
@@ -473,7 +505,7 @@ enum DatabaseMigrations {
                 let descriptor = FetchDescriptor<MediaItem>(
                     predicate: #Predicate<MediaItem> { item in legacy.contains(item.tasteValue) }
                 )
-                let items = (try? context.fetch(descriptor)) ?? []
+                let items = try context.fetch(descriptor)
                 guard !items.isEmpty else { return }
                 for item in items {
                     item.tasteValue = TasteValue.canonicalRaw(item.tasteValue)
@@ -488,18 +520,20 @@ enum DatabaseMigrations {
         }
     }
 
-    /// One-shot repair for duplicate collection UUIDs created by a cloud race.
+    /// Idempotent repair for duplicate collection UUIDs created by a cloud race.
     ///
     /// SwiftData cannot express a staged unique constraint while both schema versions
-    /// share one model class, so duplicates are prevented at the sync boundary
-    /// (deterministic lookup chooses one row) and merged here. The keeper is the
-    /// oldest row; membership, seen-state, pinning and notes are unioned into it.
+    /// share one model class, so the invariant is enforced by the unique index that
+    /// `StoreIndexRepair` adds. That index can only be added after duplicates are
+    /// gone, so this pass deliberately runs on every launch instead of behind a
+    /// one-shot flag: a flag set before a later duplicate appeared would leave the
+    /// store permanently unable to enforce uniqueness.
+    ///
+    /// The keeper is the oldest row; membership, seen-state, pinning and notes are
+    /// unioned into it.
     static func deduplicateCollectionsIfNeeded(container: ModelContainer) async {
-        let flag = UserDefaultsKeys.collectionDedupeV1.rawValue
-        guard !UserDefaults.standard.bool(forKey: flag) else { return }
-
         do {
-            let didRun = try await BackgroundOperationGate.shared.performHealIfIdle(
+            _ = try await BackgroundOperationGate.shared.performHealIfIdle(
                 label: "collectionDedupe", container: container
             ) {
                 let context = ModelContext(container)
@@ -508,8 +542,6 @@ enum DatabaseMigrations {
                     AppLogger.info("Merged \(merged) duplicate collection(s)", logger: AppLogger.data)
                 }
             }
-            guard didRun else { return }
-            UserDefaults.standard.set(true, forKey: flag)
         } catch {
             AppLogger.error("Collection dedupe failed: \(error.localizedDescription)", logger: AppLogger.data)
         }
@@ -579,7 +611,7 @@ enum DatabaseMigrations {
                     predicate: #Predicate<WatchEvent> { $0.voidedAt == nil }
                 )
                 eventDescriptor.propertiesToFetch = [\.mediaID, \.episodeID, \.watchedAt]
-                for event in (try? context.fetch(eventDescriptor)) ?? [] {
+                for event in try context.fetch(eventDescriptor) {
                     if let current = earliestByMedia[event.mediaID] {
                         if event.watchedAt < current { earliestByMedia[event.mediaID] = event.watchedAt }
                     } else {
@@ -603,7 +635,7 @@ enum DatabaseMigrations {
                 // only ever moves a date earlier.
                 let episodeDescriptor = FetchDescriptor<TVEpisode>()
                 var healedEpisodes = 0
-                for episode in (try? context.fetch(episodeDescriptor)) ?? [] {
+                for episode in try context.fetch(episodeDescriptor) {
                     let ledger = episode.uniqueID.flatMap { earliestByEpisode[$0] }
                     let candidate = ledger ?? episode.firstWatchedDate
                         ?? episode.watchedDate
@@ -622,7 +654,7 @@ enum DatabaseMigrations {
                 var earliestByShowID: [Int: Date] = [:]
                 var showIDDescriptor = FetchDescriptor<TVEpisode>()
                 showIDDescriptor.propertiesToFetch = [\.showID, \.firstWatchedDate]
-                for episode in (try? context.fetch(showIDDescriptor)) ?? [] {
+                for episode in try context.fetch(showIDDescriptor) {
                     guard let showID = episode.showID, let date = episode.firstWatchedDate else { continue }
                     if let current = earliestByShowID[showID] {
                         if date < current { earliestByShowID[showID] = date }
@@ -634,7 +666,7 @@ enum DatabaseMigrations {
                 // Rewatch counts predate the denormalized field, so derive them from
                 // the cycles that already exist.
                 var rewatchCounts: [String: Int] = [:]
-                for cycle in (try? context.fetch(FetchDescriptor<WatchCycle>())) ?? [] where cycle.isRewatch {
+                for cycle in try context.fetch(FetchDescriptor<WatchCycle>()) where cycle.isRewatch {
                     rewatchCounts[cycle.mediaID, default: 0] += 1
                 }
                 var healedRewatchCounts = 0
@@ -642,7 +674,7 @@ enum DatabaseMigrations {
                 let itemDescriptor = FetchDescriptor<MediaItem>()
                 var healedItems = 0
                 var repairedIDs: [String] = []
-                for item in (try? context.fetch(itemDescriptor)) ?? [] {
+                for item in try context.fetch(itemDescriptor) {
                     if let counted = rewatchCounts[item.id], item.rewatchCount != counted {
                         item.rewatchCount = counted
                         healedRewatchCounts += 1
