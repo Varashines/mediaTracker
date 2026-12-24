@@ -39,28 +39,19 @@ extension AppTheme {
         /// Barely visible background — ghost fills, very subtle tints
         @MainActor
         static func surfaceGhost(for colorScheme: ColorScheme) -> Color {
-            let alpha: Double = AppThemeCoordinator.shared.increaseContrast
-                ? (colorScheme == .dark ? 0.10 : 0.07)
-                : (colorScheme == .dark ? 0.04 : 0.02)
-            return Color.primary.opacity(alpha)
+            Color.primary.opacity(colorScheme == .dark ? 0.04 : 0.02)
         }
 
         /// Subtle card fills — list rows, grid cells
         @MainActor
         static func surfaceSubtle(for colorScheme: ColorScheme) -> Color {
-            let alpha: Double = AppThemeCoordinator.shared.increaseContrast
-                ? (colorScheme == .dark ? 0.14 : 0.10)
-                : (colorScheme == .dark ? 0.06 : 0.04)
-            return Color.primary.opacity(alpha)
+            Color.primary.opacity(colorScheme == .dark ? 0.06 : 0.04)
         }
 
         /// Muted fills — hover states, active areas
         @MainActor
         static func surfaceMuted(for colorScheme: ColorScheme) -> Color {
-            let alpha: Double = AppThemeCoordinator.shared.increaseContrast
-                ? (colorScheme == .dark ? 0.18 : 0.14)
-                : (colorScheme == .dark ? 0.08 : 0.06)
-            return Color.primary.opacity(alpha)
+            Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
         }
 
         // MARK: - Semantic Strokes
@@ -68,19 +59,13 @@ extension AppTheme {
         /// Default border — inactive, resting state
         @MainActor
         static func strokeDefault(for colorScheme: ColorScheme) -> Color {
-            let alpha: Double = AppThemeCoordinator.shared.increaseContrast
-                ? (colorScheme == .dark ? 0.28 : 0.24)
-                : (colorScheme == .dark ? 0.08 : 0.06)
-            return Color.primary.opacity(alpha)
+            Color.primary.opacity(colorScheme == .dark ? 0.08 : 0.06)
         }
 
         /// Stronger outline for hovered interactive surfaces.
         @MainActor
         static func strokeHover(for colorScheme: ColorScheme) -> Color {
-            let alpha: Double = AppThemeCoordinator.shared.increaseContrast
-                ? (colorScheme == .dark ? 0.42 : 0.38)
-                : (colorScheme == .dark ? 0.16 : 0.12)
-            return Color.primary.opacity(alpha)
+            Color.primary.opacity(colorScheme == .dark ? 0.16 : 0.12)
         }
 
         /// Semantic genre→color mapping shared by DiscoveryCard and ScopedInsightsHeader.

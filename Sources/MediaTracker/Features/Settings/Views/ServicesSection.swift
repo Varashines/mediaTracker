@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import SwiftData
 import UserNotifications
@@ -32,7 +31,6 @@ struct ServicesSection: View {
     @State private var showCloudAnonKey = false
     @State private var isCheckingImpact = false
     @State private var showImpactDialog = false
-    @State private var notificationAuthorization: UNAuthorizationStatus = .notDetermined
     @State private var pendingImpact: CloudSyncService.SyncImpact? = nil
     @Bindable private var syncStatus = CloudSyncStatus.shared
 
@@ -354,45 +352,12 @@ struct ServicesSection: View {
                             if enabled {
                                 Task {
                                     await NotificationManager.shared.requestPermission()
-                                    await refreshNotificationAuthorization()
                                     await NotificationManager.shared.scheduleAllUpcomingNotifications()
                                 }
                             } else {
                                 Task { NotificationManager.shared.removeAllPendingNotifications() }
                             }
                         }
-
-                    if notificationsEnabled && !isNotificationAuthorized {
-                        // The permission prompt is requested here, when the user is looking at
-                        // notification settings, rather than automatically at app launch.
-                        if notificationAuthorization == .denied {
-                            SettingsRow(
-                                title: "Notifications Are Off in System Settings",
-                                subtitle: "Allow MediaTracker in System Settings to receive alerts",
-                                showDivider: true
-                            ) {
-                                SettingsButton(title: "Open System Settings") {
-                                    if let url = URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension") {
-                                        NSWorkspace.shared.open(url)
-                                    }
-                                }
-                            }
-                        } else {
-                            SettingsRow(
-                                title: "Allow Notifications",
-                                subtitle: "Ask macOS for permission to send alerts",
-                                showDivider: true
-                            ) {
-                                SettingsButton(title: "Allow…") {
-                                    Task {
-                                        await NotificationManager.shared.requestPermission()
-                                        await refreshNotificationAuthorization()
-                                        await NotificationManager.shared.scheduleAllUpcomingNotifications()
-                                    }
-                                }
-                            }
-                        }
-                    }
 
                     if notificationsEnabled {
                         SettingsLabeledRow(title: "Channels", subtitle: nil, showDivider: true) {
@@ -458,25 +423,11 @@ struct ServicesSection: View {
         // have already asked for approval if the ACL was stale; this rewrites the items so that
         // approval becomes permanent instead of recurring on the next launch.
         .task { Secrets.adoptIfSigningIdentityChanged() }
-        .task { await refreshNotificationAuthorization() }
         .onAppear {
             if syncStatus.retryRequested {
                 checkCloudSync()
             }
         }
-    }
-
-    private var isNotificationAuthorized: Bool {
-        switch notificationAuthorization {
-        case .authorized, .provisional, .ephemeral: return true
-        default: return false
-        }
-    }
-
-    @MainActor
-    private func refreshNotificationAuthorization() async {
-        let settings = await UNUserNotificationCenter.current().notificationSettings()
-        notificationAuthorization = settings.authorizationStatus
     }
 
     private func apiKeyRow(_ name: String, subtitle: String, binding: Binding<String>, showKey: Binding<Bool>, link: String, validation: Binding<KeyValidationState>?, testAction: (() async -> Bool)? = nil) -> some View {

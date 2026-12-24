@@ -18,8 +18,6 @@ class AppThemeCoordinator {
     var reduceVisualEffects: Bool = false
     var reduceMotion: Bool = false
     var reduceTransparency: Bool = false
-    var increaseContrast: Bool = false
-    var differentiateWithoutColor: Bool = false
 
     /// The app's own toggle is only one input. macOS Reduce Motion and Reduce
     /// Transparency are accessibility settings the app must honor without asking
@@ -92,22 +90,16 @@ class AppThemeCoordinator {
         let newReduceEffects = preferences.bool(AppPreference.reduceVisualEffects)
         let newReduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
         let newReduceTransparency = NSWorkspace.shared.accessibilityDisplayShouldReduceTransparency
-        let newIncreaseContrast = NSWorkspace.shared.accessibilityDisplayShouldIncreaseContrast
-        let newDifferentiate = NSWorkspace.shared.accessibilityDisplayShouldDifferentiateWithoutColor
 
         if themePreference != newPref || themePreset != newPreset ||
             reduceVisualEffects != newReduceEffects ||
             reduceMotion != newReduceMotion ||
-            reduceTransparency != newReduceTransparency ||
-            increaseContrast != newIncreaseContrast ||
-            differentiateWithoutColor != newDifferentiate {
+            reduceTransparency != newReduceTransparency {
             themePreference = newPref
             themePreset = newPreset
             reduceVisualEffects = newReduceEffects
             reduceMotion = newReduceMotion
             reduceTransparency = newReduceTransparency
-            increaseContrast = newIncreaseContrast
-            differentiateWithoutColor = newDifferentiate
             updateThemeColors()
         }
     }

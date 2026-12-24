@@ -39,9 +39,7 @@ struct MediaTrackerApp: App {
     @State private var hasStartedDeferredServices = false
 
     var body: some Scene {
-        // A single-window app: `Window` (not `WindowGroup`) keeps File > New Window from opening
-        // duplicate windows over the process-wide stores, lock service and theme coordinator.
-        Window("MediaTracker", id: "main") {
+        WindowGroup {
             appMainContent
         }
         .modelContainer(sharedModelContainer)
@@ -56,9 +54,6 @@ struct MediaTrackerApp: App {
                 ),
                 size: size
             )
-        }
-        .commands {
-            MediaTrackerCommands()
         }
 
         Settings {
@@ -193,8 +188,7 @@ struct MediaTrackerApp: App {
                     AppLogger.error("Search text backfill failed: \(error)", logger: AppLogger.data)
                 }
             }
-            // Permission is requested from Settings when the user enables notifications, not at
-            // launch. Rescheduling here only keeps the queue in step for users who already granted it.
+            await NotificationManager.shared.requestPermission()
             await NotificationManager.shared.rescheduleWeeklyDigestIfNeeded()
             await NotificationManager.shared.scheduleAllUpcomingNotifications()
         }

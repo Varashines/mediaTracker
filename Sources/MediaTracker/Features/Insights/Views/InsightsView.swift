@@ -326,7 +326,8 @@ private struct InsightsToolbar: ToolbarContent {
                         Image(systemName: "square.and.arrow.up")
                     }
                 }
-                .help("Share Cinema Wrapped Passport")
+                .keyboardShortcut("s", modifiers: .command)
+                .help("Share Cinema Wrapped Passport (⌘S)")
                 .accessibilityLabel("Share Cinema Wrapped Passport")
             }
         }
