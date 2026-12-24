@@ -30,7 +30,7 @@ swift test --filter "BadgeEngineTests|DetailViewModelTests"  # run multiple test
 ### GitHub workflows
 - `.github/workflows/release.yml` — triggers on `v*` tags; builds both-arch DMGs **and creates a public GitHub Release**.
 - `.github/workflows/build-only.yml` — manual `workflow_dispatch`; builds both-arch DMGs and uploads them as **artifacts only** (no release). Version is a workflow input.
-- `.github/workflows/ci.yml` — the `build-and-test` gate. Required on `main`, so a release push must land on a green `develop`.
+- `.github/workflows/ci.yml` — the `build-and-test` gate. Required on `main`, so a release PR must be green before it merges.
 
 ### Release process
 `develop` is the integration branch; `main` is the release branch. Releases go through a PR so every release has an auditable checkpoint with CI and approval on the release itself.
@@ -53,10 +53,17 @@ gh pr merge <n> --squash
 # 4. bump the version (only when planning a release)
 #    MARKETING_VERSION in project.yml, both targets, on its own branch -> PR -> develop
 
-# 5. release: develop -> main via PR, then tag
-gh pr create --base main --head develop
+# 5. release: a release/X.Y.Z branch off main whose tree matches develop, then tag
+#    (a direct develop -> main PR shows as conflicting: every release squash on
+#    main mints twin commits, so git has no shared history left to diff against)
+git switch -c release/10.7.4 origin/main
+git read-tree -u --reset develop       # tree becomes exactly develop's
+git commit -m "Release 10.7.4"
+git push -u origin release/10.7.4
+gh pr create --base main --head release/10.7.4
 gh pr merge <n> --squash               # squash or rebase; NOT a merge commit (see below)
-git tag -a v9.6.4 -m "Release v9.6.4: …" && git push origin v9.6.4
+git switch main && git pull
+git tag -a v10.7.4 -m "Release v10.7.4: …" && git push origin v10.7.4
 ```
 
 **Notes:**
