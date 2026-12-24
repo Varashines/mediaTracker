@@ -165,13 +165,6 @@ struct WelcomeSheet: View {
         }
         .frame(width: 380, height: 520)
         .background(AppTheme.Colors.surface(for: colorScheme))
-        .background {
-            Button("") { NSApp.terminate(nil) }
-                .keyboardShortcut("q", modifiers: [.command])
-                .opacity(0)
-                .accessibilityHidden(true)
-                .allowsHitTesting(false)
-        }
         .onAppear {
             AppTheme.Animation.with(AppTheme.Animation.springGentle.delay(0.1)) { showIcon = true }
             AppTheme.Animation.with(AppTheme.Animation.springGentle.delay(0.25)) { showTitle = true }

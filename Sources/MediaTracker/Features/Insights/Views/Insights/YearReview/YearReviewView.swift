@@ -55,7 +55,6 @@ struct YearReviewView: View {
                     } label: {
                         Label("Share Year", systemImage: "square.and.arrow.up")
                     }
-                    .keyboardShortcut("s", modifiers: .command)
                     .help("Share your \(review.year) recap")
                     .accessibilityLabel("Share your \(review.year) recap")
                 }

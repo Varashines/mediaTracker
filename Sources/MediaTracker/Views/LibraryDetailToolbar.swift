@@ -11,7 +11,6 @@ struct LibraryDetailToolbarContent: ToolbarContent {
 
     @State private var showViewOptions = false
     @State private var showFilters = false
-    @State private var refreshRotation: Double = 0
     @Environment(\.colorScheme) private var colorScheme
 
     /// Cached on CollectionState at selection time — never fetches per render.
@@ -38,17 +37,23 @@ struct LibraryDetailToolbarContent: ToolbarContent {
             }
         }
 
+        // Separate toolbar items (not one HStack) so macOS lays them out, spaces, and overflows
+        // them like standard toolbar controls.
         ToolbarItem(placement: .primaryAction) {
-            if !isSearchActive {
-                HStack(spacing: AppTheme.Spacing.tiny) {
-                    if isLibraryCategory {
-                        filterButton
-                    }
-                    viewOptionsButton
-                    if canRefreshCurrentCategory {
-                        refreshButton
-                    }
-                }
+            if !isSearchActive && isLibraryCategory {
+                filterButton
+            }
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            if !isSearchActive && isLibraryCategory {
+                viewOptionsButton
+            }
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            if !isSearchActive && canRefreshCurrentCategory {
+                refreshButton
             }
         }
     }
@@ -87,7 +92,6 @@ struct LibraryDetailToolbarContent: ToolbarContent {
             showFilters.toggle()
         } label: {
             Image(systemName: "line.3.horizontal.decrease")
-                .font(AppTheme.Icon.medium)
                 .overlay(alignment: .topTrailing) {
                     if activeFilterCount > 0 {
                         Text("\(activeFilterCount)")
@@ -98,16 +102,7 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                             .offset(x: 9, y: -7)
                     }
                 }
-                .padding(.horizontal, AppTheme.Spacing.tiny)
-                .padding(.vertical, AppTheme.Spacing.micro)
-                .background(
-                    Capsule()
-                        .fill(activeFilterCount > 0 ? AppTheme.Colors.accent.opacity(0.12) : AppTheme.Colors.surfaceGhost(for: colorScheme))
-                )
         }
-        .buttonStyle(.borderless)
-        .contentShape(Capsule())
-        .tint(.primary)
         .help("Library filters")
         .accessibilityLabel("Library filters")
         .accessibilityValue(activeFilterCount == 0 ? "No filters" : "\(activeFilterCount) active")
@@ -128,25 +123,15 @@ struct LibraryDetailToolbarContent: ToolbarContent {
                 showViewOptions.toggle()
             } label: {
                 Image(systemName: "slider.horizontal.3")
-                    .font(AppTheme.Icon.medium)
-                .overlay(alignment: .topTrailing) {
-                    if hasCustomView {
-                        Circle()
-                            .fill(AppTheme.Colors.accent)
-                            .frame(width: 6, height: 6)
-                            .offset(x: 6, y: -4)
+                    .overlay(alignment: .topTrailing) {
+                        if hasCustomView {
+                            Circle()
+                                .fill(AppTheme.Colors.accent)
+                                .frame(width: 6, height: 6)
+                                .offset(x: 5, y: -4)
+                        }
                     }
-                }
-                .padding(.horizontal, AppTheme.Spacing.tiny)
-                .padding(.vertical, AppTheme.Spacing.micro)
-                .background(
-                    Capsule()
-                        .fill(hasCustomView ? AppTheme.Colors.accent.opacity(0.12) : AppTheme.Colors.surfaceGhost(for: colorScheme))
-                )
             }
-            .buttonStyle(.borderless)
-            .contentShape(Capsule())
-            .tint(.primary)
             .help("View options")
             .accessibilityLabel("Library view options")
             .accessibilityValue("Sorted by \(viewModel.filter.currentSortOrder.rawValue), grouped by \(viewModel.filter.currentGroupBy.rawValue)")
@@ -217,23 +202,10 @@ struct LibraryDetailToolbarContent: ToolbarContent {
     private var refreshButton: some View {
         Button {
             FeedbackManager.shared.trigger(.click)
-            AppTheme.Animation.with(AppTheme.Animation.toolbarPop) {
-                refreshRotation += 360
-            }
             onRefresh()
         } label: {
             Image(systemName: "arrow.clockwise")
-                .font(AppTheme.Icon.medium)
-                .rotationEffect(.degrees(refreshRotation))
-                .padding(AppTheme.Spacing.micro)
-                .background(
-                    Circle()
-                        .fill(AppTheme.Colors.surfaceGhost(for: colorScheme))
-                )
         }
-        .buttonStyle(.borderless)
-        .contentShape(Circle())
-        .tint(.primary)
         .help(refreshTooltip)
         .accessibilityLabel(refreshTooltip)
     }

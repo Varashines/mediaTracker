@@ -21,9 +21,6 @@ struct DetailView: View {
     @State private var showNavTitle = false
     @State private var showSharePreview = false
     @State private var showSynopsisReader = false
-    @State private var isHoveringRefresh = false
-    @State private var isHoveringShare = false
-    @State private var isHoveringDelete = false
     @State private var isTitleCopied = false
     @State private var titleCopiedTask: Task<Void, Never>?
     @State private var castScope: CastScope = .series
@@ -167,6 +164,22 @@ struct DetailView: View {
             }
 
         }
+        .focusedSceneValue(\.detailMenu, DetailMenuHandler(
+            refreshMetadata: { viewModel.refreshData(force: true) },
+            shareCard: {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showSharePreview = true }
+            },
+            addToCollection: { showingCollectionPicker = true },
+            deleteFromLibrary: {
+                if AppThemeCoordinator.isReducingVisualEffects {
+                    showDeleteConfirmation = true
+                } else {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
+                        showDeleteConfirmation = true
+                    }
+                }
+            }
+        ))
     }
 
     @ViewBuilder
@@ -277,13 +290,6 @@ struct DetailView: View {
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
             .padding(.bottom, AppTheme.Spacing.medium)
             .allowsHitTesting(!showDeleteConfirmation && !showSharePreview && !showSynopsisReader)
-
-            Button("") { dismiss() }
-                .keyboardShortcut(.leftArrow, modifiers: .command)
-                // An overlay is a modal step. Leaving its page behind it with the
-                // same shortcut dismissed the detail instead of the overlay.
-                .disabled(showDeleteConfirmation || showSharePreview || showSynopsisReader)
-                .hidden()
         }
         .overlay {
             if showDeleteConfirmation {
@@ -524,94 +530,46 @@ struct DetailView: View {
 
     @ToolbarContentBuilder
     private var detailToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            HStack(spacing: 0) {
-                Button {
-                    viewModel.refreshData(force: true)
-                } label: {
-                    Group {
-                        if viewModel.isRefreshing {
-                            ProgressView().controlSize(.small)
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                    }
-                    .frame(width: 28, height: 28)
-                    .background(
-                        Circle()
-                            .fill(isHoveringRefresh ? AppTheme.Colors.surfaceMuted(for: colorScheme) : .clear)
-                    )
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                viewModel.refreshData(force: true)
+            } label: {
+                if viewModel.isRefreshing {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: "arrow.clockwise")
                 }
-                .buttonStyle(.plain)
-                .contentShape(Circle())
-                .disabled(viewModel.isRefreshing)
-                .keyboardShortcut("r", modifiers: [.command])
-                .help("Refresh metadata")
-                .accessibilityLabel("Refresh metadata")
-                .onHover { isHoveringRefresh = $0 }
-
-                Divider()
-                    .frame(height: 14)
-                    .padding(.horizontal, AppTheme.Spacing.micro)
-
-                Button {
-                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showSharePreview = true }
-                } label: {
-                    Image(systemName: "square.and.arrow.up")
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Circle()
-                                .fill(isHoveringShare ? AppTheme.Colors.surfaceMuted(for: colorScheme) : .clear)
-                        )
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel("Share")
-                .contentShape(Circle())
-                .keyboardShortcut("s", modifiers: .command)
-                .help("Share collectible card (⌘S)")
-                .accessibilityLabel("Share collectible card")
-                .onHover { isHoveringShare = $0 }
-
-                Divider()
-                    .frame(height: 14)
-                    .padding(.horizontal, AppTheme.Spacing.micro)
-
-                Button(role: .destructive) {
-                    if AppThemeCoordinator.isReducingVisualEffects {
-                        showDeleteConfirmation = true
-                    } else {
-                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
-                            showDeleteConfirmation = true
-                        }
-                    }
-                } label: {
-                    Image(systemName: "trash")
-                        .foregroundStyle(Color.semanticRed(for: colorScheme))
-                        .frame(width: 28, height: 28)
-                        .background(
-                            Circle()
-                                .fill(isHoveringDelete ? Color.red.opacity(0.12) : .clear)
-                        )
-                }
-                .buttonStyle(.plain)
-                .contentShape(Circle())
-                .keyboardShortcut(.delete, modifiers: [.command])
-                .sensoryFeedback(.error, trigger: showDeleteConfirmation)
-                .help("Delete from library")
-                .accessibilityLabel("Delete from library")
-                .accessibilityAddTraits(.isButton)
-                .onHover { isHoveringDelete = $0 }
             }
-            .padding(.horizontal, AppTheme.Spacing.micro)
-            .padding(.vertical, AppTheme.Spacing.micro)
-                .background(
-                    Capsule()
-                        .fill(AppTheme.Colors.surfaceMuted(for: colorScheme))
-                )
-            .overlay(
-                Capsule()
-                    .stroke(AppTheme.Colors.strokeDefault(for: colorScheme), lineWidth: 0.5)
-            )
+            .disabled(viewModel.isRefreshing)
+            .help("Refresh metadata")
+            .accessibilityLabel("Refresh metadata")
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            Button {
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showSharePreview = true }
+            } label: {
+                Image(systemName: "square.and.arrow.up")
+            }
+            .help("Share collectible card")
+            .accessibilityLabel("Share collectible card")
+        }
+
+        ToolbarItem(placement: .primaryAction) {
+            Button(role: .destructive) {
+                if AppThemeCoordinator.isReducingVisualEffects {
+                    showDeleteConfirmation = true
+                } else {
+                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) {
+                        showDeleteConfirmation = true
+                    }
+                }
+            } label: {
+                Image(systemName: "trash")
+            }
+            .sensoryFeedback(.error, trigger: showDeleteConfirmation)
+            .help("Delete from library")
+            .accessibilityLabel("Delete from library")
         }
     }
 
@@ -687,7 +645,6 @@ struct DetailView: View {
                 label: "Add to Collection",
                 action: { showingCollectionPicker = true }
             )
-            .keyboardShortcut("l", modifiers: [.command])
 
             if isTitleCopied {
                 actionChip(

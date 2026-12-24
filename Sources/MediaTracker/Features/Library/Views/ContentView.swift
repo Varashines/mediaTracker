@@ -17,6 +17,7 @@ struct ContentView: View {
     @State private var viewModel = MediaViewModel()
     @State private var sidebarSelection: SidebarItem? = .category(.home)
     @State private var isSearchActive = false
+    @SceneStorage("selectedSidebarItem") private var storedSidebarItem = ""
     @State private var searchRestoreSnapshot: SearchRestoreSnapshot?
     @State private var pendingSearchRestore = false
 
@@ -43,6 +44,7 @@ struct ContentView: View {
                 .navigationSplitViewColumnWidth(min: 220, ideal: 250, max: 300)
                 .onChange(of: sidebarSelection) { _, newValue in
                     guard let selection = newValue else { return }
+                    storedSidebarItem = selection.id
                     isSearchActive = false
                     Task { @MainActor in
                         viewModel.navigationPath = NavigationPath()
@@ -141,7 +143,20 @@ struct ContentView: View {
             }
         }
         .onAppear {
+            restoreSidebarSelection()
             handleAppIntentLaunch()
+        }
+    }
+
+    /// Restores the last sidebar destination across launches. Collections are skipped because a
+    /// saved UUID alone cannot rebuild the cached name/icon; categories and Year in Review can.
+    private func restoreSidebarSelection() {
+        guard sidebarSelection == nil || sidebarSelection == .category(.home) else { return }
+        guard !storedSidebarItem.isEmpty else { return }
+        if storedSidebarItem == SidebarItem.yearReview.id {
+            sidebarSelection = .yearReview
+        } else if let category = NavigationCategory(rawValue: storedSidebarItem) {
+            sidebarSelection = .category(category)
         }
     }
 
@@ -360,7 +375,6 @@ struct LibraryDetailView: View {
                 )
                 GlobalKeyboardShortcuts(
                     isSearchActive: $isSearchActive,
-                    sidebarSelection: $sidebarSelection,
                     viewModel: viewModel,
                     onEscapeCloseSearch: onEscapeCloseSearch
                 )
@@ -489,6 +503,23 @@ struct LibraryDetailView: View {
             wakeRefreshTask?.cancel()
             wakeRefreshTask = nil
         }
+        .focusedSceneValue(\.libraryMenu, LibraryMenuHandler(
+            openCategory: { category in
+                isSearchActive = false
+                sidebarSelection = .category(category)
+            },
+            openSearch: { isSearchActive = true },
+            goBack: {
+                if !viewModel.navigationPath.isEmpty {
+                    viewModel.navigationPath.removeLast()
+                } else if viewModel.collection.selectedCollectionID != nil {
+                    viewModel.collection.selectedCollectionID = nil
+                } else if viewModel.filter.selectedCategory.isSmartCategory {
+                    sidebarSelection = .category(.smartHub)
+                }
+            },
+            refresh: refreshAction
+        ))
     }
 
     private func navigateToActorSearch(_ actorName: String) {
@@ -728,44 +759,23 @@ private struct BulkCollectionSheet: View {
     }
 }
 
+/// Keys that are contextual rather than menu commands. Escape clears search and, on a second
+/// press, closes it; every discoverable shortcut lives in the menu bar via `MediaTrackerCommands`.
 private struct GlobalKeyboardShortcuts: View {
     @Binding var isSearchActive: Bool
-    @Binding var sidebarSelection: SidebarItem?
     @Bindable var viewModel: MediaViewModel
     var onEscapeCloseSearch: () -> Void = {}
 
     var body: some View {
-        Group {
-            Button("") { isSearchActive = true }.keyboardShortcut("f", modifiers: .command)
-            if !isSearchActive {
-                Button("") { sidebarSelection = .category(.home) }.keyboardShortcut("1", modifiers: .command)
-                Button("") { sidebarSelection = .category(.discover) }.keyboardShortcut("2", modifiers: .command)
-                Button("") { sidebarSelection = .category(.upcoming) }.keyboardShortcut("3", modifiers: .command)
-                Button("") { sidebarSelection = .category(.all) }.keyboardShortcut("4", modifiers: .command)
-                Button("") { sidebarSelection = .category(.movie) }.keyboardShortcut("5", modifiers: .command)
-                Button("") { sidebarSelection = .category(.tvShow) }.keyboardShortcut("6", modifiers: .command)
-                Button("") { sidebarSelection = .category(.smartHub) }.keyboardShortcut("7", modifiers: .command)
-                Button("") {
-                    if !viewModel.navigationPath.isEmpty {
-                        viewModel.navigationPath.removeLast()
-                    } else if viewModel.collection.selectedCollectionID != nil {
-                        viewModel.collection.selectedCollectionID = nil
-                    } else if viewModel.filter.selectedCategory.isSmartCategory {
-                        sidebarSelection = .category(.smartHub)
-                    }
-                }
-                .keyboardShortcut(.leftArrow, modifiers: .command)
-                .disabled(!viewModel.navigationPath.isEmpty)
+        Button("") {
+            guard isSearchActive else { return }
+            if !viewModel.filter.searchText.isEmpty {
+                viewModel.filter.searchText = ""
+            } else {
+                onEscapeCloseSearch()
             }
-            Button("") {
-                guard isSearchActive else { return }
-                if !viewModel.filter.searchText.isEmpty {
-                    viewModel.filter.searchText = ""
-                } else {
-                    onEscapeCloseSearch()
-                }
-            }.keyboardShortcut(.escape, modifiers: [])
         }
+        .keyboardShortcut(.escape, modifiers: [])
         .opacity(0)
         // Invisible shortcut vehicles: keep them out of the accessibility tree and out of
         // the hit-test path. `.opacity(0)` alone leaves both, so VoiceOver announced a run
