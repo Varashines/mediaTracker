@@ -70,9 +70,10 @@ enum Secrets {
     /// empty key as "not configured", and an empty string says that without an unwrap.
     static func value(for key: SecretKey) -> String {
         guard isApp else {
-            // Outside the app there is no vault to read, and no cache either: tests seed
-            // UserDefaults between cases, and a process-wide cache would hand the next test the
-            // previous one's answer.
+            guard allowsDefaultsFallback else { return "" }
+            // Outside the app under XCTest there is no vault to read, and no cache either: tests
+            // seed UserDefaults between cases, and a process-wide cache would hand the next test
+            // the previous one's answer.
             return UserDefaults.standard.string(forKey: key.rawValue) ?? ""
         }
         lock.lock()
@@ -88,6 +89,10 @@ enum Secrets {
     static func set(_ value: String, for key: SecretKey) {
         let trimmed = value.trimmingCharacters(in: .whitespacesAndNewlines)
         guard isApp else {
+            guard allowsDefaultsFallback else {
+                AppLogger.error("Refusing to store \(key.rawValue) outside the app bundle without the credential vault", logger: AppLogger.data)
+                return
+            }
             UserDefaults.standard.set(trimmed, forKey: key.rawValue)
             return
         }
@@ -181,6 +186,14 @@ enum Secrets {
 
     private static var isApp: Bool {
         bundleID == "com.vara.mediatracker" || bundleID == "com.vara.mediatracker.dev"
+    }
+
+    /// Plaintext UserDefaults fallback is allowed only inside XCTest (unit tests seed it).
+    /// Unbundled/dev binaries no longer silently persist secrets there.
+    private static var allowsDefaultsFallback: Bool {
+        guard !isApp else { return false }
+        return ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+            || NSClassFromString("XCTestCase") != nil
     }
 
     /// Master key item created by this build.
@@ -339,7 +352,7 @@ enum Secrets {
     /// read"; the second must never be treated as the first. It must also answer for the *given
     /// key* — a vault that exists but no longer contains the sync key means "not configured".
     static func hasItem(_ key: SecretKey) -> Bool {
-        guard isApp else { return !value(for: key).isEmpty }
+        guard isApp else { return allowsDefaultsFallback && !value(for: key).isEmpty }
 
         lock.lock()
         defer { lock.unlock() }

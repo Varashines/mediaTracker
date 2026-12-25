@@ -441,9 +441,22 @@ struct MediaShareCardView: View {
 extension View {
     @MainActor
     func renderToNSImage(width: CGFloat, height: CGFloat, scale: CGFloat = 3.0) -> NSImage? {
-        let renderer = ImageRenderer(content: self)
+        let sized = self.frame(width: width, height: height)
+        let renderer = ImageRenderer(content: sized)
         renderer.scale = scale
         renderer.proposedSize = ProposedViewSize(width: width, height: height)
-        return renderer.nsImage
+        if let image = renderer.nsImage { return image }
+
+        // ImageRenderer can return nil for views containing async/cached subviews.
+        // Fall back to an AppKit hosting view snapshot so Share Card always works.
+        let host = NSHostingView(rootView: sized)
+        host.frame = NSRect(x: 0, y: 0, width: width, height: height)
+        host.layoutSubtreeIfNeeded()
+        host.displayIfNeeded()
+        guard let rep = host.bitmapImageRepForCachingDisplay(in: host.bounds) else { return nil }
+        host.cacheDisplay(in: host.bounds, to: rep)
+        let image = NSImage(size: NSSize(width: width, height: height))
+        image.addRepresentation(rep)
+        return image
     }
 }

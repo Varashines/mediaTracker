@@ -19,21 +19,29 @@ enum AppLogger {
 
     static func debug(_ message: String, logger: Logger = AppLogger.data) {
         if enableDebugLogging {
-            logger.debug("\(message, privacy: .public)")
+            logger.debug("\(message, privacy: .private)")
         }
     }
 
     static func info(_ message: String, logger: Logger = AppLogger.data) {
         if enableDebugLogging {
-            logger.info("\(message, privacy: .public)")
+            logger.info("\(message, privacy: .private)")
         }
     }
 
     static func warning(_ message: String, logger: Logger = AppLogger.data) {
-        logger.warning("\(message, privacy: .public)")
+        logger.warning("\(message, privacy: .private)")
     }
 
     static func error(_ message: String, logger: Logger = AppLogger.data) {
-        logger.error("\(message, privacy: .public)")
+        logger.error("\(message, privacy: .private)")
+    }
+
+    /// URLSession errors can embed the request URL (and TMDB query keys); log only the code/type.
+    static func redactedError(_ error: Error) -> String {
+        if let urlError = error as? URLError {
+            return "URLError(\(urlError.code.rawValue))"
+        }
+        return String(describing: type(of: error))
     }
 }

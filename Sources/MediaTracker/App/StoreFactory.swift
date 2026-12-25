@@ -2,9 +2,14 @@ import Foundation
 import SwiftData
 
 /// Store construction and fail-safe recovery, separated from app composition.
+struct StoreStartupError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
 @MainActor
 enum StoreFactory {
-    static func makeModelContainer() -> ModelContainer {
+    static func makeModelContainer() throws -> ModelContainer {
         // Declared once in SchemaV1 so the version chain and the live schema cannot drift.
         let schema = Schema.current
 
@@ -12,7 +17,7 @@ enum StoreFactory {
         do {
             modelConfiguration = try StoreLocation.makeConfiguration(schema: schema)
         } catch {
-            fatalError("CRITICAL: Failed to configure the MediaTracker store: \(error)")
+            throw StoreStartupError(message: "Failed to configure the MediaTracker store: \(error.localizedDescription)")
         }
         let isDevelopmentStore = StoreLocation.isDevBundle
 
@@ -84,9 +89,9 @@ enum StoreFactory {
         } catch {
             let firstError = error
             if isDevelopmentStore {
-                fatalError(
-                    "CRITICAL: MediaTracker Dev could not open or migrate its store. " +
-                    "The Dev store was preserved for inspection. Error: \(firstError)"
+                throw StoreStartupError(
+                    message: "MediaTracker Dev could not open or migrate its store. " +
+                        "The Dev store was preserved for inspection. Error: \(firstError.localizedDescription)"
                 )
             }
             AppLogger.error("CRITICAL: SwiftData migration failed — backing up store before recovery: \(firstError)")
@@ -135,7 +140,9 @@ enum StoreFactory {
                 try? "store recovery aborted: backup failed; refusing to delete original store".write(
                     to: logURL, atomically: true, encoding: .utf8
                 )
-                fatalError("CRITICAL: Corrupted store could not be backed up; refusing to delete it. See \(logURL.path). Error: \(error)")
+                throw StoreStartupError(
+                    message: "The library store is damaged and could not be backed up, so it was left untouched. Recovery log: \(logURL.path). Error: \(error.localizedDescription)"
+                )
             }
 
             // Try to restore from backup with the new migration plan.
@@ -185,8 +192,24 @@ enum StoreFactory {
                 }
                 return container
             } catch {
-                fatalError("CRITICAL: Failed to initialize SwiftData ModelContainer even after store recovery. Error: \(error)")
+                throw StoreStartupError(
+                    message: "Failed to initialize the library database even after store recovery. Error: \(error.localizedDescription)"
+                )
             }
+        }
+    }
+}
+
+extension StoreFactory {
+    /// In-memory placeholder container so the app can show a recovery screen instead of crashing.
+    static func makeRecoveryContainer() -> ModelContainer {
+        do {
+            return try ModelContainer(
+                for: Schema.current,
+                configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+            )
+        } catch {
+            fatalError("CRITICAL: Could not create in-memory recovery container: \(error)")
         }
     }
 }

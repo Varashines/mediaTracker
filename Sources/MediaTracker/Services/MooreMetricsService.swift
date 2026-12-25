@@ -304,7 +304,7 @@ class MooreMetricsService {
     func clearCache() {
         cache.removeAll()
         characteristicsCache.removeAll()
-        let keys = UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix("mm_rec_cache_") }
+        let keys = UserDefaults.standard.dictionaryRepresentation().keys.filter { $0.hasPrefix("mm_rec_cache_") || $0.hasPrefix("rec_cache_") || $0.hasPrefix("rec_tmdb_results_") }
         for key in keys {
             UserDefaults.standard.removeObject(forKey: key)
         }
