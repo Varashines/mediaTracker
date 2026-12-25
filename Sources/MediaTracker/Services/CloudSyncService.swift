@@ -18,7 +18,13 @@ protocol SyncRow: Decodable {
 @ModelActor
 actor CloudSyncService {
     static var supabaseURL: String {
-        PreferenceStore.shared.string(AppPreference.cloudSyncURL).trimmingCharacters(in: .whitespacesAndNewlines)
+        let raw = PreferenceStore.shared.string(AppPreference.cloudSyncURL)
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+        // Never send sync/anon keys over cleartext HTTP.
+        guard raw.lowercased().hasPrefix("https://"), let url = URL(string: raw), url.host != nil else {
+            return ""
+        }
+        return raw
     }
 
     static var supabaseAnonKey: String {

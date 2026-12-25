@@ -8,8 +8,8 @@
 # Phase 2 will save progress to the same JSON and update the database.
 
 DB="$HOME/Library/Application Support/default.store"
-TMDB_KEY="5037c7eb861b8a98314d383fd9a4aa53"
-OMDB_KEY="aebdf8d6"
+TMDB_KEY="${TMDB_API_KEY:?Set TMDB_API_KEY in the environment}"
+OMDB_KEY="${OMDB_API_KEY:?Set OMDB_API_KEY in the environment}"
 JSON_OUT="$HOME/Desktop/tv_imdb_ids.json"
 PROGRESS_FILE="$HOME/Desktop/omdb_backfill_progress.json"
 

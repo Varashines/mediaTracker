@@ -165,6 +165,8 @@ class BackgroundTaskManager {
     
     var isImportActive: Bool = false
     var isRepairingMissingDates: Bool = false
+    private var badgeRefreshInFlight = false
+    private var premiereRefreshInFlight = false
     var lastDateRepairSummary: String? = nil
     var activeTaskDescription: String? = nil
 
@@ -562,9 +564,12 @@ class BackgroundTaskManager {
 
     /// Eager local-only heal for PREMIERE — Wishlist/Active/Upcoming whose S01E01 airDate has entered [-inf…+3d] should flip without opening Detail.
     func refreshStalePremiereBadges() async {
+        guard !premiereRefreshInFlight else { return }
         guard let container = container else { return }
         guard !SleepManager.shared.isAsleep else { return }
         guard !isThermalThrottled else { return }
+        premiereRefreshInFlight = true
+        defer { premiereRefreshInFlight = false }
         let context = ModelContext(container)
         let now = Date()
         var descriptor = FetchDescriptor<MediaItem>(predicate: #Predicate { ($0.stateValue == "Wishlist" || $0.stateValue == "Active") && $0.isSoftDeleted == false })
@@ -788,9 +793,12 @@ class BackgroundTaskManager {
     }
 
     func refreshStaleBadges() async {
+        guard !badgeRefreshInFlight else { return }
         guard let container = container else { return }
         guard !SleepManager.shared.isAsleep else { return }
         guard !isThermalThrottled else { return }
+        badgeRefreshInFlight = true
+        defer { badgeRefreshInFlight = false }
         let context = ModelContext(container)
         let now = Date()
         let twoDaysAgo = now.addingTimeInterval(-TimeInterval.days2)        

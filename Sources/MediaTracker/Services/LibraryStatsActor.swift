@@ -229,7 +229,8 @@ actor LibraryStatsActor {
     private let cacheTTL: TimeInterval = 3600  // 1 hour
     
     private static func getCacheURL(full: Bool) -> URL {
-        URL.applicationSupportDirectory.appendingPathComponent(full ? "LibraryStatsCache_full.json" : "LibraryStatsCache_light.json")
+        let base = (try? StoreLocation.dataDirectory()) ?? URL.applicationSupportDirectory
+        return base.appendingPathComponent(full ? "LibraryStatsCache_full.json" : "LibraryStatsCache_light.json")
     }
 
     private static func loadPersistentStats(full: Bool, cacheTTL: TimeInterval) -> (LibraryStats, Date)? {
