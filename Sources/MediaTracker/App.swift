@@ -10,10 +10,24 @@ struct MediaTrackerApp: App {
     private let notificationManager = NotificationManager.shared
     @AppStorage(AppPreference.themePreference.rawValue) private var themePreference: Int = 0
 
-    var sharedModelContainer: ModelContainer = StoreFactory.makeModelContainer()
+    let storeFailureMessage: String?
+    var sharedModelContainer: ModelContainer
 
     init() {
         PreferenceStore.shared.registerDefaults()
+        if let container = try? StoreFactory.makeModelContainer() {
+            sharedModelContainer = container
+            storeFailureMessage = nil
+        } else {
+            // Re-run once to capture the descriptive StoreStartupError.
+            do {
+                sharedModelContainer = try StoreFactory.makeModelContainer()
+                storeFailureMessage = nil
+            } catch {
+                sharedModelContainer = StoreFactory.makeRecoveryContainer()
+                storeFailureMessage = error.localizedDescription
+            }
+        }
         // Credentials used to live in UserDefaults. Move them into the Keychain once, and delete
         // the plaintext copies. No-op on every launch after that.
         Secrets.migrateFromDefaultsIfNeeded()
@@ -70,21 +84,25 @@ struct MediaTrackerApp: App {
     @ViewBuilder
     private var appMainContent: some View {
         ZStack {
-            ContentView()
-                .environment(\.appConfiguration, AppConfiguration.current)
-                .environment(\.sleepManager, SleepManager.shared)
-                .sleepModeSupport()
-                .blur(radius: lockService.isLocked ? 6 : 0)
-                // Blurring hides the library but leaves every keyboard shortcut live
-                // (⌘F, ⌘1…7, space, w), so a locked app could still be driven. This is
-                // what actually stops interaction.
-                .disabled(lockService.isLocked)
-                .allowsHitTesting(!lockService.isLocked)
+            if let storeFailureMessage {
+                StoreRecoveryView(message: storeFailureMessage)
+            } else {
+                ContentView()
+                    .environment(\.appConfiguration, AppConfiguration.current)
+                    .environment(\.sleepManager, SleepManager.shared)
+                    .sleepModeSupport()
+                    .blur(radius: lockService.isLocked ? 6 : 0)
+                    // Blurring hides the library but leaves every keyboard shortcut live
+                    // (⌘F, ⌘1…7, space, w), so a locked app could still be driven. This is
+                    // what actually stops interaction.
+                    .disabled(lockService.isLocked)
+                    .allowsHitTesting(!lockService.isLocked)
 
-            if lockService.isLocked {
-                LockScreenView()
-                    .transition(.opacity)
-                    .zIndex(100)
+                if lockService.isLocked {
+                    LockScreenView()
+                        .transition(.opacity)
+                        .zIndex(100)
+                }
             }
         }
         .preferredColorScheme(mappedScheme)
@@ -92,6 +110,7 @@ struct MediaTrackerApp: App {
         .sensoryFeedback(HapticTrigger.shared.feedback, trigger: HapticTrigger.shared.token)
         .appErrorToast(state: errorState)
         .onAppear {
+            guard storeFailureMessage == nil else { return }
             updateSystemColorScheme()
             observeSystemAppearance()
             applyTheme(themePreference)
@@ -228,5 +247,42 @@ struct MediaTrackerApp: App {
             window.appearance = appearance
         }
         #endif
+    }
+}
+
+/// Shown instead of the library when the SwiftData store cannot be opened/recovered.
+private struct StoreRecoveryView: View {
+    let message: String
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "exclamationmark.triangle.fill")
+                .font(.system(size: 42))
+                .foregroundStyle(.orange)
+            Text("MediaTracker couldn't open your library")
+                .font(.title2.weight(.semibold))
+            Text("Your library files were not deleted. Check the recovery log beside the store, free some disk space, or quit and try again.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            Text(message)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .textSelection(.enabled)
+                .multilineTextAlignment(.center)
+                .fixedSize(horizontal: false, vertical: true)
+            HStack(spacing: 12) {
+                Button("Reveal Data Folder") {
+                    if let dir = try? StoreLocation.dataDirectory() {
+                        NSWorkspace.shared.activateFileViewerSelecting([dir])
+                    }
+                }
+                Button("Quit") { NSApp.terminate(nil) }
+                    .keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(36)
+        .frame(width: 520)
     }
 }
