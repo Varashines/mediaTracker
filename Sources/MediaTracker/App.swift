@@ -257,7 +257,7 @@ private struct StoreRecoveryView: View {
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "exclamationmark.triangle.fill")
-                .font(.system(size: 42))
+                .font(AppTheme.Font.largeTitle)
                 .foregroundStyle(.orange)
             Text("MediaTracker couldn't open your library")
                 .font(.title2.weight(.semibold))
@@ -282,7 +282,7 @@ private struct StoreRecoveryView: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(36)
+        .padding(AppTheme.Spacing.xLarge)
         .frame(width: 520)
     }
 }
