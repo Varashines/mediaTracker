@@ -14,6 +14,7 @@ actor FileIOActor {
         // Cancellation only removes a queued waiter; it cannot propagate through
         // this rethrows API without changing every nonthrowing call site.
         while activeCount >= maxConcurrent {
+            if Task.isCancelled { break }
             let waiterID = UUID()
             await withTaskCancellationHandler {
                 await withCheckedContinuation { continuation in

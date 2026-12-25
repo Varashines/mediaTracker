@@ -188,7 +188,6 @@ struct MediaTrackerApp: App {
                     AppLogger.error("Search text backfill failed: \(error)", logger: AppLogger.data)
                 }
             }
-            await NotificationManager.shared.requestPermission()
             await NotificationManager.shared.rescheduleWeeklyDigestIfNeeded()
             await NotificationManager.shared.scheduleAllUpcomingNotifications()
         }

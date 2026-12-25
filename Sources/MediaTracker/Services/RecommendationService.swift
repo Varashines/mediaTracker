@@ -63,10 +63,27 @@ enum RecommendationService {
         )
     }
 
+    private static let maxCachedEntries = 120
+
+    private static func trimCache(prefix: String, keeping newKey: String) {
+        let defaults = UserDefaults.standard
+        let keys = defaults.dictionaryRepresentation().keys.filter { $0.hasPrefix(prefix) && !$0.hasSuffix("_ts") }
+        guard keys.count > maxCachedEntries else { return }
+        let oldest = keys.filter { $0 != newKey }.sorted {
+            (defaults.object(forKey: $0 + "_ts") as? TimeInterval ?? 0) <
+                (defaults.object(forKey: $1 + "_ts") as? TimeInterval ?? 0)
+        }
+        for key in oldest.prefix(keys.count - maxCachedEntries) {
+            defaults.removeObject(forKey: key)
+            defaults.removeObject(forKey: key + "_ts")
+        }
+    }
+
     private static func saveCachedMediaResults(key: String, items: [MediaSearchResult]) {
         if let data = try? JSONEncoder().encode(items) {
             UserDefaults.standard.set(data, forKey: key)
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key + "_ts")
+            trimCache(prefix: "rec_tmdb_results_", keeping: key)
         }
     }
 
@@ -130,6 +147,9 @@ enum RecommendationService {
         if let data = try? JSONEncoder().encode(recommendations) {
             UserDefaults.standard.set(data, forKey: key)
             UserDefaults.standard.set(Date().timeIntervalSince1970, forKey: key + "_ts")
+            let prefix = key.hasPrefix("mm_rec_cache_") ? "mm_rec_cache_"
+                : (key.hasPrefix(detailPrefix) ? detailPrefix : gridPrefix)
+            trimCache(prefix: prefix, keeping: key)
         }
     }
 

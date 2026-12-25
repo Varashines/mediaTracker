@@ -13,6 +13,7 @@ class DataService {
     /// Batch Queue for coalescing metadata refresh requests
     private var pendingRefreshIDs = Set<String>()
     private var refreshTask: Task<Void, Never>?
+    private var refreshGeneration = 0
     /// Tracks items currently being added to prevent race conditions and duplicates.
     private var itemsInProgress = Set<String>()
 
@@ -55,6 +56,8 @@ class DataService {
 
         pendingRefreshIDs.formUnion(unrefreshedIDs)
         refreshTask?.cancel()
+        refreshGeneration += 1
+        let generation = refreshGeneration
 
         isRefreshing = true
 
@@ -63,7 +66,8 @@ class DataService {
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
             }
             if Task.isCancelled {
-                self.isRefreshing = false
+                // Only the newest debounce generation may clear the spinner.
+                if generation == self.refreshGeneration { self.isRefreshing = false }
                 return
             }
 
@@ -76,7 +80,7 @@ class DataService {
                 idsToProcess.forEach { markAsRefreshedThisSession(id: $0) }
             }
 
-            self.isRefreshing = false
+            if generation == self.refreshGeneration { self.isRefreshing = false }
         }
     }
     
