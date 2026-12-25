@@ -603,7 +603,7 @@ extension BackgroundDataService {
                                     fetchedTMDBEpisodes = true
                                     episodes = tmdbEpisodes
                                 } catch {
-                                    AppLogger.warning("⚠️ Failed to fetch season \(sNum) for show \(tmdbID): \(error)", logger: AppLogger.background)
+                                    AppLogger.warning("⚠️ Failed to fetch season \(sNum) for show \(tmdbID): \(AppLogger.redactedError(error))", logger: AppLogger.background)
                                     return nil
                                 }
                             }

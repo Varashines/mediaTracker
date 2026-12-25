@@ -70,7 +70,10 @@ struct CustomShareMenuView: View {
                         HStack(spacing: 14) {
                             ForEach(services, id: \.title) { service in
                                 Button {
-                                    service.perform(withItems: [image])
+                                    ShareServiceCoordinator.shared.perform(
+                                        service,
+                                        items: shareItems(for: service)
+                                    )
                                     onDismiss()
                                 } label: {
                                     VStack(spacing: 6) {
@@ -132,9 +135,11 @@ struct CustomShareMenuView: View {
     }
 
     private var availableSharingServices: [NSSharingService] {
-        let sel = NSSelectorFromString("sharingServicesForItems:")
-        if (NSSharingService.self as AnyObject).responds(to: sel),
-           let unmanaged = (NSSharingService.self as AnyObject).perform(sel, with: [image]),
+        // sharingServices(forItems:) is deprecated in favor of the picker menu item, but the
+        // picker cannot enumerate services for this custom icon row; keep the runtime lookup.
+        let selector = NSSelectorFromString("sharingServicesForItems:")
+        if (NSSharingService.self as AnyObject).responds(to: selector),
+           let unmanaged = (NSSharingService.self as AnyObject).perform(selector, with: [image]),
            let services = unmanaged.takeUnretainedValue() as? [NSSharingService] {
             return services.filter { $0.canPerform(withItems: [image]) }
         }
@@ -210,6 +215,68 @@ struct CustomShareMenuView: View {
         }
     }
 
+    /// Sharing services hand an `NSImage` over as an unnamed image, so receiving apps
+    /// (Pipit, Blip, Files, etc.) fall back to names like "Shared Image.png". Prefer a
+    /// PNG file named after the title so the filename survives the handoff.
+    private func shareItems(for service: NSSharingService) -> [Any] {
+        if let fileURL = makeShareFile(), service.canPerform(withItems: [fileURL]) {
+            return [fileURL]
+        }
+        return [image]
+    }
+
+    private var shareFilename: String {
+        var name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        name = name.components(separatedBy: CharacterSet(charactersIn: "/\\:\0")).joined(separator: "_")
+        name = name.components(separatedBy: .newlines).joined(separator: " ")
+        while name.contains("  ") {
+            name = name.replacingOccurrences(of: "  ", with: " ")
+        }
+        name = name.trimmingCharacters(in: .whitespaces)
+        if name.isEmpty { name = "Share Card" }
+        if name.count > 120 {
+            name = String(name.prefix(120)).trimmingCharacters(in: .whitespaces)
+        }
+        if name.lowercased().hasSuffix(".png") { return name }
+        return "\(name).png"
+    }
+
+    private func makeShareFile() -> URL? {
+        guard let tiffData = image.tiffRepresentation,
+              let imageRep = NSBitmapImageRep(data: tiffData),
+              let pngData = imageRep.representation(using: .png, properties: [:]) else {
+            return nil
+        }
+        let fileManager = FileManager.default
+        let directory = fileManager.temporaryDirectory
+            .appendingPathComponent("MediaTrackerShare", isDirectory: true)
+        do {
+            try fileManager.createDirectory(at: directory, withIntermediateDirectories: true)
+            pruneOldShareFiles(in: directory)
+            let url = directory.appendingPathComponent(shareFilename)
+            try pngData.write(to: url, options: .atomic)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
+    private func pruneOldShareFiles(in directory: URL) {
+        let fileManager = FileManager.default
+        let cutoff = Date().addingTimeInterval(-3600)
+        guard let files = try? fileManager.contentsOfDirectory(
+            at: directory,
+            includingPropertiesForKeys: [.contentModificationDateKey]
+        ) else { return }
+        for file in files {
+            let modified = (try? file.resourceValues(forKeys: [.contentModificationDateKey])
+                .contentModificationDate) ?? .distantFuture
+            if modified < cutoff {
+                try? fileManager.removeItem(at: file)
+            }
+        }
+    }
+
     private func saveImageToFile() {
         let panel = NSSavePanel()
         panel.allowedContentTypes = [UTType.png]
@@ -220,5 +287,34 @@ struct CustomShareMenuView: View {
             try? pngData.write(to: url)
             onDismiss()
         }
+    }
+}
+
+
+/// Keeps an `NSSharingService` alive while its sharing window is opening/active.
+/// Without this, dismissing the SwiftUI popup releases the service immediately.
+@MainActor
+final class ShareServiceCoordinator: NSObject, NSSharingServiceDelegate {
+    static let shared = ShareServiceCoordinator()
+    private var active: [NSSharingService] = []
+
+    func perform(_ service: NSSharingService, items: [Any]) {
+        active.append(service)
+        service.delegate = self
+        DispatchQueue.main.async {
+            service.perform(withItems: items)
+        }
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        finish(sharingService)
+    }
+
+    func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        finish(sharingService)
+    }
+
+    private func finish(_ service: NSSharingService) {
+        active.removeAll { $0 === service }
     }
 }

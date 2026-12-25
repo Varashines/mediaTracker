@@ -142,10 +142,9 @@ struct SharePreviewPopup: View {
 
             shareButton {
                 let card = MediaShareCardView(item: item)
-                if let image = card.renderToImage() {
-                    customShareImage = image
-                    AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
-                }
+                let image = card.renderToImage() ?? NSImage(size: MediaShareCardView.cardSize)
+                customShareImage = image
+                AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
             }
         }
         .padding(AppTheme.Spacing.large)
@@ -167,10 +166,9 @@ struct SharePreviewPopup: View {
 
                     shareButton {
                         let card = MediaShareCardView(item: item, customCast: selectedCastMembers, seasonLabel: selectedSeasonLabel)
-                        if let image = card.renderToImage() {
-                            customShareImage = image
-                            AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
-                        }
+                        let image = card.renderToImage() ?? NSImage(size: MediaShareCardView.cardSize)
+                        customShareImage = image
+                        AppTheme.Animation.with(AppTheme.Animation.springSnappy) { showCustomShareMenu = true }
                     }
                 }
                 .frame(width: 290)

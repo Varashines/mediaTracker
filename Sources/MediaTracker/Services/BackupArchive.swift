@@ -1,3 +1,4 @@
+import Compression
 import CryptoKit
 import Foundation
 
@@ -13,6 +14,9 @@ import Foundation
 enum BackupArchive {
     static let magic = Data("MTBK".utf8)
     static let formatVersion = 1
+    /// Bounds so a hostile/corrupt backup cannot exhaust memory before verification.
+    static let maxCompressedBytes = 256 * 1024 * 1024
+    static let maxPayloadBytes = 512 * 1024 * 1024
 
     struct Manifest: Codable, Sendable {
         let formatVersion: Int
@@ -30,12 +34,14 @@ enum BackupArchive {
         case corruptHeader
         case unsupportedFormat(Int)
         case checksumMismatch
+        case payloadTooLarge
 
         var errorDescription: String? {
             switch self {
             case .corruptHeader: return "This backup file is truncated or not a MediaTracker backup."
             case .unsupportedFormat(let version): return "This backup uses format \(version), which this build cannot read."
             case .checksumMismatch: return "This backup failed its integrity check and may be corrupt."
+            case .payloadTooLarge: return "This backup is larger than MediaTracker can safely import."
             }
         }
     }
@@ -97,11 +103,56 @@ enum BackupArchive {
         }
 
         let compressed = data.subdata(in: manifestEnd..<data.count)
-        let payload = try (compressed as NSData).decompressed(using: .lzfse) as Data
+        guard manifest.payloadBytes >= 0, manifest.payloadBytes <= maxPayloadBytes,
+              compressed.count <= maxCompressedBytes else {
+            throw ArchiveError.payloadTooLarge
+        }
+        let payload = try decompress(compressed, limit: manifest.payloadBytes)
         guard payload.count == manifest.payloadBytes, sha256(payload) == manifest.sha256 else {
             throw ArchiveError.checksumMismatch
         }
         return payload
+    }
+
+    /// Streaming LZFSE decode capped at `limit` bytes (protects against decompression bombs).
+    private static func decompress(_ compressed: Data, limit: Int) throws -> Data {
+        let stream = UnsafeMutablePointer<compression_stream>.allocate(capacity: 1)
+        defer {
+            compression_stream_destroy(stream)
+            stream.deallocate()
+        }
+        guard compression_stream_init(stream, COMPRESSION_STREAM_DECODE, COMPRESSION_LZFSE) == COMPRESSION_STATUS_OK else {
+            throw ArchiveError.corruptHeader
+        }
+        let bufferSize = 64 * 1024
+        let buffer = UnsafeMutablePointer<UInt8>.allocate(capacity: bufferSize)
+        defer { buffer.deallocate() }
+        var output = Data()
+        var exceeded = false
+        let status: compression_status = compressed.withUnsafeBytes { raw in
+            guard let base = raw.bindMemory(to: UInt8.self).baseAddress else { return COMPRESSION_STATUS_ERROR }
+            stream.pointee.src_ptr = base
+            stream.pointee.src_size = compressed.count
+            while true {
+                stream.pointee.dst_ptr = buffer
+                stream.pointee.dst_size = bufferSize
+                let result = compression_stream_process(stream, Int32(COMPRESSION_STREAM_FINALIZE.rawValue))
+                let produced = bufferSize - stream.pointee.dst_size
+                if produced > 0 {
+                    if output.count + produced > limit {
+                        exceeded = true
+                        return COMPRESSION_STATUS_ERROR
+                    }
+                    output.append(buffer, count: produced)
+                }
+                if result == COMPRESSION_STATUS_END { return COMPRESSION_STATUS_END }
+                if result != COMPRESSION_STATUS_OK { return result }
+                if stream.pointee.src_size == 0 && produced == 0 { return COMPRESSION_STATUS_ERROR }
+            }
+        }
+        if exceeded { throw ArchiveError.payloadTooLarge }
+        guard status == COMPRESSION_STATUS_END else { throw ArchiveError.corruptHeader }
+        return output
     }
 
     /// Reads just the manifest, for diagnostics without decoding the library.

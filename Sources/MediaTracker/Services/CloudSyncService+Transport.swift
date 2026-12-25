@@ -120,7 +120,7 @@ extension CloudSyncService {
         let (data, response) = try await Self.session.data(for: request)
         if let http = response as? HTTPURLResponse, !(200...299).contains(http.statusCode) {
             let errorBody = String(data: data, encoding: .utf8) ?? "Unknown response"
-            AppLogger.error("Supabase \(endpoint) returned HTTP \(http.statusCode): \(errorBody)", logger: AppLogger.sync)
+            AppLogger.error("Supabase \(endpoint) returned HTTP \(http.statusCode) (\(errorBody.utf8.count) byte body omitted from logs)", logger: AppLogger.sync)
             // Carry the body: PostgREST names the offending column/constraint, which is the
             // difference between a useful toast and a bare "400". The endpoint goes in front of it
             // because the body does not say which table it came from, and six of them are pushed.
