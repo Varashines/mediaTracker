@@ -161,6 +161,22 @@ final class TVShowDetails {
         )
     }
 
+    /// Whether the show has an unwatched episode scheduled after `completion`.
+    ///
+    /// Covers both a newly aired episode and an announced future season: any air date
+    /// after the completion moves a Completed show back to In Progress. An old
+    /// backfilled gap (aired before completion) still does not reopen it.
+    func hasUnwatchedEpisodeAfterCompletion(after completion: Date?) -> Bool {
+        guard let completion else { return false }
+        for season in seasons.liveModels where season.seasonNumber > 0 {
+            for episode in season.episodes.liveModels where !episode.isWatched {
+                guard let airDate = episode.airDateValue ?? episode.airDateAsDate else { continue }
+                if airDate > completion { return true }
+            }
+        }
+        return false
+    }
+
     /// Optimized lookup for the next episode to watch
     private func findFirstUnwatched() -> TVEpisode? {
         if let context = modelContext {
