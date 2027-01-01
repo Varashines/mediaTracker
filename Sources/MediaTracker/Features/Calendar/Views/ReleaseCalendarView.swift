@@ -2,9 +2,6 @@ import SwiftUI
 import SwiftData
 
 struct ReleaseCalendarView: View {
-    /// Stable week IDs for ForEach — one formatter instead of one per week per render.
-    @MainActor private static let weekIDFormatter = ISO8601DateFormatter()
-
     private enum ReleaseFilter: String, CaseIterable, Identifiable {
         case all = "All"
         case movies = "Movies"
@@ -447,16 +444,22 @@ struct ReleaseCalendarView: View {
     private func contributionGraph(data: CalendarResult) -> some View {
         let calendar = Calendar.current
         let sortedDays = data.days.values.sorted { $0.date < $1.date }
-        
+
+        // Rows follow the user's first weekday, and the header uses the same rotation.
+        let firstWeekday = calendar.firstWeekday
+        let symbols = calendar.veryShortWeekdaySymbols
+        let weekdayLabels = (0..<7).map { symbols[(firstWeekday - 1 + $0) % 7] }
+
         let weeks: [[CalendarDayInfo?]] = {
             var res: [[CalendarDayInfo?]] = []
             var currentWeek: [CalendarDayInfo?] = Array(repeating: nil, count: 7)
-            
+
             for day in sortedDays {
                 let weekday = calendar.component(.weekday, from: day.date)
-                currentWeek[weekday - 1] = day
-                
-                if weekday == 7 {
+                let column = (weekday - firstWeekday + 7) % 7
+                currentWeek[column] = day
+
+                if column == 6 {
                     res.append(currentWeek)
                     currentWeek = Array(repeating: nil, count: 7)
                 }
@@ -466,41 +469,29 @@ struct ReleaseCalendarView: View {
             }
             return res
         }()
-        
-        let weekData: [(id: String, days: [CalendarDayInfo?])] = weeks.map { week in
-            let firstDay = week.compactMap { $0 }.first?.date ?? Date()
-            let id = Self.weekIDFormatter.string(from: firstDay)
-            return (id, week)
-        }
-        
+        let cells = weeks.flatMap { $0 }
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 4), count: 7)
+
         VStack(alignment: .leading, spacing: 15) {
-            HStack(spacing: 6) {
-                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, day in
-                    Text(day)
-                        .font(AppTheme.Font.small)
-                        .frame(width: 38)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            
             let accentOKLCH = AppTheme.Colors.accent.oklch
-            
-            VStack(alignment: .leading, spacing: 6) {
-                ForEach(weekData, id: \.id) { week in
-                    HStack(spacing: 6) {
-                        ForEach(0..<7) { dayIdx in
-                            if let day = week.days[dayIdx] {
-                                calendarCell(day: day, oklch: accentOKLCH)
-                            } else {
-                                RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
-                                    .fill(Color.clear)
-                                    .frame(width: 38, height: 38)
-                            }
-                        }
+
+            LazyVGrid(columns: columns, alignment: .center, spacing: 4) {
+                ForEach(Array(weekdayLabels.enumerated()), id: \.offset) { _, label in
+                    Text(label)
+                        .font(AppTheme.Font.small)
+                        .foregroundStyle(.secondary)
+                        .frame(maxWidth: .infinity)
+                }
+                ForEach(Array(cells.enumerated()), id: \.offset) { _, day in
+                    if let day {
+                        calendarCell(day: day, oklch: accentOKLCH)
+                    } else {
+                        Color.clear
+                            .aspectRatio(1, contentMode: .fit)
                     }
                 }
             }
-            
+
             HStack(spacing: 4) {
                 Text("Fewer releases").font(AppTheme.Font.caption2).foregroundStyle(.secondary)
                 let legendColors = Self.legendColors(for: colorScheme)
@@ -522,7 +513,7 @@ struct ReleaseCalendarView: View {
         }
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.easeInOut), value: currentDisplayMonth)
     }
-    
+
     @ViewBuilder
     private func weekFocusRow(data: CalendarResult) -> some View {
         let calendar = Calendar.current
@@ -784,31 +775,29 @@ private struct CalendarCellView: View {
         Button(action: onTap) {
             RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
                 .fill(cellColor)
-                .frame(width: 38, height: 38)
+                .aspectRatio(1, contentMode: .fit)
+                .frame(maxWidth: .infinity)
                 .scaleEffect(isHovered ? 1.12 : 1.0)
                 .shadow(color: isHovered ? accent.opacity(0.3) : .clear, radius: isHovered ? 4 : 0, y: isHovered ? 2 : 0)
                 .overlay {
                     Text(day.date.formatted(.dateTime.day()))
                         .font(.system(size: 10, weight: .medium))
                         .foregroundStyle(day.intensity > 0.4 ? .white.opacity(0.9) : .primary.opacity(0.7))
-                        .offset(y: isToday ? -4 : 0)
+                        .offset(y: isToday ? -3 : 0)
                     if isToday {
                         Circle()
                             .fill(colorScheme == .dark ? Color.white : Color.black)
                             .frame(width: 4, height: 4)
-                            .offset(y: 13)
+                            .offset(y: 9)
                     }
                     if isSelected {
                         RoundedRectangle(cornerRadius: AppTheme.Radius.micro)
-                            .stroke(accent, lineWidth: 2)
-                            .padding(-2)
+                            .strokeBorder(accent, lineWidth: 2)
                     }
                 }
         }
         .buttonStyle(.plain)
-        .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .padding(-AppTheme.Spacing.tiny / 2)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isHovered)
         .onHover { isHovered = $0 }
         .accessibilityLabel("\(day.date.formatted(date: .abbreviated, time: .omitted)): \(day.items.count) releases")
