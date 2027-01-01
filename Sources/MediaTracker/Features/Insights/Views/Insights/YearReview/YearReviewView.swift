@@ -610,9 +610,12 @@ private struct YearCalendarSection: View {
 
     private var dayGrid: some View {
         let weeks = computeWeeks()
+        let firstWeekday = calendar.firstWeekday
+        let symbols = calendar.veryShortWeekdaySymbols
+        let weekdayLabels = (0..<7).map { symbols[(firstWeekday - 1 + $0) % 7] }
         return VStack(alignment: .leading, spacing: cellSpacing) {
             HStack(spacing: cellSpacing) {
-                ForEach(Array(["S", "M", "T", "W", "T", "F", "S"].enumerated()), id: \.offset) { _, label in
+                ForEach(Array(weekdayLabels.enumerated()), id: \.offset) { _, label in
                     Text(label)
                         .font(AppTheme.Font.small)
                         .foregroundStyle(.secondary.opacity(0.6))
@@ -674,13 +677,14 @@ private struct YearCalendarSection: View {
             let range = calendar.range(of: .day, in: .month, for: first)
         else { return [] }
 
+        let firstWeekday = calendar.firstWeekday
         var weeks: [[Date?]] = []
         var week: [Date?] = Array(repeating: nil, count: 7)
         for dayOffset in 0..<range.count {
             guard let date = calendar.date(byAdding: .day, value: dayOffset, to: first) else { continue }
-            let wd = calendar.component(.weekday, from: date) - 1   // 0=Sun
-            week[wd] = date
-            if wd == 6 {
+            let column = (calendar.component(.weekday, from: date) - firstWeekday + 7) % 7
+            week[column] = date
+            if column == 6 {
                 weeks.append(week)
                 week = Array(repeating: nil, count: 7)
             }
@@ -749,9 +753,7 @@ private struct ReviewDayCell: View {
             )
         }
         .buttonStyle(.plain)
-        .frame(width: 44, height: 44)
         .contentShape(Rectangle())
-        .padding(-AppTheme.Spacing.tiny)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.microInteraction), value: isHovered)
         .animation(AppTheme.Animation.adaptive(AppTheme.Animation.springSnappy), value: isSelected)
         .onHover { isHovered = $0 }
