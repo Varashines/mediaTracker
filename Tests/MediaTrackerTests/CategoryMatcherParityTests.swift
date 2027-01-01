@@ -69,9 +69,15 @@ final class CategoryMatcherParityTests: MTTestCase {
 
     @MainActor
     func testSmartRuleParityBetweenCountAndFilter() async throws {
-        insert("oldMovie") { $0.typeValue = "Movie"; $0.releaseDate = Date(timeIntervalSinceNow: -10 * 365 * 86400) }
-        insert("newMovie") { $0.typeValue = "Movie"; $0.releaseDate = Date() }
-        insert("oldShow") { $0.typeValue = "TV Show"; $0.releaseDate = Date(timeIntervalSinceNow: -10 * 365 * 86400) }
+        // Fixed dates: the rule below is `before 2017`, so a relative "10 years ago"
+        // silently started matching nothing once the clock passed 2027.
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        let oldDate = calendar.date(from: DateComponents(year: 2016, month: 6, day: 1))!
+        let newDate = calendar.date(from: DateComponents(year: 2020, month: 6, day: 1))!
+        insert("oldMovie") { $0.typeValue = "Movie"; $0.releaseDate = oldDate }
+        insert("newMovie") { $0.typeValue = "Movie"; $0.releaseDate = newDate }
+        insert("oldShow") { $0.typeValue = "TV Show"; $0.releaseDate = oldDate }
         try context.save()
 
         try await assertSmartRuleParity(matchAny: false)

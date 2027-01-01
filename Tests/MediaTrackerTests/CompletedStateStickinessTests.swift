@@ -24,7 +24,8 @@ final class CompletedStateStickinessTests: MTTestCase {
     private func makeShow(
         in context: ModelContext,
         episodes: Int,
-        watched: Int = 0
+        watched: Int = 0,
+        airDate: ((Int) -> String?)? = nil
     ) -> MediaItem {
         let item = MediaItem(id: "tv_1", title: "Show", overview: "", type: .tvShow)
         context.insert(item)
@@ -45,7 +46,7 @@ final class CompletedStateStickinessTests: MTTestCase {
                 seasonNumber: 1,
                 name: "E\(number)",
                 overview: "",
-                airDate: nil,
+                airDate: airDate?(number),
                 runtime: 40,
                 isWatched: number <= watched,
                 showID: 1
@@ -53,8 +54,13 @@ final class CompletedStateStickinessTests: MTTestCase {
             episode.season = season
             season.episodes.append(episode)
             context.insert(episode)
+            episode.updateAirDateValue()
         }
         return item
+    }
+
+    private func date(_ iso: String) -> Date {
+        ISO8601DateFormatter().date(from: iso)!
     }
 
     @MainActor
@@ -98,6 +104,72 @@ final class CompletedStateStickinessTests: MTTestCase {
         // userEditedWatchState: true.
         item.syncCachedProperties(dirty: [.progress], userEditedWatchState: true)
 
+        XCTAssertEqual(item.state, .active)
+    }
+
+    @MainActor
+    func testNewEpisodeAiredAfterCompletionReopensCompletedShow() throws {
+        // Keep the container alive: a ModelContext does not retain it.
+        let container = try makeContainer()
+        let context = container.mainContext
+        // Episode 4 aired a week after the show was completed (episode 7 of 7 at
+        // that point, like a weekly show that gained an episode).
+        let item = makeShow(in: context, episodes: 4, watched: 3) { number in
+            number == 4 ? "2026-12-25" : "2026-12-01"
+        }
+        item.stateValue = MediaState.completed.rawValue
+        item.lastStateChangeDate = date("2026-12-19T12:00:00Z")
+
+        item.syncCachedProperties(
+            now: date("2026-12-26T12:00:00Z"),
+            dirty: [.progress],
+            userEditedWatchState: false
+        )
+
+        XCTAssertEqual(item.state, .active)
+    }
+
+    @MainActor
+    func testOlderUnwatchedEpisodeDoesNotReopenCompletedShow() throws {
+        // Keep the container alive: a ModelContext does not retain it.
+        let container = try makeContainer()
+        let context = container.mainContext
+        // The user completed the show after episode 4 had already aired but was
+        // left unwatched; a background recount must respect that completion.
+        let item = makeShow(in: context, episodes: 4, watched: 3) { number in
+            number == 4 ? "2026-12-18" : "2026-12-01"
+        }
+        item.stateValue = MediaState.completed.rawValue
+        item.lastStateChangeDate = date("2026-12-19T12:00:00Z")
+
+        item.syncCachedProperties(
+            now: date("2026-12-26T12:00:00Z"),
+            dirty: [.progress],
+            userEditedWatchState: false
+        )
+
+        XCTAssertEqual(item.state, .completed)
+    }
+
+    @MainActor
+    func testFutureNewSeasonEpisodeReopensCompletedShow() throws {
+        // Keep the container alive: a ModelContext does not retain it.
+        let container = try makeContainer()
+        let context = container.mainContext
+        let item = makeShow(in: context, episodes: 4, watched: 3) { number in
+            number == 4 ? "2027-01-02" : "2026-12-01"
+        }
+        item.stateValue = MediaState.completed.rawValue
+        item.lastStateChangeDate = date("2026-12-19T12:00:00Z")
+
+        item.syncCachedProperties(
+            now: date("2026-12-26T12:00:00Z"),
+            dirty: [.progress],
+            userEditedWatchState: false
+        )
+
+        // An announced/new-season episode dated after the completion means the
+        // show is not fully watched anymore, so it moves back to In Progress.
         XCTAssertEqual(item.state, .active)
     }
 
