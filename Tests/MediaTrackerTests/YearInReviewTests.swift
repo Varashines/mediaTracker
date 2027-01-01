@@ -59,6 +59,10 @@ final class YearInReviewTests: MTTestCase {
         let old = makeItem(id: "movie_2", title: "2025 Flick", type: .movie, releaseDate: date(2025, 1, 15), state: "Completed")
         let unwatched = makeItem(id: "movie_3", title: "Unwatched", type: .movie, releaseDate: date(2026, 2, 1), state: "Wishlist")
         let noDate = makeItem(id: "movie_4", title: "No Date", type: .movie, releaseDate: nil, state: "Completed")
+        // Pin completion to 2026 instead of relying on the day the test runs.
+        in2026.lastStateChangeDate = date(2026, 6, 1)
+        old.lastStateChangeDate = date(2026, 6, 1)
+        noDate.lastStateChangeDate = date(2026, 6, 1)
         context.insert(in2026)
         context.insert(old)
         context.insert(unwatched)

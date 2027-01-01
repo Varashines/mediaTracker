@@ -190,15 +190,26 @@ extension MediaItem {
             // Re-watching selection starts a fresh one.
             //
             // `.completed` may only move on a *user edit* of an episode's watched
-            // state. A background recount — import, episode backfill, cloud sync,
-            // heal — must never demote a title the user marked completed. Two
-            // ordinary situations used to do exactly that:
+            // state, or when a new season/episode appears after the completion. A
+            // background recount — import, episode backfill, cloud sync, heal — must
+            // never demote a title the user marked completed. Two ordinary situations
+            // used to do exactly that:
             //   • a show set to Completed before its episodes were fetched recounts
             //     as 0/N and was rewritten to Wishlist;
             //   • a Completed show that gains a season recounts as N/(N+1) and was
             //     rewritten to Active.
+            // An unwatched episode dated after completion — aired or still upcoming —
+            // is new content: the completion covered what existed then, so the show
+            // returns to In Progress. A Completed show that is not all watched is
+            // therefore never left Completed.
+            let shouldReopenCompleted = currentState == .completed
+                && !userEditedWatchState
+                && progress < 1.0
+                && tv.hasUnwatchedEpisodeAfterCompletion(after: lastStateChangeDate)
             let canLeaveCompleted = currentState != .completed || userEditedWatchState
-            if progress >= 1.0 && currentState != .completed && currentState != .onHold && currentState != .dropped {
+            if shouldReopenCompleted {
+                self.applyAutomaticState(.active, now: now)
+            } else if progress >= 1.0 && currentState != .completed && currentState != .onHold && currentState != .dropped {
                 self.applyAutomaticState(.completed, now: now)
             } else if progress > 0 && progress < 1.0 && (currentState == .wishlist || currentState == .completed) && canLeaveCompleted {
                 self.applyAutomaticState(.active, now: now)
