@@ -42,7 +42,6 @@ struct TasteToggle: View {
             .overlay {
                 Capsule().stroke(AppTheme.Colors.strokeDefault(for: colorScheme), lineWidth: 0.8)
             }
-            .clipShape(Capsule())
         }
     }
     
@@ -110,9 +109,8 @@ struct TastePill: View {
             .contentShape(Capsule())
             .scaleEffect(isSelected ? 1.04 : (isHovered ? 1.02 : 1.0))
             .shadow(color: isSelected ? activeColor.opacity(0.3) : .clear, radius: 4, y: 1.5)
-            .frame(minWidth: 44, minHeight: 44)
+            .frame(minWidth: 44, minHeight: 36)
             .contentShape(Rectangle())
-            .padding(.vertical, -AppTheme.Spacing.small)
         }
         .buttonStyle(.interactive(feedback: nil))
         .accessibilityAddTraits(isSelected ? .isSelected : [])
